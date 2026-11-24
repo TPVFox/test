@@ -71,15 +71,11 @@ final class ExportarFacturasProveedorIntegracionTest extends CasoIntegracion
             . ' $texto = ' . var_export(json_encode(['get' => $get, 'post' => $post]), true) . '; $valores = [];'
             . ' preg_match_all("/\\\\{@(\\\\w+)\\\\}/", $texto, $m); foreach (array_unique($m[1]) as $v) { $valores["{@$v}"] = (string) $BDTpv->query("SELECT @$v")->fetch_row()[0]; }'
             . ' $datos = json_decode(strtr($texto, $valores), true); $_GET = $datos["get"]; $_POST = $datos["post"];'
-            . ' echo "@@INICIO@@";'
-            . ' include ' . var_export($fichero, true) . ';';
+                       . ' include ' . var_export($fichero, true) . ';';
 
         $errores = (string) tempnam(sys_get_temp_dir(), 'facturas');
         exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=stderr -d log_errors=0 -d memory_limit=' . $memoria . ' -r ' . escapeshellarg($guion) . ' 2>' . escapeshellarg($errores), $salida);
-        $escrito = implode("\n", $salida);
-        $posicion = strpos($escrito, '@@INICIO@@');
-        $escrito = $posicion === false ? '' : substr($escrito, $posicion + strlen('@@INICIO@@'));
-        $ejecucion = ['escrito' => $escrito, 'errores' => (string) file_get_contents($errores)];
+        $ejecucion = ['escrito' => implode("\n", $salida), 'errores' => (string) file_get_contents($errores)];
         unlink($errores);
 
         return $ejecucion;
