@@ -114,31 +114,33 @@ final class ExportarFacturasProveedorIntegracionTest extends CasoIntegracion
 
     /**
      * @group exportar
-     * @comportamiento La ficha de un proveedor con facturas enseña el botón «Descargar facturas» activo, al
-     *   lado de «Añadir Incidencia» y como él, que llama a la descarga con el número del proveedor; y carga
-     *   el JavaScript del módulo con su marca de versión.
+     * @comportamiento El panel de las facturas de la ficha de un proveedor con facturas lleva el botón «Descargar
+     *   CSV», como el «Resumen» del de albaranes, que llama a la descarga con el número del proveedor; y la ficha
+     *   carga el JavaScript del módulo con su marca de versión.
      */
-    public function test_laFichaConFacturasOfreceElBotonActivo(): void
+    public function test_elPanelDeFacturasOfreceLaDescarga(): void
     {
         $preparacion = array_merge($this->proveedor('p', 'B70000001', 'Huerta'), $this->factura('@p', 9101, '2031-05-20 12:00:00', 20, 10, 'F-1'));
 
         $ficha = $this->ejecutar('proveedor.php', ['id' => '{@p}', 'accion' => 'ver'], [], $preparacion);
 
         $this->sinAvisos($ficha);
-        self::assertMatchesRegularExpression('#<a class="btn btn-default" onclick="descargarFacturasCsv\(\d+\);">Descargar facturas</a>#', $ficha['escrito']);
+        self::assertMatchesRegularExpression('#<input type="text" class="btn btn-info" onclick="descargarFacturasCsv\(\d+\)" value="Descargar CSV" name="DescargarFacturas" >#', $ficha['escrito']);
         self::assertMatchesRegularExpression('#/modulos/mod_proveedor/funciones\.js\?v=\d+"#', $ficha['escrito']);
     }
 
     /**
      * @group exportar
-     * @comportamiento La ficha de un proveedor sin facturas enseña el botón inactivo.
+     * @comportamiento Sin facturas, el panel de las facturas de la ficha de un proveedor avisa de que no tiene y no
+     *   ofrece la descarga.
      */
-    public function test_laFichaSinFacturasEnsenaElBotonInactivo(): void
+    public function test_sinFacturasElPanelNoOfreceLaDescarga(): void
     {
         $ficha = $this->ejecutar('proveedor.php', ['id' => '{@p}', 'accion' => 'ver'], [], $this->proveedor('p', 'B70000001', 'Huerta'));
 
         $this->sinAvisos($ficha);
-        self::assertMatchesRegularExpression('#<a class="btn btn-default disabled" onclick="descargarFacturasCsv\(\d+\);">Descargar facturas</a>#', $ficha['escrito']);
+        self::assertStringContainsString('Este proveedor no tiene facturas', $ficha['escrito']);
+        self::assertStringNotContainsString('descargarFacturasCsv(', $ficha['escrito']);
     }
 
     /**

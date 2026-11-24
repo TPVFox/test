@@ -115,22 +115,23 @@ final class ExportarFacturasClienteIntegracionTest extends CasoIntegracion
      *   lado de «Añadir Incidencia» y como él, que llama a la descarga con el número del cliente; y carga el
      *   JavaScript del módulo con su marca de versión.
      */
-    public function test_laFichaConFacturasOfreceElBotonActivo(): void
+    public function test_elPanelDeFacturasOfreceLaDescarga(): void
     {
         $preparacion = array_merge($this->cliente('c', 'Bar Prueba'), $this->factura('@c', 9101, '2031-05-20 12:00:00', 20, 10));
 
         $ficha = $this->ejecutar('cliente.php', ['id' => '{@c}', 'accion' => 'ver'], [], $preparacion);
 
         $this->sinAvisos($ficha);
-        self::assertMatchesRegularExpression('#<a class="btn btn-default" onclick="descargarFacturasCsv\(\d+\);">Descargar facturas</a>#', $ficha['escrito']);
+        self::assertMatchesRegularExpression('#<input type="text" class="btn btn-info" onclick="descargarFacturasCsv\(\d+\)" value="Descargar CSV" name="DescargarFacturas" >#', $ficha['escrito']);
         self::assertMatchesRegularExpression('#/modulos/mod_cliente/funciones\.js\?v=\d+"#', $ficha['escrito']);
     }
 
     /**
      * @group exportar
-     * @comportamiento La ficha de un cliente sin facturas enseña el botón inactivo, aunque tenga tickets.
+     * @comportamiento Sin facturas, el panel de las facturas de la ficha de un cliente avisa de que no tiene y no
+     *   ofrece la descarga, aunque tenga tickets.
      */
-    public function test_laFichaSinFacturasEnsenaElBotonInactivo(): void
+    public function test_sinFacturasElPanelNoOfreceLaDescarga(): void
     {
         $preparacion = array_merge($this->cliente('c', 'Bar Prueba'), [
             "INSERT INTO ticketst (Numticket, Numtempticket, Fecha, idTienda, idUsuario, idCliente, estado, formaPago, entregado, total) VALUES (9001, 9001, '2031-05-20 10:00:00', {$this->idTienda}, {$this->idUsuario}, @c, 'Cobrado', 'Efectivo', 0, 10)",
@@ -139,7 +140,8 @@ final class ExportarFacturasClienteIntegracionTest extends CasoIntegracion
         $ficha = $this->ejecutar('cliente.php', ['id' => '{@c}', 'accion' => 'ver'], [], $preparacion);
 
         $this->sinAvisos($ficha);
-        self::assertMatchesRegularExpression('#<a class="btn btn-default disabled" onclick="descargarFacturasCsv\(\d+\);">Descargar facturas</a>#', $ficha['escrito']);
+        self::assertStringContainsString('Este cliente no tiene facturas', $ficha['escrito']);
+        self::assertStringNotContainsString('descargarFacturasCsv(', $ficha['escrito']);
     }
 
     /**
