@@ -132,6 +132,25 @@ describe('cargar las incidencias', () => {
     expect(document.querySelector('#posstockTablaWrap .alert-danger').textContent).toBe('Error de comunicación con el servidor.');
   });
 
+  /**
+   * @estado rojo
+   * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockLoader.js:26-31
+   *
+   * @que-ocurre-hoy El mensaje de error que llega del servidor se pinta como HTML: unas etiquetas en él se
+   *   interpretan.
+   * @que-deberia-ocurrir Que se pinte como texto.
+   * @por-que-ocurre Se pega en el HTML del aviso.
+   * @como-deberia-funcionar Ponerlo como texto del aviso.
+   */
+  test('defecto: el mensaje de error del servidor es texto', () => {
+    window.cargarDatosPosstock(PERIODO);
+    responder(0, { error: '<b>Fechas</b> no válidas' });
+
+    const aviso = document.querySelector('#posstockTablaWrap .alert-danger');
+    expect(aviso.textContent).toBe('<b>Fechas</b> no válidas');
+    expect(aviso.querySelector('b')).toBeNull();
+  });
+
   test('las filas del inventario en negativo y del stock alto se completan con el C7, y el C7b no pedido se quita', () => {
     const filas = [{ idArticulo: 1, tipo: 'Inventario en negativo' }, { idArticulo: 1, tipo: 'Entrada no registrada', c7_subcaso: 'C7b', offset_estimado: -4 }, { idArticulo: 2, tipo: 'Entrada con stock alto' }, { idArticulo: 2, tipo: 'Merma acumulada', c7_subcaso: 'C7a', delta_acumulado: 6 }];
 
