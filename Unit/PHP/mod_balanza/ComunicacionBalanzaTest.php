@@ -199,7 +199,6 @@ final class ComunicacionBalanzaTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:105-108
      *
      * @group defecto
@@ -224,7 +223,6 @@ final class ComunicacionBalanzaTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:238, :561-568
      *
      * @group defecto
@@ -278,7 +276,6 @@ final class ComunicacionBalanzaTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:274-276, :308-310
      *
      * @group defecto
@@ -299,7 +296,6 @@ final class ComunicacionBalanzaTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:320-322
      *
      * @group defecto
