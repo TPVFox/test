@@ -665,6 +665,7 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
 
         self::assertMatchesRegularExpression('/<tr id="fila_articulo_\d+" class="warning Row_/', $pantalla['html']);
         self::assertStringContainsString('En amarillo, sin movimientos en el ejercicio', $pantalla['html']);
+        self::assertStringContainsString('En rojo, bajo el stock mínimo', $pantalla['html']);
     }
 
     /**
