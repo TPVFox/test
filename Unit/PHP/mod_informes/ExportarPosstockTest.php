@@ -191,4 +191,23 @@ final class ExportarPosstockTest extends TestCase
         self::assertSame(['', '', '5'], [$sinPedir['Fecha del último pedido'], $sinPedir['Unidades en el último pedido'], $sinPedir['A pedir']]);
         self::assertStringNotContainsString('Ya pedido', $sinPedir['Detalle']);
     }
+
+    /**
+     * @comportamiento Las columnas de datos van en seis grupos. Con unos grupos elegidos, la cabecera y cada
+     *   fila llevan las seis columnas de siempre y las de esos grupos, en su orden; un grupo que no existe se
+     *   ignora, sin grupos quedan las seis de siempre, y sin elegir van todas.
+     */
+    public function test_elCsvLlevaLosGruposDeColumnasElegidos(): void
+    {
+        $seis = ['Articulo', 'Nombre', 'Tipo incidencia', 'Severidad', 'Detalle', 'Posible causa'];
+        $grupos = ['ultimo_pedido', 'stock', 'inventado'];
+        $fila = array_combine(columnasCsvPosstock($grupos), filaCsvPosstock($this->puntoDePedido(['ultimo_pedido_fecha' => '2026-11-21', 'ultimo_pedido_unidades' => 12.0]), $grupos));
+
+        self::assertSame(['stock', 'entradas', 'ventas', 'pedido', 'mermas', 'ultimo_pedido'], array_keys(gruposCsvPosstock()));
+        self::assertSame(array_merge($seis, ['Stock', 'Mín. en el periodo', 'Fecha del último pedido', 'Unidades en el último pedido']), columnasCsvPosstock($grupos));
+        self::assertSame(['0.00', '', '2026-11-21', '12.00'], [$fila['Stock'], $fila['Mín. en el periodo'], $fila['Fecha del último pedido'], $fila['Unidades en el último pedido']]);
+        self::assertSame($seis, columnasCsvPosstock([]));
+        self::assertCount(32, columnasCsvPosstock());
+        self::assertSame(columnasCsvPosstock(), columnasCsvPosstock(array_keys(gruposCsvPosstock())));
+    }
 }

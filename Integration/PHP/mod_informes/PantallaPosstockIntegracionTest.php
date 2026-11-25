@@ -339,4 +339,18 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
 
         return $ejecucion;
     }
+
+    /**
+     * @comportamiento El CSV pedido con unos grupos de columnas lleva las seis de siempre y las de esos
+     *   grupos; pedido sin grupos, las seis de siempre.
+     */
+    public function test_elCsvLlevaSoloLosGruposDeColumnasPedidos(): void
+    {
+        $conStock = $this->atender('tareas.php', ['pulsado' => 'exportarPOSStockCSV', 'columnas_csv' => 'stock'] + $this->marzo('caso1,caso2'), $this->negativoYStockAlto());
+        $sinGrupos = $this->atender('tareas.php', ['pulsado' => 'exportarPOSStockCSV', 'columnas_csv' => ''] + $this->marzo('caso1,caso2'), $this->negativoYStockAlto());
+
+        self::assertStringContainsString(';"Posible causa";Stock;"Mín. en el periodo"' . "\n", $conStock['escrito']);
+        self::assertStringNotContainsString('ROP', $conStock['escrito']);
+        self::assertStringContainsString(';"Posible causa"' . "\n", $sinGrupos['escrito']);
+    }
 }

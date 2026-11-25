@@ -280,6 +280,17 @@ describe('la exportación', () => {
     expect(window.open).toHaveBeenCalledWith('/tmp/posstock.pdf', '_blank');
   });
 
+  test('el CSV se pide con los grupos de columnas marcados; sin casillas en la página, sin elegir', () => {
+    window.posstockPeriodoActivo = PERIODO;
+
+    window.exportarPOSStockCSV();
+    document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" class="posstockColumnaCsv" value="stock" checked><input type="checkbox" class="posstockColumnaCsv" value="pedido"><input type="checkbox" class="posstockColumnaCsv" value="mermas" checked>');
+    window.exportarPOSStockCSV();
+
+    expect('columnas_csv' in enviados[0]).toBe(false);
+    expect(enviados[1].columnas_csv).toBe('stock,mermas');
+  });
+
   test('con un filtro de etiquetas activo, se exportan solo los productos visibles', () => {
     window.posstockPeriodoActivo = PERIODO;
     tabla([[1, '0', '', 'Rotura', 0], [2, '1', '', 'Merma', 0]]);
