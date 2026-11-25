@@ -324,10 +324,10 @@ describe('lo que la ficha hace en la página', () => {
   test('quitar una tecla la pide y recarga', () => {
     const pagina = paginaDePrueba();
 
-    pagina.contexto.eliminarPlu('7', 3);
+    pagina.contexto.eliminarPlu('7', 3, 5);
     pagina.responder({ success: true });
 
-    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'eliminarPlu', plu: '7', idBalanza: 3 });
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'eliminarPlu', plu: '7', idBalanza: 3, idArticulo: 5 });
     expect(pagina.quitadas).toEqual(['#plu_7']);
     expect(pagina.recargada).toBe(true);
   });

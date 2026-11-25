@@ -294,7 +294,7 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     public function test_conSeccionesQuitarUnaTeclaSoloQuitaLaSuya(): void
     {
         $peticion = $this->ejecutar(
-            ['pulsado' => 'eliminarPlu', 'idBalanza' => ':b1', 'plu' => '7'],
+            ['pulsado' => 'eliminarPlu', 'idBalanza' => ':b1', 'plu' => '7', 'idArticulo' => ':a1'],
             [$this->balanza('Mostrador', 'si'), ...$this->producto('Pera', '1001', '2.30'), ...$this->producto('Manzana', '1002', '1.90'), $this->teclaSembrada('7', '1', ':a1'), $this->teclaSembrada('7', '2', ':a2')]
         );
 
@@ -702,6 +702,37 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
         self::assertTrue($peticion['respuesta']['error']);
         self::assertStringContainsString('Pera', $peticion['respuesta']['mensaje']);
         self::assertSame(1, substr_count($envio, 'L2'), 'Solo el registro del precio de la Manzana');
+    }
+
+    /**
+     * @group teclas
+     * @comportamiento Quitar una tecla sin decir de qué producto no quita ninguna, y lo dice.
+     */
+    public function test_quitarUnaTeclaSinElProductoNoQuitaNinguna(): void
+    {
+        $peticion = $this->ejecutar(
+            ['pulsado' => 'eliminarPlu', 'idBalanza' => ':b1', 'plu' => '7'],
+            [$this->balanza('Mostrador', 'si'), ...$this->producto('Pera', '1001', '2.30'), ...$this->producto('Manzana', '1002', '1.90'), $this->teclaSembrada('7', '1', ':a1'), $this->teclaSembrada('7', '2', ':a2')]
+        );
+
+        self::assertCount(2, $this->teclas($peticion));
+        self::assertFalse($peticion['respuesta']['success']);
+    }
+
+    /**
+     * @group teclas
+     * @comportamiento Ordenadas por sección, los números que faltan se avisan solo dentro de cada sección:
+     *   la última tecla de una y la primera de la siguiente no se comparan.
+     */
+    public function test_conSeccionesLosHuecosSeAvisanSoloDentroDeCadaSeccion(): void
+    {
+        $peticion = $this->ejecutar(
+            ['pulsado' => 'mostrarDatosBalanza', 'idBalanza' => ':b1', 'filtro' => 'a.seccion'],
+            [$this->balanza('Mostrador', 'si'), ...$this->producto('Pera', '1001', '2.30'), ...$this->producto('Manzana', '1002', '1.90'), ...$this->producto('Kiwi', '1003', '3.10'),
+                $this->teclaSembrada('1', '1', ':a1'), $this->teclaSembrada('4', '2', ':a2'), $this->teclaSembrada('3', '2', ':a3')]
+        );
+
+        self::assertSame(0, substr_count($peticion['respuesta']['html'], 'Faltan números entre el anterior y el siguiente'));
     }
 
     /** @return list<string> */
