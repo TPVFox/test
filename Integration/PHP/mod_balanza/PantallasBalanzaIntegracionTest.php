@@ -179,8 +179,8 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
             $this->teclaSembrada('7', '0', ':a1'),
         ]);
 
-        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Mostrador</td><td>Dibal 500</td><td>No</td><td>Sí</td><td>Principal</td><td>7</td><td>0</td>#', $pantalla['html']);
-        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Obrador</td><td>Dibal 500</td><td>No</td><td>No</td><td>Secundario</td><td></td><td></td>#', $pantalla['html']);
+        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Mostrador</td><td>Dibal 500</td><td>Principal</td><td>7</td><td>0</td>#', $pantalla['html']);
+        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Obrador</td><td>Dibal 500</td><td>Secundario</td><td></td><td></td>#', $pantalla['html']);
         self::assertMatchesRegularExpression('#<td>Manzana Listado</td><td>1002</td><td>peso</td><td>1\.90</td><td>Obrador</td>#', $pantalla['html']);
         self::assertDoesNotMatchRegularExpression('#<td>Manzana Listado</td><td>1002</td><td>peso</td><td>1\.90</td><td>Mostrador</td>#', $pantalla['html']);
         self::assertSame('', $pantalla['errores']);
