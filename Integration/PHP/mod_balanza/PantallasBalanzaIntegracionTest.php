@@ -209,6 +209,27 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
         self::assertDoesNotMatchRegularExpression('#<td>Pera Filtro</td>(<td>[^<]*</td>){3}<td>Mostrador</td>#', $pantalla['html']);
     }
 
+    /**
+     * @group pantallas
+     * @comportamiento El listado ordena por la columna que se pide, como la tecla, y cada columna que se
+     *   puede ordenar lleva sus flechas.
+     */
+    public function test_elListadoOrdenaPorLaColumnaQueSePide(): void
+    {
+        $pantalla = $this->ejecutar('ListaBalanzas.php', ['buscar' => 'Orden', 'orden' => 'plu:DESC'], [
+            $this->balanza('Mostrador'),
+            ...$this->producto('Pera Orden', '1001', '2.30'),
+            ...$this->producto('Manzana Orden', '1002', '1.90'),
+            $this->teclaSembrada('3', '0', ':a1'),
+            $this->teclaSembrada('9', '0', ':a2'),
+        ]);
+
+        self::assertLessThan(strpos($pantalla['html'], '<td>Pera Orden</td>'), strpos($pantalla['html'], '<td>Manzana Orden</td>'));
+        self::assertStringContainsString('orden=crefTienda:', $pantalla['html']);
+        self::assertStringContainsString('orden=seccion:', $pantalla['html']);
+        self::assertStringContainsString('orden=relacion:', $pantalla['html']);
+    }
+
     private function balanza(string $nombre, string $secciones = 'no'): string
     {
         return 'INSERT INTO modulo_balanza (nombreBalanza, modelo, conSeccion, Grupo, `Dirección`, IP, soloPLUS) VALUES (' . var_export($nombre, true) . ", 'Dibal 500', '{$secciones}', 1, 2, '192.168.1.50', 1)";
