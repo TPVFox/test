@@ -35,7 +35,6 @@ function paginaDePrueba() {
 
 describe('la descarga de los productos', () => {
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_proveedor/funciones.js
    *
    * @que-ocurre-hoy El listado de productos de un proveedor no se puede descargar.

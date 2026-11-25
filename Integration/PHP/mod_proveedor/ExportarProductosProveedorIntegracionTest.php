@@ -110,7 +110,6 @@ final class ExportarProductosProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php
      *
      * @group exportar
@@ -132,7 +131,6 @@ final class ExportarProductosProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group exportar
@@ -212,7 +210,6 @@ final class ExportarProductosProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group exportar
