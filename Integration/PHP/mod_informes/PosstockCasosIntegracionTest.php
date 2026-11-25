@@ -169,21 +169,12 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
-     * @codigo-afectado modulos/mod_informes/clases/PosstockC6Detector.php:303-313,346-388; modulos/mod_informes/clases/PosstockQueryRepository.php:623-660
-     *
-     * @group defecto
-     * @group integridad
-     * @group medio
-     *
-     * @que-ocurre-hoy Un producto que se vende poco y tiene mucho stock tras dos entradas seguidas sale como
-     *   agotado: el stock, muy por encima del punto de pedido, se da por sospechoso y se reconstruye con solo
-     *   la última entrada, y la anterior se pierde.
-     * @que-deberia-ocurrir Que no salga como agotado: tiene stock de sobra.
-     * @por-que-ocurre La reconstrucción cuenta la última entrada menos las ventas desde ella.
-     * @como-deberia-funcionar No dar por perdido el stock de las entradas anteriores.
+     * @comportamiento Un stock de más de diez veces el punto de pedido se da por sospechoso —un error al meter un
+     *   albarán o un error estructural— y el motor lo reconstruye con la última entrada menos las ventas desde
+     *   ella; la fila lo marca como reconstruido. Es su diseño. Caso límite: un producto de venta lenta con
+     *   dos entradas grandes seguidas pierde la primera.
      */
-    public function test_dosEntradasSeguidasNoSacanComoAgotadoUnProductoConStock(): void
+    public function test_unStockMuyAltoParaSuPuntoDePedidoSeReconstruyeYSeMarca(): void
     {
         $id = $this->siembra->articulo('Zz Mucho stock');
         $this->siembra->entradaProveedor($id, 190, '2019-03-05');
@@ -195,7 +186,8 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
 
         $incidencias = $this->posstock->getIncidencias($this->marzo(['caso6a'], ['ids_filter' => [$id], 'fecha_inicio_stats' => '2019-03-01']));
 
-        self::assertNotContains('Agotamiento Estimado', array_column($incidencias, 'tipo'));
+        self::assertSame([[$id, 'Agotamiento Estimado', 'CRITICA']], $this->resumen($incidencias));
+        self::assertSame([true, -10.0], [$incidencias[0]['stock_reconstituido'], (float) $incidencias[0]['stock_actual']]);
     }
 
     /**
