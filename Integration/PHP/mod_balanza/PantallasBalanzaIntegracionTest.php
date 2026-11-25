@@ -35,16 +35,16 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
         $this->idTienda = $siembra->tiendaPorDefecto();
     }
 
-    /** @comportamiento Con permisos, el listado ofrece añadir, modificar y eliminar, y lista las balanzas para marcarlas. */
+    /** @comportamiento Con permisos, el listado ofrece añadir y eliminar, y lista en el lateral las balanzas para marcarlas, con su enlace para editarlas y para verlas. */
     public function test_elListadoOfreceSusOpcionesYListaLasBalanzas(): void
     {
         $pantalla = $this->ejecutar('ListaBalanzas.php', [], [$this->balanza('Mostrador'), $this->balanza('Trastienda')]);
 
         self::assertStringContainsString("metodoClick('AgregarBalanza')", $pantalla['html']);
-        self::assertStringContainsString("metodoClick('VerBalanza', 'balanza')", $pantalla['html']);
         self::assertStringContainsString("metodoClick('EliminarBalanza', 'balanza')", $pantalla['html']);
         self::assertStringContainsString('value="' . $pantalla['ids'][':b2'] . '" class="check_balanza"', $pantalla['html']);
-        self::assertStringContainsString('mostrarDatosBalanza(' . $pantalla['ids'][':b1'] . ')', $pantalla['html']);
+        self::assertStringContainsString('href="./balanza.php?id=' . $pantalla['ids'][':b1'] . '&accion=editar"', $pantalla['html']);
+        self::assertStringContainsString('href="./balanza.php?id=' . $pantalla['ids'][':b1'] . '&accion=ver"', $pantalla['html']);
     }
 
     /** @comportamiento Sin sesión, el listado no se pinta. */
@@ -160,6 +160,53 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
 
         self::assertStringContainsString('<th>Sección</th>', $pantalla['html']);
         self::assertStringContainsString('id="editTecla_' . $pantalla['ids'][':a1'] . '" value="2"', $pantalla['html']);
+    }
+
+    /**
+     * @group pantallas
+     * @comportamiento El listado enseña los productos de todas las balanzas, una fila por producto y balanza:
+     *   principal, con su tecla, en la que la tiene; secundario, sin tecla, en la que no es «solo PLUs»; y
+     *   nada en la «solo PLUs» donde no tiene tecla.
+     */
+    public function test_elListadoEnsenaLosProductosConTeclaYSinElla(): void
+    {
+        $pantalla = $this->ejecutar('ListaBalanzas.php', ['buscar' => 'Listado'], [
+            $this->balanza('Mostrador'),
+            $this->balanza('Obrador'),
+            'UPDATE modulo_balanza SET soloPLUS = 0 WHERE idBalanza = :b2',
+            ...$this->producto('Pera Listado', '1001', '2.30'),
+            ...$this->producto('Manzana Listado', '1002', '1.90'),
+            $this->teclaSembrada('7', '0', ':a1'),
+        ]);
+
+        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Mostrador</td><td>Dibal 500</td><td>No</td><td>Sí</td><td>Principal</td><td>7</td><td>0</td>#', $pantalla['html']);
+        self::assertMatchesRegularExpression('#<td>Pera Listado</td><td>1001</td><td>peso</td><td>2\.30</td><td>Obrador</td><td>Dibal 500</td><td>No</td><td>No</td><td>Secundario</td><td></td><td></td>#', $pantalla['html']);
+        self::assertMatchesRegularExpression('#<td>Manzana Listado</td><td>1002</td><td>peso</td><td>1\.90</td><td>Obrador</td>#', $pantalla['html']);
+        self::assertDoesNotMatchRegularExpression('#<td>Manzana Listado</td><td>1002</td><td>peso</td><td>1\.90</td><td>Mostrador</td>#', $pantalla['html']);
+        self::assertSame('', $pantalla['errores']);
+    }
+
+    /**
+     * @group pantallas
+     * @comportamiento El listado busca por el nombre del producto, filtra por balanza y cuenta las filas
+     *   que encuentra.
+     */
+    public function test_elListadoBuscaYFiltraPorBalanza(): void
+    {
+        $preparacion = [
+            $this->balanza('Mostrador'),
+            $this->balanza('Obrador'),
+            'UPDATE modulo_balanza SET soloPLUS = 0',
+            ...$this->producto('Pera Filtro', '1001', '2.30'),
+            ...$this->producto('Manzana Filtro', '1002', '1.90'),
+        ];
+
+        $pantalla = $this->ejecutar('ListaBalanzas.php', ['buscar' => 'Pera Filtro', 'filtro' => 'Obrador'], $preparacion);
+
+        self::assertStringContainsString('Productos en balanzas encontrados: 1', $pantalla['html']);
+        self::assertStringContainsString('<td>Pera Filtro</td>', $pantalla['html']);
+        self::assertStringNotContainsString('<td>Manzana Filtro</td>', $pantalla['html']);
+        self::assertDoesNotMatchRegularExpression('#<td>Pera Filtro</td>(<td>[^<]*</td>){3}<td>Mostrador</td>#', $pantalla['html']);
     }
 
     private function balanza(string $nombre, string $secciones = 'no'): string
