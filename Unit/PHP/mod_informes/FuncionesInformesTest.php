@@ -88,7 +88,6 @@ final class FuncionesInformesTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/funciones.php:62-197
      *
      * @group defecto
@@ -114,7 +113,6 @@ final class FuncionesInformesTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/funciones.php:256-260
      *
      * @group defecto

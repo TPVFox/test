@@ -173,7 +173,6 @@ final class PosstockStatisticsTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/PosstockStatistics.php:665-673
      *
      * @group defecto
@@ -192,7 +191,6 @@ final class PosstockStatisticsTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/PosstockStatistics.php:134, :171, :197, :311, :335, :398
      *
      * @group defecto

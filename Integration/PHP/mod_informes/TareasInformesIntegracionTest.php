@@ -150,7 +150,6 @@ final class TareasInformesIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas.php:24-34; modulos/mod_informes/funciones.php:62-197
      *
      * @group defecto
@@ -171,7 +170,6 @@ final class TareasInformesIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/getCatalogoFamilias.php:76-83
      *
      * @group defecto

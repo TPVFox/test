@@ -399,4 +399,91 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
         self::assertSame(['error' => 'La base no responde'], $incidencias);
         self::assertSame(['error' => 'La base no responde'], $lote);
     }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/clases/ClasePosstock.php:711-719
+     *
+     * @group defecto
+     * @group integridad
+     * @group medio
+     *
+     * @que-ocurre-hoy La clave de orden que la pantalla usa entre lotes deja la caducidad teórica media al
+     *   final de las medias: la busca como «Riesgo de caducidad teórica», que no es el tipo del detector.
+     * @que-deberia-ocurrir Que la clave ordene las medias como la ordenación del motor: la caducidad
+     *   teórica, detrás del punto de pedido y delante de las mermas.
+     * @por-que-ocurre La clave tiene su propia lista de tipos, distinta de la de la ordenación.
+     * @como-deberia-funcionar Una sola lista de tipos para la ordenación y para la clave.
+     */
+    public function test_laClaveDeOrdenDeLaCaducidadTeoricaEsLaDeLaOrdenacion(): void
+    {
+        $id = $this->siembra->articulo('Zz Conserva');
+        $this->siembra->entradaProveedor($id, 10, '2019-02-01');
+        $this->siembra->existenciaRegistrada($id, 10);
+
+        $incidencias = $this->posstock->getIncidencias(['fecha_inicio_movimientos' => '2019-01-02', 'fecha_fin_movimientos' => '2019-12-31', 'fecha_inicio_stock' => '2018-12-31', 'fecha_fin_stock' => '2019-01-01', 'casos_incluir' => ['caso3a'], 'ids_filter' => [$id]]);
+
+        self::assertSame([[$id, 'Caducidad teórica', 'MEDIA']], $this->resumen($incidencias));
+        self::assertSame('23', substr($incidencias[0]['orden_clave'], 0, 2));
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/clases/ClasePosstock.php:541-547
+     *
+     * @group defecto
+     * @group rendimiento
+     * @group medio
+     *
+     * @que-ocurre-hoy El punto de pedido, sin proveedores elegidos, revisa todos los productos aunque se
+     *   pidan unos concretos.
+     * @que-deberia-ocurrir Que revise solo los productos pedidos.
+     * @por-que-ocurre Sin proveedores, la lista de productos que se le pasa es la del proveedor, vacía.
+     * @como-deberia-funcionar Pasarle los productos pedidos.
+     */
+    public function test_elPuntoDePedidoRevisaSoloLosProductosPedidos(): void
+    {
+        $ids = [];
+        foreach (['Zz Pedido', 'Zz No pedido'] as $nombre) {
+            $ids[] = $id = $this->siembra->articulo($nombre);
+            $this->siembra->existenciaRegistrada($id, 3);
+            for ($dia = 1; $dia <= 30; $dia++) {
+                $this->siembra->ventaTicket($id, 2, date('Y-m-d', strtotime("-$dia days")));
+            }
+        }
+        $hoy = date('Y-m-d');
+        $parametros = ['fecha_inicio_movimientos' => date('Y-m-d', strtotime('-30 days')), 'fecha_fin_movimientos' => $hoy, 'fecha_inicio_stock' => date('Y') . '-01-01', 'fecha_fin_stock' => date('Y-m-d', strtotime('-31 days')), 'casos_incluir' => ['caso6b']];
+
+        $todos = array_column($this->posstock->getIncidencias($parametros), 'idArticulo');
+        $pedidos = array_column($this->posstock->getIncidencias($parametros + ['ids_filter' => [$ids[0]]]), 'idArticulo');
+
+        self::assertContains($ids[1], array_map('intval', $todos), 'Sin esto el caso pasaría por no haber nada que revisar');
+        self::assertSame([$ids[0]], array_map('intval', $pedidos));
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/clases/PosstockQueryRepository.php:25-47
+     *
+     * @group defecto
+     * @group integridad
+     * @group medio
+     *
+     * @que-ocurre-hoy Una familia de primer o de segundo nivel trae los productos de toda su descendencia;
+     *   una de tercer nivel o más abajo, solo los suyos: los de sus hijas quedan fuera.
+     * @que-deberia-ocurrir Que la familia elegida traiga los productos de toda su descendencia, sea del
+     *   nivel que sea.
+     * @por-que-ocurre La jerarquía que se consulta solo guarda la familia de primer nivel y la de segundo
+     *   de cada familia.
+     * @como-deberia-funcionar Bajar por las familias hijas hasta que no queden.
+     */
+    public function test_elFiltroDeFamiliasAbarcaTodaLaDescendencia(): void
+    {
+        $conservas = $this->siembra->familia('Zz Conservas', $this->siembra->familia('Zz Alimentación'));
+        $pescado = $this->siembra->familia('Zz Pescado', $conservas);
+        $atun = $this->siembra->familia('Zz Atún', $pescado);
+        $id = $this->siembra->articulo('Zz Atún claro', ['familia' => $atun]);
+        $this->siembra->existenciaRegistrada($id, 5);
+
+        $incidencias = $this->posstock->getIncidencias($this->marzo(['caso4'], ['familias_incluir' => [$pescado]]));
+
+        self::assertSame([[$id, 'Stock Inactivo en Periodo', 'MEDIA']], $this->resumen($incidencias));
+    }
 }
