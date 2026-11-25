@@ -54,6 +54,7 @@ final class ExportarPosstockTest extends TestCase
             'Rotura desde', 'Rotura hasta', 'Días de rotura', 'Última salida', 'Semanas desde la última salida',
             'ROP', 'Stock de seguridad', 'Días de autonomía', 'Plazo de entrega (días)', 'A pedir', 'Modelo',
             'Desfase estimado', 'Confianza', 'Recepciones', 'Merma total (kg)', '% de merma', 'Merma declarada (kg)',
+            'Fecha del último pedido', 'Unidades en el último pedido',
         ], columnasCsvPosstock());
     }
 
@@ -173,5 +174,21 @@ final class ExportarPosstockTest extends TestCase
         foreach ([$this->puntoDePedido(), ['idArticulo' => 6, 'tipo' => 'Otro', 'severidad' => 'BAJA']] as $incidencia) {
             self::assertCount($columnas, filaCsvPosstock($incidencia));
         }
+    }
+
+    /**
+     * @comportamiento El punto de pedido de un producto que va en el último pedido de su proveedor lleva la
+     *   fecha y las unidades de ese pedido en sus dos columnas y en el detalle, sin cambiar lo que hay que
+     *   pedir; el que no va, las dos columnas vacías.
+     */
+    public function test_elPuntoDePedidoLlevaElUltimoPedidoDelProveedor(): void
+    {
+        $pedido = $this->fila($this->puntoDePedido(['ultimo_pedido_fecha' => '2026-11-21', 'ultimo_pedido_unidades' => 12.0]));
+        $sinPedir = $this->fila($this->puntoDePedido());
+
+        self::assertSame(['2026-11-21', '12.00', '5'], [$pedido['Fecha del último pedido'], $pedido['Unidades en el último pedido'], $pedido['A pedir']]);
+        self::assertStringContainsString('Ya pedido el 2026-11-21: 12.00', $pedido['Detalle']);
+        self::assertSame(['', '', '5'], [$sinPedir['Fecha del último pedido'], $sinPedir['Unidades en el último pedido'], $sinPedir['A pedir']]);
+        self::assertStringNotContainsString('Ya pedido', $sinPedir['Detalle']);
     }
 }

@@ -486,4 +486,48 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
 
         self::assertSame([[$id, 'Stock Inactivo en Periodo', 'MEDIA']], $this->resumen($incidencias));
     }
+
+    /** Un pedido a un proveedor, con una línea por producto: [producto => unidades]. */
+    private function pedidoAProveedor(int $proveedor, string $fecha, string $estado, array $lineas): void
+    {
+        $numero = (int) $this->db->query('SELECT COALESCE(MAX(Numpedpro), 0) + 1 FROM pedprot')->fetch_row()[0];
+        $this->db->query("INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total)
+            SELECT $numero, 0, '$fecha 10:00:00', (SELECT MIN(idTienda) FROM tiendas), (SELECT MIN(id) FROM usuarios), $proveedor, '$estado', 0, 0");
+        $idPedido = (int) $this->db->insert_id;
+        foreach ($lineas as $idArticulo => $unidades) {
+            $this->db->query("INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, ref_prov, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea)
+                VALUES ($idPedido, $numero, $idArticulo, '', 'Zz', $unidades, $unidades, 1, 21, 1, 'Activo')");
+        }
+    }
+
+    /**
+     * @comportamiento El punto de pedido, revisado con un proveedor, dice de cada producto si va en el último
+     *   pedido guardado de ese proveedor, con su fecha y sus unidades: un pedido anterior al último y un
+     *   borrador sin guardar no cuentan. El aviso no cambia el stock ni el punto de pedido de la fila.
+     */
+    public function test_elPuntoDePedidoAvisaDeLoQueVaEnElUltimoPedido(): void
+    {
+        $proveedor = $this->siembra->proveedor('Zz Panadería SL');
+        $ids = [];
+        foreach (['Zz En el último', 'Zz En uno anterior'] as $nombre) {
+            $ids[] = $id = $this->siembra->articulo($nombre);
+            $this->siembra->articuloProveedor($id, $proveedor, 1.0);
+            $this->siembra->existenciaRegistrada($id, 3);
+            for ($dia = 1; $dia <= 30; $dia++) {
+                $this->siembra->ventaTicket($id, 2, date('Y-m-d', strtotime("-$dia days")));
+            }
+        }
+        $ultimo = date('Y-m-d', strtotime('-2 days'));
+        $this->pedidoAProveedor($proveedor, date('Y-m-d', strtotime('-10 days')), 'Guardado', [$ids[1] => 8]);
+        $this->pedidoAProveedor($proveedor, $ultimo, 'Guardado', [$ids[0] => 12]);
+        $this->pedidoAProveedor($proveedor, date('Y-m-d', strtotime('-1 days')), 'Sin Guardar', [$ids[1] => 5]);
+        $hoy = date('Y-m-d');
+        $parametros = ['fecha_inicio_movimientos' => date('Y-m-d', strtotime('-30 days')), 'fecha_fin_movimientos' => $hoy, 'fecha_inicio_stock' => date('Y') . '-01-01', 'fecha_fin_stock' => date('Y-m-d', strtotime('-31 days')), 'casos_incluir' => ['caso6b'], 'proveedores_incluir' => [$proveedor]];
+
+        $filas = array_column($this->posstock->getIncidencias($parametros), null, 'idArticulo');
+
+        self::assertSame([$ultimo, 12.0], [$filas[$ids[0]]['ultimo_pedido_fecha'] ?? null, $filas[$ids[0]]['ultimo_pedido_unidades'] ?? null]);
+        self::assertArrayNotHasKey('ultimo_pedido_fecha', $filas[$ids[1]]);
+        self::assertSame([$filas[$ids[1]]['stock_actual'], $filas[$ids[1]]['rop']], [$filas[$ids[0]]['stock_actual'], $filas[$ids[0]]['rop']]);
+    }
 }

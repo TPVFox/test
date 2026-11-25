@@ -140,4 +140,20 @@ final class PosstockPantallaTest extends TestCase
         self::assertStringNotContainsString('<thead>', $filas);
         self::assertSame('<div class="alert alert-success">Sin incidencias detectadas para este periodo.</div>', renderTablaPosstock([], $cfg));
     }
+
+    /**
+     * @comportamiento La fila del punto de pedido de un producto que va en el último pedido de su proveedor
+     *   enseña una etiqueta con la fecha y las unidades de ese pedido; la del que no va, no.
+     */
+    public function test_laFilaDelPuntoDePedidoEnsenaElUltimoPedido(): void
+    {
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Pan', 'tipo' => 'Punto de Pedido', 'severidad' => 'CRITICA', 'stock_actual' => 0.0, 'rop' => 4.26, 'stock_seguridad' => 1.5, 'dias_autonomia' => 0.0, 'lead_time_dias' => 12, 'modelo_usado' => 'Poisson', 'demanda_diaria' => 0.3, 'posible_causa' => '', 'orden_clave' => '00'];
+        $cfg = ['fecha_fin_movimientos' => '2026-11-25', 'fecha_inicio_stock' => '2026-01-01', 'anio' => 2026];
+
+        $pedido = renderFilasTablaPosstock([$fila + ['ultimo_pedido_fecha' => '2026-11-21', 'ultimo_pedido_unidades' => 12.0]], $cfg);
+        $sinPedir = renderFilasTablaPosstock([$fila], $cfg);
+
+        self::assertStringContainsString('Ya pedido el 21/11/2026: 12', $pedido);
+        self::assertStringNotContainsString('Ya pedido', $sinPedir);
+    }
 }
