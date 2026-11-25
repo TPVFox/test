@@ -453,7 +453,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/resumenAlbaranes.php:72,137,144
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:244,252
      *
@@ -539,7 +538,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:19-29
      *
      * @group defecto
@@ -567,7 +565,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:302
      *
      * @group defecto
@@ -594,7 +591,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:205-214,336-388
      *
      * @group defecto
@@ -622,7 +618,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:332-336
      *
      * @group defecto
@@ -675,7 +670,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:337-354
      *
      * @group defecto

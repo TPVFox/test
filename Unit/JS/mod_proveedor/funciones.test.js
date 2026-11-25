@@ -166,7 +166,6 @@ describe('el listado de productos de un proveedor', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_proveedor/funciones.js:172-177
    *
    * @que-ocurre-hoy «Imprimir selección» envía también los marcados de las filas que el filtro esconde.
