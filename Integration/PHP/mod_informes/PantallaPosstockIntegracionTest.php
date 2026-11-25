@@ -234,6 +234,27 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
 
     /**
      * @estado rojo
+     * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:54-61
+     *
+     * @group defecto
+     * @group exportacion
+     * @group medio
+     *
+     * @que-ocurre-hoy El CSV solo tiene seis columnas, con todos los datos juntos en el detalle.
+     * @que-deberia-ocurrir Que detrás de las seis vayan las columnas fijas de cada dato.
+     * @por-que-ocurre El detalle se arma como una frase.
+     * @como-deberia-funcionar Escribir la cabecera y las filas con las columnas fijas.
+     */
+    public function test_elCsvLlevaLasColumnasFijas(): void
+    {
+        $csv = $this->atender('tareas.php', ['pulsado' => 'exportarPOSStockCSV'] + $this->marzo('caso1,caso2'), $this->negativoYStockAlto());
+
+        self::assertStringContainsString(';"Posible causa";Stock;"Mín. en el periodo";', $csv['escrito']);
+        self::assertStringContainsString(';ROP;"Stock de seguridad";', $csv['escrito']);
+    }
+
+    /**
+     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:66-84; modulos/mod_informes/tareas/imprimirPOSStockPDF.php:77-94
      *
      * @group defecto
