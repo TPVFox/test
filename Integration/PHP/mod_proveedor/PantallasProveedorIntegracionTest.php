@@ -637,11 +637,110 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
             $this->proveedor('p', 'B70000001'),
             $this->articulo('principal', 'Tomate Prueba', 2, 21, '@p', 1234, 5),
             ["INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')"],
+            // Con un movimiento, para que la fila no salga en amarillo y se vea solo el bajo mínimo (TQO/CC-2026-004)
+            $this->albaran('compra', '@p', 1, '2031-01-01', '@principal', 1, 2, 21),
         );
 
         $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}'], [], $preparacion, [], self::CON_PERMISOS);
 
         self::assertMatchesRegularExpression('/<tr id="fila_articulo_\d+" class=" Row_/', $pantalla['html']);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:340-346
+     *
+     * @group defecto
+     * @group proveedor
+     * @group bajo
+     *
+     * @que-ocurre-hoy La pantalla no dice qué productos no se mueven: un producto sin ningún movimiento en el
+     *   ejercicio sale como los demás, y bajo mínimo, en rojo.
+     * @que-deberia-ocurrir Que salga en amarillo, también si está bajo mínimo, con su leyenda.
+     * @por-que-ocurre La marca es nueva (`TQO/CC-2026-004`).
+     * @como-deberia-funcionar Contar los movimientos del mayor y marcar con `warning` los que no tienen.
+     */
+    public function test_unProductoSinMovimientosSeMarcaEnAmarillo(): void
+    {
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}'], [], $this->productoParado(1, 5), [], self::CON_PERMISOS);
+
+        self::assertMatchesRegularExpression('/<tr id="fila_articulo_\d+" class="warning Row_/', $pantalla['html']);
+        self::assertStringContainsString('En amarillo, sin movimientos en el ejercicio', $pantalla['html']);
+    }
+
+    /**
+     * @comportamiento Un producto con una línea de ticket activa, de albarán de venta o de albarán de compra
+     *   en el ejercicio no sale en amarillo: son los movimientos del mayor.
+     *
+     * @dataProvider movimientos
+     */
+    public function test_unProductoConMovimientosNoSeMarcaEnAmarillo(string $movimiento): void
+    {
+        $preparacion = array_merge($this->productoParado(10, 0), $this->movimiento($movimiento, 'Activo'));
+
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}'], [], $preparacion, [], self::CON_PERMISOS);
+
+        $this->sinAvisos($pantalla);
+        self::assertMatchesRegularExpression('/<tr id="fila_articulo_\d+" class=" Row_/', $pantalla['html']);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function movimientos(): array
+    {
+        return ['un ticket' => ['ticket'], 'un albarán de venta' => ['venta'], 'un albarán de compra' => ['compra']];
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:340-346
+     *
+     * @group defecto
+     * @group proveedor
+     * @group bajo
+     *
+     * @que-ocurre-hoy La pantalla no distingue los productos que se mueven.
+     * @que-deberia-ocurrir Que una línea de ticket eliminada no cuente como movimiento, como en el mayor.
+     * @por-que-ocurre La marca es nueva.
+     * @como-deberia-funcionar Contar solo las líneas de ticket activas.
+     */
+    public function test_unTicketConLaLineaEliminadaNoCuentaComoMovimiento(): void
+    {
+        $preparacion = array_merge($this->productoParado(10, 0), $this->movimiento('ticket', 'Eliminado'));
+
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}'], [], $preparacion, [], self::CON_PERMISOS);
+
+        self::assertMatchesRegularExpression('/<tr id="fila_articulo_\d+" class="warning Row_/', $pantalla['html']);
+    }
+
+    /** Un proveedor `@p` con un producto `@principal`, con su stock y su mínimo, y su coste del proveedor. */
+    private function productoParado(float $stock, float $minimo): array
+    {
+        return array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('principal', 'Tomate Prueba', 2, 21, '@p', $stock, $minimo),
+            ["INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')"],
+        );
+    }
+
+    /** Una línea de `@principal` en un ticket, un albarán de venta o un albarán de compra del ejercicio. */
+    private function movimiento(string $clase, string $estadoLinea): array
+    {
+        $usuario = '(SELECT MIN(id) FROM usuarios)';
+        $cliente = '(SELECT MIN(idClientes) FROM clientes)';
+
+        return match ($clase) {
+            'ticket' => [
+                "INSERT INTO ticketst (Numticket, Numtempticket, Fecha, idTienda, idUsuario, idCliente, estado, formaPago, entregado, total) VALUES (1, 1, '2031-01-01', {$this->idTienda}, $usuario, $cliente, 'Cobrado', 'Efectivo', 0, 2.42)",
+                'SET @ticket = LAST_INSERT_ID()',
+                "INSERT INTO ticketslinea (idticketst, Numticket, idArticulo, cref, ccodbar, cdetalle, ncant, nunidades, precioCiva, iva, nfila, estadoLinea) VALUES (@ticket, 1, @principal, 'REF', '', 'Tomate Prueba', 1, 1, 2.42, 21, 1, '$estadoLinea')",
+            ],
+            'venta' => [
+                "INSERT INTO albclit (Numalbcli, Fecha, idTienda, idUsuario, idCliente, estado) VALUES (1, '2031-01-01', {$this->idTienda}, $usuario, $cliente, 'Guardado')",
+                'SET @venta = LAST_INSERT_ID()',
+                "INSERT INTO albclilinea (idalbcli, Numalbcli, idArticulo, nunidades, precioCiva, estadoLinea) VALUES (@venta, 1, @principal, 1, 2.42, '$estadoLinea')",
+            ],
+            'compra' => $this->albaran('compra', '@p', 1, '2031-01-01', '@principal', 1, 2, 21),
+        };
     }
 
     /**
