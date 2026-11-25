@@ -449,4 +449,61 @@ final class ComunicacionBalanzaTest extends TestCase
         self::assertFileDoesNotExist($this->carpeta . '/logs/BalttyEstadoBalanzas.log');
         self::assertContains('No se puede ejecutar baltty porque no está instalado.', $traductor->getAlertas());
     }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:611-627,659-714
+     *
+     * @group defecto
+     * @group carpeta
+     * @group alto
+     *
+     * @que-ocurre-hoy La configuración del driver se escribe con lo que llega: una IP del PC con un salto de
+     *   línea añade al fichero una directiva que el driver obedece.
+     * @que-deberia-ocurrir Que la configuración no se escriba con una IP, un grupo, una dirección o una
+     *   serie que no lo son, y que se diga por qué.
+     * @por-que-ocurre Los valores se pegan al fichero sin comprobarlos.
+     * @como-deberia-funcionar Comprobar la IP del PC y la de la balanza, el grupo y la dirección —uno o dos
+     *   dígitos— y las series —de su lista— antes de escribirlos.
+     */
+    public function test_laConfiguracionNoSeEscribeConValoresQueNoLoSon(): void
+    {
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta . '/Mostrador1');
+
+        $respuesta = $traductor->crearDirectorioBalanza(['ipPc' => "192.168.1.10\nTC = 0", 'grupoBalanza' => '01', 'ipBalanza' => '192.168.1.50', 'direccionBalanza' => '02', 'serieTipo' => '7', 'serieH' => '0']);
+
+        $configuracion = (string) file_get_contents($this->carpeta . '/Mostrador1/balctrol');
+        self::assertStringNotContainsString("\nTC = 0", $configuracion);
+        self::assertArrayHasKey('error', $respuesta);
+        self::assertStringContainsString('IP del PC', $respuesta['mensaje']);
+        self::assertStringContainsString('serie', $respuesta['mensaje']);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_balanza/balanza.php:155-177
+     *
+     * @group defecto
+     * @group carpeta
+     * @group bajo
+     *
+     * @que-ocurre-hoy La ficha no enseña la IP del PC ni las series que se guardaron: las busca en la tabla
+     *   de las balanzas, que no las tiene.
+     * @que-deberia-ocurrir Que las enseñe como están guardadas.
+     * @por-que-ocurre La IP del PC y las series se guardan en el fichero de configuración del driver.
+     * @como-deberia-funcionar Leerlas del fichero de configuración de la carpeta de la balanza.
+     */
+    public function test_laConfiguracionDelDriverSeLeeDeSuFichero(): void
+    {
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta . '/Mostrador1');
+        $sinCarpeta = $traductor->leerConfiguracionDibal();
+        $traductor->crearDirectorioBalanza(['ipPc' => '192.168.1.10', 'grupoBalanza' => '01', 'ipBalanza' => '192.168.1.50', 'direccionBalanza' => '02', 'serieTipo' => '2', 'serieH' => '1']);
+
+        $leida = $traductor->leerConfiguracionDibal();
+
+        self::assertSame(['ipPc' => '', 'serieTipo' => '', 'serieH' => ''], $sinCarpeta);
+        self::assertSame(['ipPc' => '192.168.1.10', 'serieTipo' => '2', 'serieH' => '1'], $leida);
+    }
 }
