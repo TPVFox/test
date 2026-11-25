@@ -230,6 +230,39 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('orden=relacion:', $pantalla['html']);
     }
 
+    /**
+     * @group pantallas
+     * @comportamiento La ficha para ver enseña los datos desactivados y las teclas para leer: sin guardar, sin
+     *   eliminar, sin la comunicación ni los paneles de añadir, y sin los botones de las teclas.
+     */
+    public function test_laFichaParaVerNoDejaEditarNiGuardar(): void
+    {
+        $pantalla = $this->ejecutar('balanza.php', ['id' => ':b1', 'accion' => 'ver'], [$this->balanza('Mostrador'), ...$this->producto('Pera conferencia', '1001', '2.30'), $this->teclaSembrada('7', '0', ':a1')]);
+
+        self::assertMatchesRegularExpression('#id="nombreBalanza" value="Mostrador" disabled#', $pantalla['html']);
+        self::assertStringContainsString('id="editPlu_' . $pantalla['ids'][':a1'] . '" value="7"', $pantalla['html']);
+        foreach (['ModificarBalanza(', 'AgregarBalanza(', 'confirmarYEliminarBalanza(', 'guardarConfigAvanzada(', 'volcadoCompleto(', 'guardarTodos(', 'eliminarPlu(', 'mostrarTablaPluAdd(', 'mostrarTablaArtPesoAdd('] as $boton) {
+            self::assertStringNotContainsString($boton, $pantalla['html'], $boton);
+        }
+        self::assertSame('', $pantalla['errores']);
+    }
+
+    /**
+     * @group pantallas
+     * @comportamiento La ficha para editar se ordena por zonas: los datos y la comunicación, y los paneles de
+     *   las teclas, añadir una tecla y los productos al peso sin tecla, con sus botones.
+     */
+    public function test_laFichaParaEditarSeOrdenaPorZonas(): void
+    {
+        $pantalla = $this->ejecutar('balanza.php', ['id' => ':b1', 'accion' => 'editar'], [$this->balanza('Mostrador'), ...$this->producto('Pera conferencia', '1001', '2.30'), $this->teclaSembrada('7', '0', ':a1')]);
+
+        foreach (['>Datos de la balanza<', '>Comunicación<', '>Teclas<', '>Añadir tecla<', '>Productos al peso sin tecla<', 'ModificarBalanza(', 'guardarConfigAvanzada(', 'volcadoCompleto(', 'guardarTodos(', 'mostrarTablaPluAdd(', 'mostrarTablaArtPesoAdd('] as $zona) {
+            self::assertStringContainsString($zona, $pantalla['html'], $zona);
+        }
+        self::assertStringNotContainsString('panelConfigAvanzada', $pantalla['html']);
+        self::assertSame('', $pantalla['errores']);
+    }
+
     private function balanza(string $nombre, string $secciones = 'no'): string
     {
         return 'INSERT INTO modulo_balanza (nombreBalanza, modelo, conSeccion, Grupo, `Dirección`, IP, soloPLUS) VALUES (' . var_export($nombre, true) . ", 'Dibal 500', '{$secciones}', 1, 2, '192.168.1.50', 1)";
