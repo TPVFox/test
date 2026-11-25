@@ -61,7 +61,6 @@ final class DriverBalanzaTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:397-421,588-609
      *
      * @group defecto
