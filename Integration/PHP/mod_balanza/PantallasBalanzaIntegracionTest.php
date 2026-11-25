@@ -52,7 +52,7 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
     {
         $pantalla = $this->ejecutar('ListaBalanzas.php', [], [$this->balanza('Mostrador')], false);
 
-        self::assertStringNotContainsString('Balanzas: Editar y Añadir Balanzas', $pantalla['html']);
+        self::assertStringNotContainsString('Productos en balanzas', $pantalla['html']);
     }
 
     /** @comportamiento Sin los permisos de crear y de modificar, el listado no ofrece añadir, modificar ni eliminar. */
@@ -60,7 +60,7 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
     {
         $pantalla = $this->ejecutar('ListaBalanzas.php', [], [$this->balanza('Mostrador')], true, false);
 
-        self::assertStringContainsString('Balanzas: Editar y Añadir Balanzas', $pantalla['html']);
+        self::assertStringContainsString('Productos en balanzas', $pantalla['html']);
         self::assertStringNotContainsString('metodoClick(', $pantalla['html']);
     }
 
