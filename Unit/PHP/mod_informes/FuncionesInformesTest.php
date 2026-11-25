@@ -130,4 +130,25 @@ final class FuncionesInformesTest extends TestCase
     {
         self::assertSame('<h1>Ventas &amp; compras</h1>', getHtmlTitulo(['titulo_informe' => 'Ventas & compras']));
     }
+
+    /**
+     * @comportamiento Lo que una página escribe para cargar el JavaScript del módulo lleva un mapa con cada
+     *   fichero que se importa —su dirección, y la misma con la fecha del fichero— y, detrás, el fichero de
+     *   entrada con la suya. Al cambiar un fichero cambia su marca.
+     */
+    public function test_elJavaScriptSeCargaConLaFechaDeCadaFichero(): void
+    {
+        $modulo = RUTA_TPVFOX . '/modulos/mod_informes';
+        $exportar = $modulo . '/informes/posstock/PosstockExport.js';
+
+        $html = htmlScriptsInformes(RUTA_TPVFOX, '/tpv');
+        preg_match('#<script type="importmap">(.*?)</script>#s', $html, $partes);
+        $mapa = json_decode($partes[1] ?? '', true)['imports'] ?? [];
+
+        self::assertSame('/tpv/modulos/mod_informes/informes/posstock/PosstockExport.js?v=' . filemtime($exportar), $mapa['/tpv/modulos/mod_informes/informes/posstock/PosstockExport.js'] ?? null);
+        self::assertSame('/tpv/lib/js/tpvfox.js?v=' . filemtime(RUTA_TPVFOX . '/lib/js/tpvfox.js'), $mapa['/tpv/lib/js/tpvfox.js'] ?? null);
+        self::assertCount(count(glob($modulo . '/informes/*/*.js')) + 1, $mapa);
+        self::assertStringContainsString('<script src="/tpv/modulos/mod_informes/funciones.js?v=' . filemtime($modulo . '/funciones.js') . '" type="module"></script>', $html);
+        self::assertLessThan(strpos($html, 'type="module"'), strpos($html, 'type="importmap"'));
+    }
 }
