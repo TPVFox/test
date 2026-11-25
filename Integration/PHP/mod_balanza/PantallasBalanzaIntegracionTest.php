@@ -65,7 +65,6 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/ListaBalanzas.php:94; modulos/mod_balanza/balanza.php:140, :144
      *
      * @group defecto
@@ -111,7 +110,6 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/balanza.php:106-129
      *
      * @group defecto
@@ -133,7 +131,6 @@ final class PantallasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/balanza.php:30-33; modulos/mod_balanza/clases/ClaseBalanza.php:50-55
      *
      * @group defecto

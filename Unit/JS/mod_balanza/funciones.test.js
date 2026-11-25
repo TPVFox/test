@@ -155,7 +155,6 @@ describe('las comprobaciones de los datos de una balanza', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_balanza/funciones.js:72-77
    *
    * @que-ocurre-hoy Si el alta responde un error de la base, la ficha vuelve al listado igual, sin
@@ -188,7 +187,6 @@ describe('las comprobaciones de los datos de una balanza', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_balanza/funciones.js:793-795
    *
    * @que-ocurre-hoy Guardar la configuración avanzada no dice nada cuando responde: quien la guarda no

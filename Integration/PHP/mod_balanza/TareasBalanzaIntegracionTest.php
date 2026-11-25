@@ -159,7 +159,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:221-227, :249-253, :272-277; modulos/mod_balanza/clases/ClaseBalanza.php:233-237, :296-299
      *
      * @group defecto
