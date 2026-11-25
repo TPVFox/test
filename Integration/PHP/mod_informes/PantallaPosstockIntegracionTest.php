@@ -276,7 +276,6 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas.php:1-12; modulos/mod_informes/tareas/guardarConfigPosstock.php:1-6
      *
      * @group defecto

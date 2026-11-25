@@ -133,7 +133,6 @@ describe('cargar las incidencias', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockLoader.js:26-31
    *
    * @que-ocurre-hoy El mensaje de error que llega del servidor se pinta como HTML: unas etiquetas en él se
@@ -190,7 +189,6 @@ describe('la configuración', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockConfig.js:91-98; modulos/mod_informes/tareas/abrirModalConfigPosstock.php:106, :147
    * @que-ocurre-hoy Elegir otro modelo estadístico en la ventana de configuración no cambia su
    *   descripción: la función busca el selector y la caja por unos identificadores que la ventana no usa.
@@ -250,7 +248,6 @@ describe('los filtros de familias y proveedores', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockFiltros.js:149-162, :284-297
    * @que-ocurre-hoy La fila de una familia añadida al filtro escribe su nombre como HTML: una familia
    *   llamada con etiquetas mete esas etiquetas en la página de quien filtra. Igual con los proveedores.
@@ -295,7 +292,6 @@ describe('la exportación', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockExport.js:30-78; modulos/mod_informes/informes/posstock/PosstockLoader.js:231-249
    * @que-ocurre-hoy Con solo el C1 marcado, la tabla quita las filas del C7b que pidió para completar el
    *   C1, pero la exportación pide los mismos casos —con el C7b— y lleva esas filas, que la tabla no
@@ -356,7 +352,6 @@ describe('la tabla en la página', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_informes/informes/posstock/PosstockTabla.js:138-151
    * @que-ocurre-hoy Al agrupar por proveedor, la cabecera de cada grupo escribe el nombre del proveedor
    *   como HTML: un proveedor llamado con etiquetas las mete en la página.
