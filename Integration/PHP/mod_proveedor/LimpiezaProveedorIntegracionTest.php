@@ -78,7 +78,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -99,7 +98,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -120,7 +118,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -161,7 +158,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -185,7 +181,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -209,7 +204,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -229,7 +223,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -251,7 +244,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -277,7 +269,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -308,7 +299,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -335,7 +325,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      *
      * @group defecto
@@ -369,7 +358,6 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      *
      * @group defecto
@@ -506,7 +494,9 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
             . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
             . ' ModeloP::usarConexion($BDTpv);'
             . ($grupo !== null ? ' new ClasePermisos($Usuario, $BDTpv);' : '')
-            . ($grupo !== null && $limpiar !== null ? ' $BDTpv->query("UPDATE permisos SET permiso = ' . $limpiar . ' WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_proveedor\' AND accion = \'Limpiar\'");' : '')
+            // El permiso Limpiar, como lo deja «Reorganizar permisos» al instalar: un usuario que ya tiene la vista no lo recibe solo (RD-2026-028)
+            . ($grupo !== null ? ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_proveedor\' AND accion = \'Limpiar\'");'
+                . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_proveedor\', \'ListaProveedores.php\', \'Limpiar\', ' . ($limpiar ?? ($grupo === self::ADMINISTRADOR ? 1 : 0)) . ')");' : '')
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query($sql); }'
             . ' $texto = ' . var_export(json_encode(['get' => $get, 'post' => $post]), true) . '; $valores = [];'
             . ' preg_match_all("/\\\\{@(\\\\w+)\\\\}/", $texto, $m); foreach (array_unique($m[1]) as $v) { $valores["{@$v}"] = (string) $BDTpv->query("SELECT @$v")->fetch_row()[0]; }'

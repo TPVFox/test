@@ -237,7 +237,6 @@ describe('el resumen de albaranes', () => {
 
 describe('limpiar un proveedor', () => {
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_proveedor/funciones.js
    *
    * @que-ocurre-hoy La ficha no tiene forma de limpiar un proveedor.
