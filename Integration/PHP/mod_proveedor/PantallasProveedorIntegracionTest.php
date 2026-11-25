@@ -540,6 +540,89 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
 
     /**
      * @estado rojo
+     * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:19-29
+     *
+     * @group defecto
+     * @group proveedor
+     * @group alto
+     *
+     * @que-ocurre-hoy El campo y el sentido del orden que llegan en la dirección se pegan a la consulta de
+     *   los productos: uno que no es de la pantalla termina la página con un error de la base.
+     * @que-deberia-ocurrir Que el orden sea uno de los que ofrece la pantalla y, si no, por nombre.
+     * @por-que-ocurre El orden se compone en el texto de la sentencia sin comprobarlo.
+     * @como-deberia-funcionar Tomar el campo de los de las cabeceras y el sentido, ascendente o descendente.
+     */
+    public function test_unOrdenQueNoEsDeLaPantallaListaPorNombre(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('principal', 'Tomate Prueba', 2, 21, '@p'),
+            ["INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')"],
+        );
+
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}', 'campoorden' => 'articulo_name, (SELECT 1 FROM no_existe)', 'sentidoorden' => 'ASC'], [], $preparacion, [], self::CON_PERMISOS);
+
+        $this->sinAvisos($pantalla);
+        self::assertStringContainsString('Tomate Prueba', $pantalla['html']);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:302
+     *
+     * @group defecto
+     * @group proveedor
+     * @group bajo
+     *
+     * @que-ocurre-hoy Ordenada por estado, la columna «Estado» no enseña el icono del orden: lo calcula con
+     *   el campo del nombre.
+     * @que-deberia-ocurrir Que el icono de cada columna diga si se ordena por ella.
+     * @por-que-ocurre El icono de «Estado» se pide para `articulo_name`.
+     * @como-deberia-funcionar Pedirlo con su campo.
+     */
+    public function test_ordenadaPorEstadoSuColumnaEnsenaElOrden(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('principal', 'Tomate Prueba', 2, 21, '@p'),
+            ["INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')"],
+        );
+
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}', 'campoorden' => 'a.estado', 'sentidoorden' => 'ASC'], [], $preparacion, [], self::CON_PERMISOS);
+
+        self::assertMatchesRegularExpression('/data-campo="a\.estado">Estado\s*<span class="glyphicon glyphicon-sort-by-attributes-alt">/', $pantalla['html']);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:205-214,336-388
+     *
+     * @group defecto
+     * @group proveedor
+     * @group medio
+     *
+     * @que-ocurre-hoy Los datos del proveedor y los nombres de sus productos se pintan como están guardados:
+     *   un nombre con marcas de HTML cambia la página.
+     * @que-deberia-ocurrir Que se pinten como texto.
+     * @por-que-ocurre Se escriben con `echo` sin escapar.
+     * @como-deberia-funcionar Escaparlos al pintarlos.
+     */
+    public function test_losProductosDeUnProveedorSePintanComoTexto(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001', ['nombrecomercial' => '<b>Huerta</b>']),
+            $this->articulo('principal', '<i>Tomate</i>', 2, 21, '@p'),
+            ["INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')"],
+        );
+
+        $pantalla = $this->ejecutar('OtrasVistas/ListadoProductosDeProveedor.php', ['id' => '{@p}'], [], $preparacion, [], self::CON_PERMISOS);
+
+        self::assertStringContainsString('&lt;b&gt;Huerta&lt;/b&gt;', $pantalla['html']);
+        self::assertStringNotContainsString('<i>Tomate</i>', $pantalla['html']);
+    }
+
+    /**
+     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/ListadoProductosDeProveedor.php:332-336
      *
      * @group defecto

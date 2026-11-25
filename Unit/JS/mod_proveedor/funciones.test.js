@@ -166,6 +166,25 @@ describe('el listado de productos de un proveedor', () => {
   });
 
   /**
+   * @estado rojo
+   * @codigo-afectado modulos/mod_proveedor/funciones.js:172-177
+   *
+   * @que-ocurre-hoy «Imprimir selección» envía también los marcados de las filas que el filtro esconde.
+   * @que-deberia-ocurrir Que la impresión lleve solo lo marcado que se ve.
+   * @por-que-ocurre Toma todas las casillas marcadas, y su condición no filtra nada.
+   * @como-deberia-funcionar Desmarcar lo escondido antes de tomar las marcadas.
+   */
+  test('imprimir la selección desmarca antes lo que el filtro esconde', () => {
+    const pagina = paginaDePrueba();
+    pagina.marcados.push('.table tbody input');
+
+    pagina.contexto.imprimirSeleccion(5);
+
+    expect(pagina.props).toEqual([['.table tbody tr:hidden input', 'checked', false]]);
+    expect(pagina.peticiones).toHaveLength(1);
+  });
+
+  /**
    * @comportamiento Quitar la relación de un artículo pide confirmación y la pide a las tareas; con la
    *   respuesta correcta, la fila desaparece; con un error, o si la petición falla, se avisa.
    */
