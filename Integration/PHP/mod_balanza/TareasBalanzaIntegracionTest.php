@@ -355,6 +355,32 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
         self::assertSame(1, substr_count($html, 'Faltan números entre el anterior y el siguiente'));
     }
 
+    /**
+     * @codigo-afectado modulos/mod_balanza/funciones.php:176-199,344-410
+     *
+     * @group defecto
+     * @group pintado
+     * @group bajo
+     *
+     * @que-ocurre-hoy Los datos de una balanza y la línea de una tecla añadida pintan el nombre de la balanza
+     *   y el del producto tal como están guardados: un nombre con marcas de HTML cambia la página.
+     * @que-deberia-ocurrir Que se pinten como texto.
+     * @por-que-ocurre Los nombres se pegan al HTML sin escapar.
+     * @como-deberia-funcionar Escaparlos al pintarlos, como el listado y la ficha.
+     */
+    public function test_losNombresDeLasTeclasSePintanComoTexto(): void
+    {
+        $datos = $this->ejecutar(
+            ['pulsado' => 'mostrarDatosBalanza', 'idBalanza' => ':b1', 'filtro' => 'a.plu'],
+            [$this->balanza('<b>Norte</b>'), ...$this->producto('<i>Pera</i>', '1001', '2.30'), $this->teclaSembrada('7', '0', ':a1')]
+        );
+        $linea = $this->ejecutar($this->tecla(['plu' => '7']), [$this->balanza('Mostrador'), ...$this->producto('<i>Pera</i>', '1001', '2.30')]);
+
+        self::assertStringContainsString('&lt;b&gt;Norte&lt;/b&gt;', $datos['respuesta']['htmlDatosBalanza']);
+        self::assertStringNotContainsString('<i>Pera</i>', $datos['respuesta']['html']);
+        self::assertStringNotContainsString('<i>Pera</i>', $linea['respuesta']['html']);
+    }
+
     /** @comportamiento Los productos al peso que se ofrecen son los que no tienen tecla en la balanza. */
     public function test_seOfrecenLosProductosAlPesoSinTecla(): void
     {
