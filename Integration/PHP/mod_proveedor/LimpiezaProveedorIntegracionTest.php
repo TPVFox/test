@@ -9,6 +9,11 @@
  * pruebas o sin ella y del grupo que pida el caso, y una transacción en la conexión que usan las clases,
  * que se deshace al terminar. La base se prepara antes de volver a leer los permisos: así un caso da el
  * permiso `Limpiar` a quien no es administrador.
+ *
+ * La limpieza abre su propia transacción, y un `START TRANSACTION` dentro de otra confirma la anterior:
+ * estos casos no se aíslan por transacción y borran al terminar lo que sembraron —los proveedores y sus
+ * documentos, los productos que empiezan por «Limpieza», las incidencias y los permisos que dejaron—
+ * (`docs/escribir-pruebas.md`).
  */
 
 declare(strict_types=1);
@@ -28,12 +33,39 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
 
     private int $idTienda;
 
+    protected bool $aislarPorTransaccion = false;
+
+    /** @var list<int> */
+    private array $proveedores = [];
+
+    private int $ultimaIncidencia;
+
+    private int $ultimoPermiso;
+
     protected function setUp(): void
     {
         parent::setUp();
         $siembra = new Siembra($this->db);
         $this->idUsuario = $siembra->usuarioPorDefecto();
         $this->idTienda = $siembra->tiendaPorDefecto();
+        $this->ultimaIncidencia = (int) $this->db->query('SELECT IFNULL(MAX(id), 0) FROM modulo_incidencia')->fetch_row()[0];
+        $this->ultimoPermiso = (int) $this->db->query('SELECT IFNULL(MAX(id), 0) FROM permisos')->fetch_row()[0];
+    }
+
+    protected function tearDown(): void
+    {
+        // El del cierre de stock ya estaba en la base: no se siembra ni se borra
+        $sembrados = array_diff(array_unique($this->proveedores), [$this->proveedorDelCierre()]);
+        $proveedores = implode(',', $sembrados ?: [0]);
+        foreach (['pedprotemporales', 'pedprot', 'albproltemporales', 'albprot', 'facproltemporales', 'facprot'] as $tabla) {
+            $this->db->query("DELETE FROM $tabla WHERE idProveedor IN ($proveedores)");
+        }
+        $this->db->query("DELETE FROM articulosProveedores WHERE idProveedor IN ($proveedores) OR idArticulo IN (SELECT idArticulo FROM articulos WHERE articulo_name LIKE 'Limpieza %')");
+        $this->db->query("DELETE FROM articulos WHERE articulo_name LIKE 'Limpieza %'");
+        $this->db->query("DELETE FROM proveedores WHERE idProveedor IN ($proveedores)");
+        $this->db->query("DELETE FROM modulo_incidencia WHERE id > {$this->ultimaIncidencia}");
+        $this->db->query("DELETE FROM permisos WHERE id > {$this->ultimoPermiso}");
+        parent::tearDown();
     }
 
     /** @comportamiento Sin sesión, ni comprobar ni limpiar se atienden, y el proveedor queda como estaba. */
@@ -380,8 +412,8 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
     {
         return [
             ...$this->proveedor('p', 'B70000001', 'Huerta Prueba'),
-            ...$this->articulo('principal', 'Tomate Limpieza', '@p'),
-            ...$this->articulo('asociado', 'Pimiento Limpieza', 'NULL'),
+            ...$this->articulo('principal', 'Limpieza tomate', '@p'),
+            ...$this->articulo('asociado', 'Limpieza pimiento', 'NULL'),
             "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@principal, @p, 'TOM-1', 2.10, '2031-01-01', 'Activo')",
             "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (@asociado, @p, 'PIM-1', 3.20, '2031-01-01', 'Activo')",
         ];
@@ -456,6 +488,8 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
             'nombre' => 'SELECT nombrecomercial FROM proveedores WHERE idProveedor = @p',
             'principales' => 'SELECT COUNT(*) FROM articulos WHERE idProveedor = @p',
             'relaciones' => 'SELECT COUNT(*) FROM articulosProveedores WHERE idProveedor = @p',
+            'idP' => 'SELECT @p',
+            'idOtro' => 'SELECT @otro',
         ];
         $sesion = $grupo !== null ? [
             'estadoTpv' => 'Correcto',
@@ -489,6 +523,11 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
         $estado = json_decode($estado, true) ?? ['consultas' => []];
         $resultado = ['html' => trim($html), 'errores' => (string) file_get_contents($errores)] + $estado;
         unlink($errores);
+        foreach (['idP', 'idOtro'] as $clave) {
+            if (isset($resultado['consultas'][$clave]) && ctype_digit((string) $resultado['consultas'][$clave])) {
+                $this->proveedores[] = (int) $resultado['consultas'][$clave];
+            }
+        }
 
         return $resultado;
     }
