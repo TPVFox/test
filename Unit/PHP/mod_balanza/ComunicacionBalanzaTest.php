@@ -95,6 +95,22 @@ final class ComunicacionBalanzaTest extends TestCase
         self::assertContains('El archivo ya existe: ' . $this->carpeta . '/Mostrador1/filetx', $otra->getAlertas());
     }
 
+    /**
+     * @group traduccion
+     * @comportamiento Cada registro del tipo lleva sus propios campos: el EAN13 y el «smiley» de un
+     *   producto no pasan al siguiente que no los trae.
+     */
+    public function test_cadaRegistroDelTipoLlevaSusPropiosCampos(): void
+    {
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setH3Data(['codigo' => '1001', 'tipoProducto' => 'peso', 'iva' => '10.00', 'codigoSmiley' => '5', 'codigoEAN13' => '8400000000011']);
+        $traductor->traducirH3();
+        $traductor->setH3Data(['codigo' => '1002', 'tipoProducto' => 'peso', 'iva' => '10.00']);
+        $siguiente = $traductor->traducirH3();
+
+        self::assertSame($this->registroH3(['codigo' => '1002', 'tipoProducto' => 'peso', 'iva' => '10.00']), $siguiente);
+    }
+
     /** @param array<string, mixed> $datos */
     private function registroH2(array $datos, string $modo = 'H'): string
     {

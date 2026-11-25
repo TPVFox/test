@@ -649,6 +649,63 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('Fallo al ejecutar el driver', $peticion['respuesta']['mensaje']);
     }
 
+    /**
+     * @group volcado
+     * @comportamiento El volcado envía el precio y la referencia que tiene cada producto en la base, no
+     *   los que manda la página.
+     */
+    public function test_elVolcadoEnviaElPrecioYLaReferenciaDeLaBase(): void
+    {
+        $peticion = $this->ejecutar(
+            ['pulsado' => 'volcadoCompleto', 'idBalanza' => ':b1', 'plusBalanza' => '[{"idArticulo":":a1","crefTienda":"9999","pvpCiva":"9.99","plu":"7","seccion":"0"}]'],
+            [$this->balanza('Mostrador'), ...$this->producto('Pera', '1001', '2.30'), $this->teclaSembrada('7', '0', ':a1')],
+            true,
+            true,
+            true
+        );
+
+        $envio = (string) file_get_contents($this->carpeta . '/tmp/Mostrador' . $peticion['ids'][':b1'] . '/filetx');
+        self::assertStringContainsString('001001', $envio);
+        self::assertStringContainsString('000230', $envio);
+        self::assertStringNotContainsString('009999', $envio);
+        self::assertStringNotContainsString('000999', $envio);
+    }
+
+    /**
+     * @group volcado
+     * @comportamiento Los registros del volcado llevan el grupo y la dirección de la balanza, como los
+     *   del recálculo.
+     */
+    public function test_elVolcadoLlevaElGrupoYLaDireccionDeLaBalanza(): void
+    {
+        $peticion = $this->ejecutar($this->volcado(), $this->conDosTeclas(), true, true, true);
+
+        $envio = (string) file_get_contents($this->carpeta . '/tmp/Mostrador' . $peticion['ids'][':b1'] . '/filetx');
+        self::assertSame(2, substr_count($envio, '01L202'), 'Los registros del precio, del grupo 1 y la dirección 2');
+        self::assertSame(2, substr_count($envio, '01L302'), 'Los registros del tipo, del grupo 1 y la dirección 2');
+    }
+
+    /**
+     * @group volcado
+     * @comportamiento Un producto que la balanza no admite se salta: la respuesta es un error que lo
+     *   nombra, y el resto de las teclas se envía.
+     */
+    public function test_unProductoQueNoSeAdmiteSeSaltaYElRestoSeEnvia(): void
+    {
+        $peticion = $this->ejecutar(
+            $this->volcado(),
+            [$this->balanza('Mostrador'), ...$this->producto('Pera', null, '2.30'), ...$this->producto('Manzana', '1002', '1.90'), $this->teclaSembrada('7', '0', ':a1'), $this->teclaSembrada('8', '0', ':a2')],
+            true,
+            true,
+            true
+        );
+
+        $envio = (string) file_get_contents($this->carpeta . '/tmp/Mostrador' . $peticion['ids'][':b1'] . '/filetx');
+        self::assertTrue($peticion['respuesta']['error']);
+        self::assertStringContainsString('Pera', $peticion['respuesta']['mensaje']);
+        self::assertSame(1, substr_count($envio, 'L2'), 'Solo el registro del precio de la Manzana');
+    }
+
     /** @return list<string> */
     private function conDosTeclas(): array
     {
