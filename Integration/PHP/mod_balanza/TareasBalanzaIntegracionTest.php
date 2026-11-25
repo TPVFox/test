@@ -231,7 +231,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:179-196; modulos/mod_balanza/clases/ClaseBalanza.php:119-130
      *
      * @group defecto
@@ -278,7 +277,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:119-123; modulos/mod_balanza/clases/ClaseBalanza.php:142-149; modulos/mod_balanza/funciones.php:127
      *
      * @group defecto
@@ -321,7 +319,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:245-254; modulos/mod_balanza/clases/ClaseBalanza.php:229-238
      *
      * @group defecto
@@ -498,7 +495,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:87-90, :107-115; modulos/mod_balanza/funciones.php:193, :206
      *
      * @group defecto
@@ -611,7 +607,6 @@ final class TareasBalanzaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_balanza/tareas.php:49-50, :67-70; modulos/mod_balanza/funciones.php:293-338
      *
      * @group defecto

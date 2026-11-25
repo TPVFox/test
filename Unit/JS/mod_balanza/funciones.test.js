@@ -240,7 +240,6 @@ describe('las teclas de una balanza', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_balanza/funciones.js:661-664
    *
    * @que-ocurre-hoy Añadir un producto al peso con una tecla que ya tiene otro no avisa: la petición
