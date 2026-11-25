@@ -169,6 +169,36 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_informes/clases/PosstockC6Detector.php:303-313,346-388; modulos/mod_informes/clases/PosstockQueryRepository.php:623-660
+     *
+     * @group defecto
+     * @group integridad
+     * @group medio
+     *
+     * @que-ocurre-hoy Un producto que se vende poco y tiene mucho stock tras dos entradas seguidas sale como
+     *   agotado: el stock, muy por encima del punto de pedido, se da por sospechoso y se reconstruye con solo
+     *   la última entrada, y la anterior se pierde.
+     * @que-deberia-ocurrir Que no salga como agotado: tiene stock de sobra.
+     * @por-que-ocurre La reconstrucción cuenta la última entrada menos las ventas desde ella.
+     * @como-deberia-funcionar No dar por perdido el stock de las entradas anteriores.
+     */
+    public function test_dosEntradasSeguidasNoSacanComoAgotadoUnProductoConStock(): void
+    {
+        $id = $this->siembra->articulo('Zz Mucho stock');
+        $this->siembra->entradaProveedor($id, 190, '2019-03-05');
+        $this->siembra->entradaProveedor($id, 10, '2019-03-10');
+        for ($dia = 11; $dia <= 30; $dia++) {
+            $this->siembra->ventaTicket($id, 1, sprintf('2019-03-%02d', $dia));
+        }
+        $this->siembra->existenciaRegistrada($id, 180);
+
+        $incidencias = $this->posstock->getIncidencias($this->marzo(['caso6a'], ['ids_filter' => [$id], 'fecha_inicio_stats' => '2019-03-01']));
+
+        self::assertNotContains('Agotamiento Estimado', array_column($incidencias, 'tipo'));
+    }
+
+    /**
      * @comportamiento El C7b declara la entrada no registrada del producto cuyo stock cae por debajo de
      *   cero antes de cada recepción, de forma repetida.
      */
