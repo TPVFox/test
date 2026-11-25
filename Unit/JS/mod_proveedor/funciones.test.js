@@ -234,3 +234,35 @@ describe('el resumen de albaranes', () => {
     expect(pagina.abiertas).toEqual(['/tmp/Resumen.pdf']);
   });
 });
+
+describe('limpiar un proveedor', () => {
+  /**
+   * @estado rojo
+   * @codigo-afectado modulos/mod_proveedor/funciones.js
+   *
+   * @que-ocurre-hoy La ficha no tiene forma de limpiar un proveedor.
+   * @que-deberia-ocurrir Que pida lo que se quitaría, lo enseñe y, confirmado, pida la limpieza; sin
+   *   confirmar, no; y que avise de un error.
+   * @por-que-ocurre La limpieza es nueva (`TQO/CC-2026-003`).
+   * @como-deberia-funcionar Dos peticiones, con la confirmación entre ellas.
+   */
+  test('limpiar un proveedor pide confirmación con lo que se quitaría', () => {
+    const confirmada = paginaDePrueba();
+    const cancelada = paginaDePrueba({ confirma: false });
+    const rechazada = paginaDePrueba();
+
+    confirmada.contexto.comprobarLimpiezaProveedor(5);
+    confirmada.responder({ principales: 1, asociados: 2 });
+    confirmada.responder({ mensaje: 'Proveedor limpio' });
+    cancelada.contexto.comprobarLimpiezaProveedor(5);
+    cancelada.responder({ principales: 1, asociados: 2 });
+    rechazada.contexto.comprobarLimpiezaProveedor(5);
+    rechazada.responder({ error: 'Tiene documentos en el ejercicio: 1 albarán' });
+
+    expect(confirmada.peticiones.map((p) => p.data)).toEqual([{ pulsado: 'comprobarLimpiezaProveedor', idProveedor: 5 }, { pulsado: 'limpiarProveedor', idProveedor: 5 }]);
+    expect(confirmada.avisos.join(' ')).toContain('Proveedor limpio');
+    expect(cancelada.peticiones).toHaveLength(1);
+    expect(rechazada.peticiones).toHaveLength(1);
+    expect(rechazada.avisos.join(' ')).toContain('Tiene documentos en el ejercicio');
+  });
+});
