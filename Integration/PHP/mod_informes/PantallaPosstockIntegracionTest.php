@@ -233,7 +233,6 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:54-61
      *
      * @group defecto
@@ -254,7 +253,6 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:66-84; modulos/mod_informes/tareas/imprimirPOSStockPDF.php:77-94
      *
      * @group defecto

@@ -35,7 +35,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:54-61
      *
      * @group defecto
@@ -59,7 +58,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:99-110
      *
      * @group defecto
@@ -82,7 +80,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:102
      *
      * @group defecto
@@ -104,7 +101,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:66-79
      *
      * @group defecto
@@ -127,7 +123,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:81-83
      *
      * @group defecto
@@ -148,7 +143,6 @@ final class ExportarPosstockTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/tareas/exportarPOSStockCSV.php:65-111
      *
      * @group defecto
