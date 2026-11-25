@@ -107,7 +107,7 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('var POSSTOCK_VENTANA_DIAS = 7;', $con['escrito']);
         self::assertStringContainsString('value="' . date('Y') . '"', $con['escrito']);
         self::assertStringContainsString('id="posstockChk_caso1" value="caso1" checked', $con['escrito']);
-        self::assertStringContainsString('/modulos/mod_informes/funciones.js?v=0431-171" type="module"', $con['escrito']);
+        self::assertStringContainsString('/modulos/mod_informes/funciones.js?v=' . filemtime(RUTA_TPVFOX . '/modulos/mod_informes/funciones.js') . '" type="module"', $con['escrito']);
         self::assertStringNotContainsString('POSStock — Revisión de stock', $sin['escrito']);
     }
 
@@ -305,7 +305,7 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
      * @param array<string, string> $formulario
      * @return array<string, mixed>
      */
-    private function atender(string $fichero, array $formulario, string $preparacion = '', bool $conSesion = true, bool $conPermiso = true): array
+    private function atender(string $fichero, array $formulario, string $preparacion = '', bool $conSesion = true, bool $conPermiso = true, bool $conConfigurar = true): array
     {
         $sesion = $conSesion ? [
             'estadoTpv' => 'Correcto',
@@ -323,6 +323,9 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
             . ' ModeloP::usarConexion($BDTpv);'
             . ($conSesion ? ' new ClasePermisos($Usuario, $BDTpv);' : '')
             . ' $BDTpv->query("UPDATE permisos SET permiso = ' . ($conPermiso ? 1 : 0) . ' WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_informes\'");'
+            // El permiso de configurar, como lo deja «Reorganizar permisos» al instalar: quien ya tiene la vista no lo recibe solo
+            . ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_informes\' AND accion = \'Configurar\'");'
+            . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_informes\', \'POSStock.php\', \'Configurar\', ' . ($conPermiso && $conConfigurar ? 1 : 0) . ')");'
             . ($conSesion ? ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);' : '')
             . ' require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
             . ' $siembra = new \TPVFox\Test\Siembra\Siembra($BDTpv); $ids = [];'
@@ -352,5 +355,36 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
         self::assertStringContainsString(';"Posible causa";Stock;"Mín. en el periodo"' . "\n", $conStock['escrito']);
         self::assertStringNotContainsString('ROP', $conStock['escrito']);
         self::assertStringContainsString(';"Posible causa"' . "\n", $sinGrupos['escrito']);
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/tareas.php:20-29; modulos/mod_informes/POSStock.php:63-73
+     *
+     * @group defecto
+     * @group seguridad
+     * @group alto
+     *
+     * @que-ocurre-hoy Cualquiera con sesión abre la ventana de configuración de POSStock y la guarda.
+     * @que-deberia-ocurrir Que solo quien tiene el permiso de configurar vea el botón, abra la ventana y
+     *   guarde; quien no lo tiene sigue viendo el informe.
+     * @por-que-ocurre La configuración no tiene permiso propio.
+     * @como-deberia-funcionar Un permiso de configurar en la vista, comprobado en la página y en las dos
+     *   órdenes.
+     */
+    public function test_sinElPermisoNoSeConfigura(): void
+    {
+        $campos = $this->camposDeLaConfiguracion();
+        $formulario = json_encode(array_map(static fn($n, $v) => ['name' => $n, 'value' => $v], array_keys($campos), array_values($campos)));
+
+        $pagina = $this->atender('POSStock.php', [], '', true, true, false);
+        $ventana = $this->atender('tareas.php', ['pulsado' => 'abrirModalConfigPosstock'], '', true, true, false);
+        $guardar = $this->atender('tareas.php', ['pulsado' => 'guardarConfigPosstock', 'datosFormulario' => $formulario], '', true, true, false);
+
+        self::assertStringContainsString('POSStock — Revisión de stock', $pagina['escrito']);
+        self::assertStringNotContainsString('abrirModalConfigPosstock()', $pagina['escrito']);
+        self::assertStringContainsString('abrirModalConfigPosstock()', $this->atender('POSStock.php', [])['escrito']);
+        self::assertSame(['error' => 'No tiene permiso para configurar POSStock.'], $ventana['respuesta']);
+        self::assertSame(['error' => 'No tiene permiso para configurar POSStock.'], $guardar['respuesta']);
+        self::assertFileDoesNotExist($this->modulo . '/cache/parametros.xml');
     }
 }
