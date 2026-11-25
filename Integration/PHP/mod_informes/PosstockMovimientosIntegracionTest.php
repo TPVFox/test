@@ -209,7 +209,6 @@ final class PosstockMovimientosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/PosstockQueryRepository.php:94, :720, :819, :960, :1020, :1041, :1133, :1233
      *
      * @group defecto

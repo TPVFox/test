@@ -388,11 +388,10 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
 
     public function test_T19_loQueElComponenteConsumidoSenalaNoDecideQuienSeExamina(): void
     {
-        // El componente cuenta las recepciones con dos estados de albarán de proveedor
-        // donde aquí se admiten cuatro. Con una entrada exportada por medio, su curva
-        // baja donde la de aquí sube: él señala el producto y aquí no llegó a deber
-        // existencias en ningún momento. Quien decide el conjunto es la trayectoria de
-        // aquí, así que el producto no sale.
+        // Quien decide el conjunto es la trayectoria de aquí. Con una entrada exportada
+        // por medio, aquí el producto no llega a deber existencias en ningún momento, así
+        // que no sale. El componente cuenta las recepciones con los mismos cuatro estados
+        // de albarán de proveedor que aquí, así que tampoco lo señala.
         $corte = $this->ano() . '-06-30';
         $idArticulo = $this->escenario->E21()['idArticulo'];
 
@@ -400,7 +399,7 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
         $resultado = $comprobacion->extraer($this->contexto(['fechaCorte' => $corte]));
         self::assertNull($this->fila($resultado, $idArticulo), 'La trayectoria de aquí nunca baja de cero');
 
-        // Y que el componente sí lo señale no es una suposición de este caso.
+        // Y que el componente cuente esa entrada como aquí no es una suposición de este caso.
         $incidencias = (new \ClaseComprobacionStockConsulta())
             ->incidenciasC1(
                 $this->ano() . '-01-02',
@@ -416,16 +415,15 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
                 $loSenala = true;
             }
         }
-        self::assertTrue($loSenala, 'Sin esto el caso pasaría por no haber nada que señalar');
+        self::assertFalse($loSenala, 'El componente cuenta la entrada exportada como aquí');
     }
 
     public function test_T20_elTipoPuedeNoCoincidirConLosExtremosDeSuPropiaFila(): void
     {
-        // Consecuencia declarada de lo mismo: el tipo lo compone el componente consumido
-        // con su definición de movimiento, no con la de aquí. Con una entrada exportada
-        // por medio, la fila sale con saldo positivo al corte y sin marcar, y junto a
-        // ella el tipo que ese componente reserva para el producto que debe existencias.
-        // Solo los extremos y el marcado son lecturas de este módulo.
+        // El tipo lo compone el componente consumido, y cuenta las entradas con los mismos
+        // estados que aquí. Con una entrada exportada por medio, la fila sale con saldo
+        // positivo al corte y sin marcar, y junto a ella el tipo del producto que bajó de
+        // cero y se recuperó. Solo los extremos y el marcado son lecturas de este módulo.
         $idArticulo = $this->escenario->E22()['idArticulo'];
 
         $comprobacion = new \ClaseComprobacionStockExtraccion();
@@ -435,7 +433,7 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
         self::assertSame(3.0, $fila['saldoAlCorte']);
         self::assertSame(-2.0, $fila['minimoAlcanzado']);
         self::assertFalse($fila['marcado']);
-        self::assertSame('Inventario en negativo', $fila['tipoIncidencia']);
+        self::assertSame('Desajuste Puntual de Stock', $fila['tipoIncidencia']);
     }
 
     public function test_T21_elMismoEstadoLeidoHastaDosFechasDistintasNoDaElMismoResultado(): void

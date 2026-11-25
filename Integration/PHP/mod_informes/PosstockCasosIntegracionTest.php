@@ -283,7 +283,6 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/PosstockQueryRepository.php:930-995; modulos/mod_informes/clases/PosstockC1Detector.php:86-89
      *
      * @group defecto
@@ -310,7 +309,6 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/PosstockQueryRepository.php:219-229; modulos/mod_informes/clases/PosstockC4Detector.php:56-69
      *
      * @group defecto
@@ -339,7 +337,6 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_informes/clases/ClasePosstock.php:650-661
      *
      * @group defecto
@@ -362,5 +359,44 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
 
         self::assertCount(1, $roturas);
         self::assertTrue($roturas[0]['stock_no_fiable'] ?? false);
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/clases/ClasePosstock.php:293-302, :847-856
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy Un fallo de una consulta llega como excepción y termina la revisión: las ramas que
+     *   devuelven el error de la base no se alcanzan, porque la conexión lanza la excepción antes.
+     * @que-deberia-ocurrir Que la revisión devuelva el fallo como error, que la pantalla enseña.
+     * @por-que-ocurre Nadie recoge la excepción de la conexión.
+     * @como-deberia-funcionar Recogerla en la revisión y devolver su mensaje como error.
+     */
+    public function test_unFalloDeConsultaSeDevuelveComoError(): void
+    {
+        $conexionQueFalla = new class extends \mysqli {
+            public function __construct()
+            {
+            }
+
+            public function real_escape_string(string $texto): string
+            {
+                return addslashes($texto);
+            }
+
+            public function query(string $sql, int $modo = MYSQLI_STORE_RESULT): \mysqli_result|bool
+            {
+                throw new \mysqli_sql_exception('La base no responde');
+            }
+        };
+        $posstock = new ClasePosstock($conexionQueFalla);
+
+        $incidencias = $posstock->getIncidencias($this->marzo(['caso1']));
+        $lote = $posstock->getIncidenciasBatch($this->marzo(['caso1']), 0, 150);
+
+        self::assertSame(['error' => 'La base no responde'], $incidencias);
+        self::assertSame(['error' => 'La base no responde'], $lote);
     }
 }
