@@ -157,7 +157,6 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/pedido.php:20-98
      *
      * @group defecto

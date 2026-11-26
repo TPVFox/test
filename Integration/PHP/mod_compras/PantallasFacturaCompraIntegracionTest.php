@@ -118,7 +118,6 @@ final class PantallasFacturaCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/factura.php:20-140
      *
      * @group defecto

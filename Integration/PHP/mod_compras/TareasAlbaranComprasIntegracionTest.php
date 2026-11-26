@@ -278,7 +278,7 @@ final class TareasAlbaranComprasIntegracionTest extends CasoIntegracion
      * @param list<string> $preparacion
      * @return array<string, mixed>
      */
-    private function ejecutar(array $formulario, array $preparacion = [], ?string $importado = null): array
+    private function ejecutar(array $formulario, array $preparacion = [], ?string $importado = null, array $sinPermiso = []): array
     {
         $sesion = [
             'estadoTpv' => 'Correcto',
@@ -294,6 +294,10 @@ final class TareasAlbaranComprasIntegracionTest extends CasoIntegracion
             . ' $BDTpv->begin_transaction();'
             . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
             . ' ModeloP::usarConexion($BDTpv);'
+            // Los permisos de compras, como los deja «Reorganizar permisos» a quien los tiene; los de $sinPermiso, quitados
+            . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\'");'
+            . ($sinPermiso === [] ? '' : ' $BDTpv->query("UPDATE permisos SET permiso = 0 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\' AND accion IN (' . implode(', ', array_map(static fn (string $a): string => "'" . $a . "'", $sinPermiso)) . ')");')
+            . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"]; $cuentas = []; $marcas = ' . var_export($marcas, true) . ';'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids)); $id = $BDTpv->insert_id;'
             . ' if (preg_match("/^INSERT INTO (\\\\w+) /", $sql, $t) && isset($marcas[$t[1]])) { $cuentas[$t[1]] = ($cuentas[$t[1]] ?? 0) + 1; $ids[$marcas[$t[1]] . $cuentas[$t[1]]] = (string) $id; } }'
@@ -319,5 +323,20 @@ final class TareasAlbaranComprasIntegracionTest extends CasoIntegracion
         unlink($errores);
 
         return $ejecucion;
+    }
+
+    /**
+     * @comportamiento Importar un albarán pide su permiso: sin él la orden responde su error y no crea nada.
+     *   Con él, lo subido no se queda en la carpeta de temporales, y un fichero que no es XML no se importa.
+     */
+    public function test_importarPideSuPermisoYNoDejaLoSubido(): void
+    {
+        $sinPermiso = $this->ejecutar(['pulsado' => 'importarAlbaranCierreAno'], $this->proveedorYArticulo(), $this->cierre('P#C7'), ['Importar']);
+        $conPermiso = $this->ejecutar(['pulsado' => 'importarAlbaranCierreAno'], $this->proveedorYArticulo(), $this->cierre('P#C7'));
+
+        self::assertSame('No tiene permiso para importar albaranes.', $sinPermiso['respuesta']['error'] ?? null);
+        self::assertCount(0, $sinPermiso['albaranes']);
+        self::assertSame(['ok' => true, 'message' => 'Albarán importado correctamente'], $conPermiso['respuesta']);
+        self::assertFileDoesNotExist($this->carpeta . '/cierre.xml');
     }
 }

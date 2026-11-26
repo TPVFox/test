@@ -193,7 +193,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
      * @param list<string> $preparacion
      * @return array<string, mixed>
      */
-    private function ejecutar(array $formulario, array $preparacion = []): array
+    private function ejecutar(array $formulario, array $preparacion = [], array $sinPermiso = []): array
     {
         $sesion = [
             'estadoTpv' => 'Correcto',
@@ -208,6 +208,10 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
             . ' $BDTpv->begin_transaction();'
             . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
             . ' ModeloP::usarConexion($BDTpv);'
+            // Los permisos de compras, como los deja «Reorganizar permisos» a quien los tiene; los de $sinPermiso, quitados
+            . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\'");'
+            . ($sinPermiso === [] ? '' : ' $BDTpv->query("UPDATE permisos SET permiso = 0 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\' AND accion IN (' . implode(', ', array_map(static fn (string $a): string => "'" . $a . "'", $sinPermiso)) . ')");')
+            . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"]; $cuentas = []; $marcas = ' . var_export($marcas, true) . ';'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids)); $id = $BDTpv->insert_id;'
             . ' if (preg_match("/^INSERT INTO (\\\\w+) /", $sql, $t) && isset($marcas[$t[1]])) { $cuentas[$t[1]] = ($cuentas[$t[1]] ?? 0) + 1; $ids[$marcas[$t[1]] . $cuentas[$t[1]]] = (string) $id; } }'
@@ -215,7 +219,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
             . ' $p = (int) ($ids[":p1"] ?? 0);'
             . ' register_shutdown_function(function () use ($BDTpv, &$ids, $p) { echo "\n@@DATOS@@" . json_encode(["ids" => $ids,'
             . ' "pedidos" => $BDTpv->query("SELECT id, estado FROM pedprot WHERE idProveedor = " . $p . " ORDER BY id")->fetch_all(MYSQLI_ASSOC),'
-            . ' "temporales" => $BDTpv->query("SELECT id, estadoPedPro, idPedpro, Fecha, total, total_ivas, Productos FROM pedprotemporales WHERE idProveedor = " . $p . " ORDER BY id")->fetch_all(MYSQLI_ASSOC)], JSON_INVALID_UTF8_SUBSTITUTE); });'
+            . ' "temporales" => $BDTpv->query("SELECT id, estadoPedPro, idPedpro, Fecha, total, total_ivas, Productos, idUsuario, idTienda FROM pedprotemporales WHERE idProveedor = " . $p . " ORDER BY id")->fetch_all(MYSQLI_ASSOC)], JSON_INVALID_UTF8_SUBSTITUTE); });'
             . ' include "tareas.php";';
 
         $errores = (string) tempnam(sys_get_temp_dir(), 'pedido');
@@ -226,5 +230,26 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
         unlink($errores);
 
         return $ejecucion;
+    }
+
+    /**
+     * @comportamiento Enviar un pedido por correo pide su permiso: sin él la orden responde su error.
+     */
+    public function test_sinElPermisoNoSeEnviaElPedidoPorCorreo(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'enviarEmail', 'id' => ':ped1', 'dedonde' => 'pedido', 'idTienda' => ':tienda', 'destinatario' => 'otro@prueba.test', 'message' => 'x', 'asunto' => 'x'], $this->pedidoGuardado(), ['EnviarPedidoEmail']);
+
+        self::assertSame(['error' => 'No tiene permiso para enviar pedidos por correo.'], $peticion['respuesta']);
+    }
+
+    /**
+     * @comportamiento El temporal de un pedido nuevo queda con el usuario y la tienda de la sesión, diga lo
+     *   que diga el formulario.
+     */
+    public function test_elTemporalDeUnPedidoNuevoQuedaConElUsuarioYLaTiendaDeLaSesion(): void
+    {
+        $peticion = $this->ejecutar($this->temporal(['idTemporal' => '0', 'estado' => 'Nuevo', 'idUsuario' => '999999', 'idTienda' => '999999']), $this->proveedorYArticulo());
+
+        self::assertSame([$peticion['ids'][':usuario'], $peticion['ids'][':tienda']], [(string) $peticion['temporales'][0]['idUsuario'], (string) $peticion['temporales'][0]['idTienda']]);
     }
 }

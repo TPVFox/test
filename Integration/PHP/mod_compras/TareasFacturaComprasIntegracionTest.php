@@ -196,7 +196,7 @@ final class TareasFacturaComprasIntegracionTest extends CasoIntegracion
      * @param list<string> $preparacion
      * @return array<string, mixed>
      */
-    private function ejecutar(array $formulario, array $preparacion = []): array
+    private function ejecutar(array $formulario, array $preparacion = [], array $sinPermiso = []): array
     {
         $sesion = [
             'estadoTpv' => 'Correcto',
@@ -211,6 +211,10 @@ final class TareasFacturaComprasIntegracionTest extends CasoIntegracion
             . ' $BDTpv->begin_transaction();'
             . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
             . ' ModeloP::usarConexion($BDTpv);'
+            // Los permisos de compras, como los deja «Reorganizar permisos» a quien los tiene; los de $sinPermiso, quitados
+            . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\'");'
+            . ($sinPermiso === [] ? '' : ' $BDTpv->query("UPDATE permisos SET permiso = 0 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\' AND accion IN (' . implode(', ', array_map(static fn (string $a): string => "'" . $a . "'", $sinPermiso)) . ')");')
+            . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"]; $cuentas = []; $marcas = ' . var_export($marcas, true) . ';'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids)); $id = $BDTpv->insert_id;'
             . ' if (preg_match("/^INSERT INTO (\\\\w+) /", $sql, $t) && isset($marcas[$t[1]])) { $cuentas[$t[1]] = ($cuentas[$t[1]] ?? 0) + 1; $ids[$marcas[$t[1]] . $cuentas[$t[1]]] = (string) $id; } }'
@@ -230,5 +234,29 @@ final class TareasFacturaComprasIntegracionTest extends CasoIntegracion
         unlink($errores);
 
         return $ejecucion;
+    }
+
+    /**
+     * @comportamiento Añadir un importe a una factura es modificarla: sin ese permiso la orden responde su
+     *   error y el temporal queda sin importes.
+     */
+    public function test_sinElPermisoDeModificarNoSeAnadeUnImporte(): void
+    {
+        $peticion = $this->ejecutar($this->importe('4'), array_merge($this->facturaGuardada(), $this->temporalDeLaFactura()), ['Modificar']);
+
+        self::assertSame(['error' => 'No tiene permiso para modificar facturas.'], $peticion['respuesta']);
+        self::assertSame([], json_decode((string) ($peticion['temporales'][0]['FacCobros'] ?? '[]'), true) ?? []);
+    }
+
+    /**
+     * @comportamiento El importe se compara con el total del temporal de la factura, no con el que diga la
+     *   página: con un total inflado en la petición, un importe mayor que el de la factura no se añade.
+     */
+    public function test_elImporteSeComparaConElTotalDeLaFactura(): void
+    {
+        $peticion = $this->ejecutar(['total' => '1000'] + $this->importe('500'), array_merge($this->facturaGuardada(), $this->temporalDeLaFactura()));
+
+        self::assertSame(1, $peticion['respuesta']['mensaje'] ?? null);
+        self::assertSame([], json_decode((string) ($peticion['temporales'][0]['FacCobros'] ?? '[]'), true) ?? []);
     }
 }
