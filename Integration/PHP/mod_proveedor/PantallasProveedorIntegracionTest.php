@@ -355,7 +355,7 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
 
         $this->sinAvisos($pantalla);
         self::assertMatchesRegularExpression('#<form method="get"[^>]*>\s*<input type="hidden" name="fechaIni" value="2031-05-01">\s*<input type="hidden" name="fechaFin" value="2031-05-31">#', $pantalla['html']);
-        self::assertStringContainsString('<input type="number" name="id" value="' . $pantalla['consultas']['id'] . '"', $pantalla['html']);
+        self::assertStringContainsString('<input type="text" name="id" value="' . $pantalla['consultas']['id'] . '"', $pantalla['html']);
         $this->sinAvisos($otro);
         self::assertStringContainsString('No existe el proveedor 99999999', $otro['html']);
     }
