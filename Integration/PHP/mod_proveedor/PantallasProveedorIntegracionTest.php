@@ -514,7 +514,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/funciones.php:238-251
      *
      * @group defecto
@@ -530,7 +529,10 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
      */
     public function test_sinFacturasElResumenAnualSePintaSinAvisos(): void
     {
-        $pantalla = $this->ejecutar('OtrasVistas/resumenProveedores.php', [], [], ['DELETE FROM facprot']);
+        // Para dejar la base sin facturas hay que quitar antes lo que cuelga de ellas
+        $sinFacturas = ['DELETE FROM albprofac', 'DELETE FROM facproIva', 'DELETE FROM facprolinea', 'DELETE FROM facprot'];
+
+        $pantalla = $this->ejecutar('OtrasVistas/resumenProveedores.php', [], [], $sinFacturas);
 
         $this->sinAvisos($pantalla);
     }
