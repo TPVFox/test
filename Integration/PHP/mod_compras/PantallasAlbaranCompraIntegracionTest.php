@@ -110,7 +110,6 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/albaran.php:241-250, :419-426
      *
      * @group defecto
@@ -148,7 +147,6 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/albaran.php:356-365, :516-528
      *
      * @group defecto
@@ -227,7 +225,6 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/albaranesListado.php:215-218
      *
      * @group defecto
@@ -254,7 +251,6 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/albaranesListado.php:148, :247
      *
      * @group defecto

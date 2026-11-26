@@ -76,7 +76,6 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/tareas/addPedidoTemporal.php:112
      *
      * @group defecto

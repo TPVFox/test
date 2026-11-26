@@ -182,7 +182,6 @@ describe('el temporal y las líneas', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_compras/funciones.js:593-602
    *
    * @group defecto
@@ -435,7 +434,6 @@ describe('las acciones del teclado', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_compras/js/AccionesDirectas.js:27-29
    *
    * @group defecto
@@ -533,7 +531,6 @@ describe('los listados y las ventanas', () => {
   });
 
   /**
-   * @estado rojo
    * @codigo-afectado modulos/mod_compras/funciones.js:202-221
    *
    * @group defecto

@@ -140,7 +140,6 @@ final class PantallasFacturaCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/factura.php:343, :549
      *
      * @group defecto
@@ -164,7 +163,6 @@ final class PantallasFacturaCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/facturasListado.php:133, :219
      *
      * @group defecto

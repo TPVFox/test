@@ -67,7 +67,6 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:25-27, :32, :52-55
      *
      * @group defecto
@@ -90,7 +89,6 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:20-23, :47, :151-155
      *
      * @group defecto
@@ -191,7 +189,6 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:229-233
      *
      * @group defecto
@@ -223,7 +220,6 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:241, :294-301, :316, :329-331
      *
      * @group defecto
@@ -356,7 +352,6 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:950-971
      *
      * @group defecto
@@ -374,5 +369,21 @@ final class FuncionesComprasTest extends TestCase
         $html = \modalIncidenciasAdjuntas([['fecha_creacion' => '2026-02-03', 'dedonde' => 'albaran', 'estado' => 'No resuelto', 'id_usuario' => '83', 'datos' => '{}', 'mensaje' => '</textarea><script>alert(1)</script>']]);
 
         self::assertStringNotContainsString('<script>alert(1)</script>', $html);
+    }
+
+    /**
+     * @comportamiento La ventana de las incidencias adjuntas cierra cada bloque sin caracteres sueltos, y un
+     *   texto que va dentro de una cadena de JavaScript de la página lleva escapadas la comilla, la barra y
+     *   los signos de etiqueta.
+     */
+    public function test_laVentanaDeIncidenciasYElTextoParaJavaScript(): void
+    {
+        $html = \modalIncidenciasAdjuntas([['fecha_creacion' => '2026-02-03', 'dedonde' => 'albaran', 'estado' => 'No resuelto', 'id_usuario' => '83', 'datos' => '{}', 'mensaje' => 'Falta una caja']]);
+
+        self::assertStringNotContainsString("</textarea>'", $html);
+        self::assertStringContainsString('Falta una caja', $html);
+        self::assertSame("A\\';alert(1);\\'", \textoParaJs("A';alert(1);'"));
+        self::assertSame('\\x3C/script\\x3E', \textoParaJs('</script>'));
+        self::assertSame('A-7', \textoParaJs('A-7'));
     }
 }

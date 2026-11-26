@@ -179,7 +179,6 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/pedido.php:434-436
      *
      * @group defecto
@@ -203,7 +202,6 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/pedidosListado.php:143, :232, :245-247
      *
      * @group defecto

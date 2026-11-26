@@ -324,7 +324,6 @@ final class TareasComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/tareas.php:1-22
      *
      * @group defecto

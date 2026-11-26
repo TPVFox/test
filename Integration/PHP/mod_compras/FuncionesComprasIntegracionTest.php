@@ -85,7 +85,6 @@ final class FuncionesComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:71-136
      *
      * @group defecto
@@ -241,7 +240,6 @@ final class FuncionesComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/funciones.php:732-739, :782-789, :842-849
      *
      * @group defecto

@@ -96,7 +96,6 @@ final class TareasFacturaComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_compras/tareas/addFacturaTemporal.php:124
      *
      * @group defecto
