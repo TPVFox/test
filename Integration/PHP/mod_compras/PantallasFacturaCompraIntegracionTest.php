@@ -222,6 +222,35 @@ final class PantallasFacturaCompraIntegracionTest extends CasoIntegracion
      *
      * @return list<string>
      */
+    /**
+     * @codigo-afectado modulos/mod_compras/factura.php:418-470
+     *
+     * @group defecto
+     * @group integridad
+     * @group medio
+     *
+     * @que-ocurre-hoy Las flechas de la factura toman el identificador de la factura abierta como si fuera
+     *   su número, y enlazan con el número de la anterior o la siguiente como si fuera su identificador:
+     *   cuando no coinciden, llevan a otra factura o no salen.
+     * @que-deberia-ocurrir Que cada flecha lleve a la factura anterior o siguiente por su número, enlazada
+     *   con su identificador.
+     * @por-que-ocurre La pantalla mezcla el identificador y el número de la factura.
+     * @como-deberia-funcionar Buscar por el número y enlazar con el identificador de la factura hallada.
+     */
+    public function test_lasFlechasDeLaFacturaLlevanALaSiguientePorSuNumero(): void
+    {
+        $preparacion = array_merge($this->facturaGuardada(), [
+            "INSERT INTO facprot (Numfacpro, Su_num_factura, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (902, 'F-8', '2026-02-04 10:00:00', :tienda, :usuario, :p1, 'Guardado', 10, 10.4)",
+        ]);
+
+        $pagina = $this->pintar('factura.php', ['id' => ':fac1', 'accion' => 'ver'], $preparacion);
+
+        self::assertNotSame('902', (string) $pagina['ids'][':fac2'], 'El número de la factura no puede coincidir con su identificador');
+        self::assertStringContainsString('factura.php?id=' . $pagina['ids'][':fac2'] . '&accion=ver" title="Factura Siguiente"', $pagina['html']);
+        self::assertStringContainsString('factura.php?id=' . $pagina['ids'][':fac2'] . '&accion=ver" title="Factura Siguiente de este proveedor"', $pagina['html']);
+        self::assertStringNotContainsString('factura.php?id=902&', $pagina['html']);
+    }
+
     private function facturaGuardada(): array
     {
         return [
