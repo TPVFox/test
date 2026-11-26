@@ -178,6 +178,29 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @codigo-afectado modulos/mod_compras/albaranesListado.php:274-282
+     *
+     * @group defecto
+     * @group integridad
+     * @group alto
+     *
+     * @que-ocurre-hoy «Crear factura desde albarán» envía a la factura el identificador del albarán, y la
+     *   factura lo busca por su número: con un albarán cuyo identificador no es su número, no lo encuentra
+     *   o adjunta otro del mismo proveedor.
+     * @que-deberia-ocurrir Que el listado envíe el número del albarán, que es lo que la factura busca.
+     * @por-que-ocurre El formulario del listado lleva el identificador de la fila.
+     * @como-deberia-funcionar Enviar el número del albarán.
+     */
+    public function test_crearLaFacturaDesdeElListadoEnviaElNumeroDelAlbaran(): void
+    {
+        $listado = $this->pintar('albaranesListado.php', ['buscar' => 'Frutas compra'], $this->albaranGuardado());
+
+        self::assertNotSame(901, (int) $listado['ids'][':alb1'], 'El número del albarán no puede coincidir con su identificador');
+        self::assertStringContainsString('name="albaranes[]" value="901"', $listado['html']);
+        self::assertStringNotContainsString('name="albaranes[]" value="' . $listado['ids'][':alb1'] . '"', $listado['html']);
+    }
+
+    /**
      * @comportamiento El listado enseña los albaranes con su número, su proveedor, su base, su IVA, su total
      *   y su estado, y los temporales abiertos; las opciones generales y las de cada albarán según los
      *   permisos, sin editar los facturados ni imprimir los que no están guardados.
