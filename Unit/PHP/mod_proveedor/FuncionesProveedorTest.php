@@ -134,7 +134,6 @@ final class FuncionesProveedorTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/funciones.php:227-228
      *
      * @group defecto
@@ -172,7 +171,6 @@ final class FuncionesProveedorTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/funciones.php:263
      *
      * @group defecto
@@ -251,5 +249,15 @@ final class FuncionesProveedorTest extends TestCase
         self::assertSame([70.0, 90.0], \validarCortesAbc('70', '90'));
         self::assertSame([80.0, 95.0], \validarCortesAbc('95', '80'));
         self::assertSame([80.0, 95.0], \validarCortesAbc('', '120'));
+    }
+
+    /**
+     * @comportamiento Sin facturas de ningún proveedor, el resumen anual de todos es una lista vacía, sin
+     *   avisos: tanto si el resumen llega sin filas como si llega sin su clave.
+     */
+    public function test_elResumenAnualDeTodosSinFacturasEsUnaListaVacia(): void
+    {
+        self::assertSame([], \validarResumenAnualTodosProveedores(['resumen_facturas' => null], '2031'));
+        self::assertSame([], \validarResumenAnualTodosProveedores([], '2031'));
     }
 }
