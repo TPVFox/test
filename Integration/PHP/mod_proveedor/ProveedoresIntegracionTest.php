@@ -61,7 +61,6 @@ final class ProveedoresIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado clases/Proveedores.php:7-18
      * @codigo-afectado clases/Proveedores.php:74-85
      *
@@ -102,7 +101,6 @@ final class ProveedoresIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado clases/Proveedores.php:19-47
      *
      * @group defecto

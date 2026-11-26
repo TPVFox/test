@@ -105,7 +105,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:68-86
      *
      * @group defecto
@@ -155,7 +154,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:154-157
      *
      * @group defecto
@@ -178,7 +176,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:163-166,354-357
      *
      * @group defecto
@@ -222,7 +219,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:403-412
      *
      * @group defecto
@@ -255,7 +251,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:154-157,175-179,483-486
      *
      * @group defecto
@@ -279,7 +274,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:381-423
      *
      * @group defecto
@@ -302,7 +296,6 @@ final class ProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:381-423
      * @codigo-afectado modulos/mod_proveedor/proveedor.php:19
      *
