@@ -384,6 +384,40 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Las cabeceras ID, PRODUCTO y CANTIDAD del resumen de productos lo ordenan; la clase de
+     *   cada producto sigue siendo la de su cantidad, se ordene como se ordene. Un campo que no es de esas
+     *   cabeceras deja el orden por cantidad, y el orden elegido viaja en el formulario del proveedor.
+     */
+    public function test_elResumenDeProductosSeOrdenaPorSusCabeceras(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('a', 'Poco Prueba', 2, 21, '@p'),
+            $this->articulo('b', 'Mucho Prueba', 2, 21, '@p'),
+            $this->albaran('al1', '@p', 9001, '2031-05-10 12:00:00', '@a', 5, 2, 21),
+            $this->albaran('al2', '@p', 9002, '2031-05-12 12:00:00', '@b', 95, 2, 21),
+        );
+        $fechas = ['id' => '{@p}', 'fechaIni' => '2031-05-01', 'fechaFin' => '2031-05-31'];
+        $antes = static fn (array $pantalla, string $uno, string $otro): bool => strpos($pantalla['html'], "<td>$uno</td>") < strpos($pantalla['html'], "<td>$otro</td>");
+
+        $porCantidadAsc = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', $fechas + ['campoorden' => 'totalUnidades', 'sentidoorden' => 'ASC'], [], $preparacion);
+        $porNombreDesc = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', $fechas + ['campoorden' => 'cdetalle', 'sentidoorden' => 'DESC'], [], $preparacion);
+        $porId = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', $fechas + ['campoorden' => 'idArticulo', 'sentidoorden' => 'ASC'], [], $preparacion);
+        $otroCampo = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', $fechas + ['campoorden' => 'costeSiva; DROP', 'sentidoorden' => 'ASC'], [], $preparacion);
+
+        $this->sinAvisos($porCantidadAsc);
+        self::assertTrue($antes($porCantidadAsc, 'Poco Prueba', 'Mucho Prueba'));
+        self::assertMatchesRegularExpression('#<span class="label label-success">A</span></td>\s*<td>\d+</td>\s*<td>[^<]*</td>\s*<td>Mucho Prueba</td>#', $porCantidadAsc['html']);
+        self::assertStringContainsString('<input type="hidden" name="campoorden" value="totalUnidades">', $porCantidadAsc['html']);
+        self::assertStringContainsString('<input type="hidden" name="sentidoorden" value="ASC">', $porCantidadAsc['html']);
+        self::assertTrue($antes($porNombreDesc, 'Poco Prueba', 'Mucho Prueba'));
+        self::assertTrue($antes($porId, 'Poco Prueba', 'Mucho Prueba'));
+        $this->sinAvisos($otroCampo);
+        self::assertTrue($antes($otroCampo, 'Mucho Prueba', 'Poco Prueba'));
+        self::assertStringContainsString('class="ordenar" data-campo="totalUnidades"', $otroCampo['html']);
+    }
+
+    /**
      * @comportamiento El resumen de albaranes entre dos fechas enseña los productos comprados con su coste
      *   medio, el desglose de IVA con sus totales y los albaranes del intervalo; a quien puede crear facturas
      *   de compra, y para un proveedor «Activo», el botón de crear la factura desde ellos.
