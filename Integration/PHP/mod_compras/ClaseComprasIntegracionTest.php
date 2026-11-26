@@ -140,11 +140,11 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
         $pan = $this->siembra->articulo('Pan del coste');
         $this->siembra->articuloProveedor($pan, $proveedor, 1.5, ['fecha' => '2026-01-10']);
 
-        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', 83);
+        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertSame([], $avisos);
         self::assertSame(['1.800000', '2026-02-01'], $this->costeDelProveedor($pan, $proveedor));
-        self::assertSame([['1.5000', '1.8000', '77', 'albaran', 'compras', 'Pendiente', '83']], $this->historico($pan));
+        self::assertSame([['1.5000', '1.8000', '77', 'albaran', 'compras', 'Pendiente', (string) $this->siembra->usuarioPorDefecto()]], $this->historico($pan));
     }
 
     /** @comportamiento Si el proveedor ya tiene un coste más reciente que la compra, no se cambia: un aviso lo dice y no queda histórico. */
@@ -154,7 +154,7 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
         $pan = $this->siembra->articulo('Pan del coste');
         $this->siembra->articuloProveedor($pan, $proveedor, 1.5, ['fecha' => '2026-03-01']);
 
-        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', 83);
+        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertSame('warning', $avisos[0]['tipo']);
         self::assertStringContainsString('es mayor que la del producto' . $pan, $avisos[0]['mensaje']);
@@ -168,7 +168,7 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
         $proveedor = $this->siembra->proveedor('Proveedor nuevo');
         $pan = $this->siembra->articulo('Pan sin proveedor');
 
-        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', 83);
+        $avisos = $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertSame([], $avisos);
         self::assertSame(['1.800000', '2026-02-01'], $this->costeDelProveedor($pan, $proveedor));
@@ -178,7 +178,7 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
     /** @comportamiento Sin productos, el histórico del coste devuelve el error. */
     public function test_sinProductosElHistoricoDelCosteLoDice(): void
     {
-        $avisos = $this->compras->comprobarHistoricoCoste('[]', 'albaran', 77, 1, '2026-02-01', 83);
+        $avisos = $this->compras->comprobarHistoricoCoste('[]', 'albaran', 77, 1, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertSame([['tipo' => 'danger', 'mensaje' => 'Error no tiene productos']], $avisos);
     }
@@ -210,10 +210,10 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
         $this->compras->comprobarHistoricoCoste($this->productos([
             ['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8'],
             ['idArticulo' => $vino, 'CosteAnt' => '10', 'ultimoCoste' => '11'],
-        ]), 'albaran', 77, $proveedor, '2026-02-01', 83);
+        ]), 'albaran', 77, $proveedor, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertSame(['11.000000', '2026-02-01'], $this->costeDelProveedor($vino, $proveedor));
-        self::assertSame([['10.0000', '11.0000', '77', 'albaran', 'compras', 'Pendiente', '83']], $this->historico($vino));
+        self::assertSame([['10.0000', '11.0000', '77', 'albaran', 'compras', 'Pendiente', (string) $this->siembra->usuarioPorDefecto()]], $this->historico($vino));
     }
 
     /**
@@ -237,7 +237,7 @@ final class ClaseComprasIntegracionTest extends CasoIntegracion
         $proveedor = $this->siembra->proveedor('Proveedor nuevo');
         $pan = $this->siembra->articulo('Pan sin proveedor');
 
-        $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', 83);
+        $this->compras->comprobarHistoricoCoste($this->productos([['idArticulo' => $pan, 'CosteAnt' => '1.5', 'ultimoCoste' => '1.8']]), 'albaran', 77, $proveedor, '2026-02-01', $this->siembra->usuarioPorDefecto());
 
         self::assertCount(1, $this->historico($pan));
         self::assertSame(['1.800000', '2026-02-01'], $this->costeDelProveedor($pan, $proveedor));

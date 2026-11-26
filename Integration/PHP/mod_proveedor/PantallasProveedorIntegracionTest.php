@@ -28,10 +28,14 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
 
     private int $idTienda;
 
+    /** El usuario de pruebas de la base: los documentos que se siembran van a su nombre. */
+    private int $idUsuario;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->idTienda = (new Siembra($this->db))->tiendaPorDefecto();
+        $this->idUsuario = (new Siembra($this->db))->usuarioPorDefecto();
     }
 
     /**
@@ -104,7 +108,7 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
         $cuota = round($base * $iva / 100, 2);
 
         return [
-            "INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, entregado, total_siniva, total) VALUES ($numero, 'SU-$numero', '$fecha', {$this->idTienda}, " . self::SIN_PERMISOS . ", $proveedor, '$estado', 'Efectivo', 0, $base, " . ($base + $cuota) . ')',
+            "INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, entregado, total_siniva, total) VALUES ($numero, 'SU-$numero', '$fecha', {$this->idTienda}, {$this->idUsuario}, $proveedor, '$estado', 'Efectivo', 0, $base, " . ($base + $cuota) . ')',
             "SET @$variable = LAST_INSERT_ID()",
             "INSERT INTO albprolinea (idalbpro, Numalbpro, idArticulo, ncant, nunidades, estadoLinea, ref_prov, costeSiva, iva, nfila) VALUES (@$variable, $numero, $articulo, $unidades, $unidades, 'Activo', '', $coste, $iva, 1)",
             "INSERT INTO albproIva (idalbpro, Numalbpro, iva, importeIva, totalbase) VALUES (@$variable, $numero, $iva, $cuota, $base)",
@@ -117,7 +121,7 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
         $cuota = round($base * $iva / 100, 2);
 
         return [
-            "INSERT INTO facprot (Numfacpro, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, entregado, total_siniva, total) VALUES ($numero, '$fecha', {$this->idTienda}, " . self::SIN_PERMISOS . ", $proveedor, 'Guardado', 'Efectivo', 0, $base, " . ($base + $cuota) . ')',
+            "INSERT INTO facprot (Numfacpro, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, entregado, total_siniva, total) VALUES ($numero, '$fecha', {$this->idTienda}, {$this->idUsuario}, $proveedor, 'Guardado', 'Efectivo', 0, $base, " . ($base + $cuota) . ')',
             "INSERT INTO facproIva (idfacpro, Numfacpro, iva, importeIva, totalbase) VALUES (LAST_INSERT_ID(), $numero, $iva, $cuota, $base)",
         ];
     }

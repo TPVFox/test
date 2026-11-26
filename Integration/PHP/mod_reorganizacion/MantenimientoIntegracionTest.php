@@ -82,11 +82,14 @@ final class MantenimientoIntegracionTest extends CasoIntegracion
             ...$this->producto('Con movimientos', 4),
             $this->entrada(':p1', 10), $this->venta(':p1', 3),
             ...$this->producto('Sin movimientos', 5),
-            'INSERT INTO articulosStocks (idArticulo, idTienda, stockOn, stockMin, stockMax) VALUES (:p2, ' . $this->idTienda . ', 8, 0, 0)',
+            // Otra tienda, que no es la 1: la regeneración no toca sus existencias
+            "INSERT INTO tiendas (tipoTienda, razonsocial, nif, telefono, estado, NombreComercial, direccion, ano) VALUES ('principal', 'Otra tienda de pruebas', 'X0000001X', '000000000', 'Activo', 'Otra tienda', 'Sin direccion', '2026')",
+            'SET @otraTienda = LAST_INSERT_ID()',
+            'INSERT INTO articulosStocks (idArticulo, idTienda, stockOn, stockMin, stockMax) VALUES (:p2, @otraTienda, 8, 0, 0)',
         ], [
             'movimientos' => 'SELECT ROUND(stockOn, 2) FROM articulosStocks WHERE idArticulo = :p1 AND idTienda = 1',
             'sinMovimientos' => 'SELECT COUNT(*) FROM articulosStocks WHERE idArticulo = :p2 AND idTienda = 1',
-            'otraTienda' => 'SELECT ROUND(stockOn, 2) FROM articulosStocks WHERE idArticulo = :p2 AND idTienda = ' . $this->idTienda,
+            'otraTienda' => 'SELECT ROUND(stockOn, 2) FROM articulosStocks WHERE idArticulo = :p2 AND idTienda = @otraTienda',
         ]);
 
         self::assertSame(['7.00', '0', '8.00'], [$regenerar['consultas']['movimientos'], $regenerar['consultas']['sinMovimientos'], $regenerar['consultas']['otraTienda']]);

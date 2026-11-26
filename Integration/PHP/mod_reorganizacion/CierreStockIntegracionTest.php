@@ -206,9 +206,10 @@ final class CierreStockIntegracionTest extends CasoIntegracion
         $preparacion = [...$preparacion, ...$this->producto('Pomelo', ':f6', 1)];
         $this->configuracion(fn (\SimpleXMLElement $xml) => $xml->ajustes_globales->num_productos = '3');
         $cierre = $this->cerrar('automatico', ':f1', $preparacion, [
-            'albaranes' => "SELECT GROUP_CONCAT(CONCAT(a.Su_numero, '=', (SELECT COUNT(*) FROM albprolinea l WHERE l.idalbpro = a.id)) ORDER BY a.id) FROM albprot a WHERE a.Su_numero LIKE 'ID-%'",
+            'albaranes' => "SELECT GROUP_CONCAT(CONCAT(a.Su_numero, '=', (SELECT COUNT(*) FROM albprolinea l WHERE l.idalbpro = a.id)) ORDER BY a.id) FROM albprot a WHERE a.Su_numero LIKE 'ID-%' AND a.Su_numero NOT LIKE 'ID-SINID#%'",
         ]);
 
+        // Sin el albarán de los productos sin familia que haya en la base: no son de este caso
         self::assertSame("ID-{$cierre['ids'][':f2']}#C=3,ID-{$cierre['ids'][':f1']}#C=1", $cierre['consultas']['albaranes']);
     }
 

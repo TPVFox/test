@@ -47,8 +47,7 @@ test.describe('Pedido — defecto: comprobar adjuntos tras seleccionar cliente',
 
     await page.fill('#id_cliente', String(ID_CLIENTE));
     await page.locator('#id_cliente').press('Enter');
-    await page.waitForTimeout(1000);
-
-    expect(erroresDePagina.some((m) => m.includes("reading 'error'"))).toBe(true);
+    // Se espera al error, hasta diez segundos: con el equipo cargado tarda más de uno en saltar
+    await expect.poll(() => erroresDePagina.some((m) => m.includes("reading 'error'")), { timeout: 10000 }).toBe(true);
   });
 });

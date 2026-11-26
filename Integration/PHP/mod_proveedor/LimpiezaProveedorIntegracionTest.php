@@ -42,6 +42,8 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
 
     private int $ultimoPermiso;
 
+    private ?int $permisoLimpiarAntes = null;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -50,6 +52,9 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
         $this->idTienda = $siembra->tiendaPorDefecto();
         $this->ultimaIncidencia = (int) $this->db->query('SELECT IFNULL(MAX(id), 0) FROM modulo_incidencia')->fetch_row()[0];
         $this->ultimoPermiso = (int) $this->db->query('SELECT IFNULL(MAX(id), 0) FROM permisos')->fetch_row()[0];
+        // El permiso de limpiar que el usuario tuviera antes del caso, para devolvérselo al terminar
+        $fila = $this->db->query("SELECT permiso FROM permisos WHERE idUsuario = {$this->idUsuario} AND modulo = 'mod_proveedor' AND accion = 'Limpiar'")->fetch_row();
+        $this->permisoLimpiarAntes = $fila === null ? null : (int) $fila[0];
     }
 
     protected function tearDown(): void
@@ -65,6 +70,11 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
         $this->db->query("DELETE FROM proveedores WHERE idProveedor IN ($proveedores)");
         $this->db->query("DELETE FROM modulo_incidencia WHERE id > {$this->ultimaIncidencia}");
         $this->db->query("DELETE FROM permisos WHERE id > {$this->ultimoPermiso}");
+        // Cada caso quita el permiso de limpiar del usuario y pone el suyo: se le devuelve el que tenía
+        $queda = $this->db->query("SELECT COUNT(*) FROM permisos WHERE idUsuario = {$this->idUsuario} AND modulo = 'mod_proveedor' AND accion = 'Limpiar'")->fetch_row()[0];
+        if ($this->permisoLimpiarAntes !== null && (int) $queda === 0) {
+            $this->db->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES ({$this->idUsuario}, 'mod_proveedor', 'ListaProveedores.php', 'Limpiar', {$this->permisoLimpiarAntes})");
+        }
         parent::tearDown();
     }
 
@@ -494,7 +504,7 @@ final class LimpiezaProveedorIntegracionTest extends CasoIntegracion
             . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
             . ' ModeloP::usarConexion($BDTpv);'
             . ($grupo !== null ? ' new ClasePermisos($Usuario, $BDTpv);' : '')
-            // El permiso Limpiar, como lo deja «Reorganizar permisos» al instalar: un usuario que ya tiene la vista no lo recibe solo (RD-2026-028)
+            // El permiso Limpiar, como lo deja «Reorganizar permisos» al instalar: un usuario que ya tiene la vista no lo recibe solo
             . ($grupo !== null ? ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_proveedor\' AND accion = \'Limpiar\'");'
                 . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_proveedor\', \'ListaProveedores.php\', \'Limpiar\', ' . ($limpiar ?? ($grupo === self::ADMINISTRADOR ? 1 : 0)) . ')");' : '')
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query($sql); }'
