@@ -97,7 +97,6 @@ final class ResumenesProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:191-204
      *
      * @group defecto

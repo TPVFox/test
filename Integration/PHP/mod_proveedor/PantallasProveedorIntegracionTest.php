@@ -343,6 +343,47 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Los datos del proveedor del resumen llevan su número en un formulario que recarga la
+     *   pantalla con las mismas fechas; un número que no es de un proveedor se avisa, sin avisos de PHP.
+     */
+    public function test_elResumenDeAlbaranesCambiaDeProveedorConSusFechas(): void
+    {
+        $preparacion = $this->proveedor('p', 'B70000001');
+
+        $pantalla = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', ['id' => '{@p}', 'fechaIni' => '2031-05-01', 'fechaFin' => '2031-05-31'], [], $preparacion, ['id' => 'SELECT @p']);
+        $otro = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', ['id' => '99999999', 'fechaIni' => '2031-05-01', 'fechaFin' => '2031-05-31'], [], $preparacion);
+
+        $this->sinAvisos($pantalla);
+        self::assertMatchesRegularExpression('#<form method="get"[^>]*>\s*<input type="hidden" name="fechaIni" value="2031-05-01">\s*<input type="hidden" name="fechaFin" value="2031-05-31">#', $pantalla['html']);
+        self::assertStringContainsString('<input type="number" name="id" value="' . $pantalla['consultas']['id'] . '"', $pantalla['html']);
+        $this->sinAvisos($otro);
+        self::assertStringContainsString('No existe el proveedor 99999999', $otro['html']);
+    }
+
+    /**
+     * @comportamiento El resumen de productos sale por cantidad, de más a menos, cada producto con su clase
+     *   por la cantidad acumulada y la leyenda de las clases con sus cortes.
+     */
+    public function test_elResumenDeProductosVaPorCantidadConSuClase(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('a', 'Poco Prueba', 2, 21, '@p'),
+            $this->articulo('b', 'Mucho Prueba', 2, 21, '@p'),
+            $this->albaran('al1', '@p', 9001, '2031-05-10 12:00:00', '@a', 5, 2, 21),
+            $this->albaran('al2', '@p', 9002, '2031-05-12 12:00:00', '@b', 95, 2, 21),
+        );
+
+        $pantalla = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', ['id' => '{@p}', 'fechaIni' => '2031-05-01', 'fechaFin' => '2031-05-31'], [], $preparacion);
+
+        $this->sinAvisos($pantalla);
+        self::assertLessThan(strpos($pantalla['html'], '<td>Poco Prueba</td>'), strpos($pantalla['html'], '<td>Mucho Prueba</td>'));
+        self::assertMatchesRegularExpression('#<span class="label label-success">A</span></td>\s*<td>\d+</td>\s*<td>[^<]*</td>\s*<td>Mucho Prueba</td>#', $pantalla['html']);
+        self::assertMatchesRegularExpression('#<span class="label label-default">C</span></td>\s*<td>\d+</td>\s*<td>[^<]*</td>\s*<td>Poco Prueba</td>#', $pantalla['html']);
+        self::assertStringContainsString('hasta el 80 % de la cantidad comprada', $pantalla['html']);
+    }
+
+    /**
      * @comportamiento El resumen de albaranes entre dos fechas enseña los productos comprados con su coste
      *   medio, el desglose de IVA con sus totales y los albaranes del intervalo; a quien puede crear facturas
      *   de compra, y para un proveedor «Activo», el botón de crear la factura desde ellos.
@@ -368,7 +409,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/resumenAlbaranes.php:318,330-336
      *
      * @group defecto
@@ -396,7 +436,6 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/resumenAlbaranes.php:56-64
      *
      * @group defecto

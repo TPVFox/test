@@ -89,7 +89,6 @@ final class FuncionesProveedorTest extends TestCase
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_proveedor/funciones.php:112-129
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/resumenAlbaranes.php:37-50,61-64
      *
@@ -221,5 +220,36 @@ final class FuncionesProveedorTest extends TestCase
         self::assertSame('KO', $porArticulo['8']['coste_medio']);
         self::assertEqualsWithDelta(20.0, $porArticulo['8']['total_linea'], 0.0001);
         self::assertSame([0, 1], array_keys($lista));
+    }
+
+    /**
+     * @comportamiento Los productos comprados se ordenan por cantidad, de más a menos, y cada uno lleva su
+     *   clase por la cantidad acumulada: A hasta el primer corte, B hasta el segundo y C el resto. El primero
+     *   es siempre A, y sin productos no hay nada que clasificar.
+     */
+    public function test_lasClasesPorCantidadAcumulada(): void
+    {
+        $productos = [];
+        foreach ([4 => 6, 1 => 50, 3 => 10, 5 => 4, 2 => 30] as $id => $cantidad) {
+            $productos[] = ['idArticulo' => $id, 'totalUnidades' => $cantidad];
+        }
+
+        $clasificados = \clasificarProductosAbc($productos, 80, 95);
+
+        self::assertSame([[1, 'A'], [2, 'A'], [3, 'B'], [4, 'C'], [5, 'C']], array_map(static fn (array $p): array => [$p['idArticulo'], $p['clase']], $clasificados));
+        self::assertSame([[1, 'A']], array_map(static fn (array $p): array => [$p['idArticulo'], $p['clase']], \clasificarProductosAbc([['idArticulo' => 1, 'totalUnidades' => 7]], 80, 95)));
+        self::assertSame([], \clasificarProductosAbc([], 80, 95));
+    }
+
+    /**
+     * @comportamiento Los cortes de las clases salen de los parámetros del módulo: 80 y 95 de partida. Unos
+     *   cortes que no valen —el primero mayor que el segundo, o fuera de 1 a 100— dejan los de partida.
+     */
+    public function test_losCortesDeLasClasesSalenDeLosParametros(): void
+    {
+        self::assertSame([80.0, 95.0], \cortesAbcCantidad(RUTA_TPVFOX));
+        self::assertSame([70.0, 90.0], \validarCortesAbc('70', '90'));
+        self::assertSame([80.0, 95.0], \validarCortesAbc('95', '80'));
+        self::assertSame([80.0, 95.0], \validarCortesAbc('', '120'));
     }
 }
