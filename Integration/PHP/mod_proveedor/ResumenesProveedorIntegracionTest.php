@@ -139,4 +139,28 @@ final class ResumenesProveedorIntegracionTest extends CasoIntegracion
         ]);
         self::assertSame('2.20', $resumen['2030']['total']);
     }
+
+    /**
+     * @codigo-afectado modulos/mod_proveedor/clases/ClaseProveedor.php:317-330
+     *
+     * @group defecto
+     * @group integridad
+     * @group alto
+     *
+     * @que-ocurre-hoy El resumen entre dos fechas no cuenta los albaranes del último día: la fecha final
+     *   vale las 00:00 de ese día, y el albarán lleva su hora.
+     * @que-deberia-ocurrir Que el intervalo llegue hasta el final del último día.
+     * @por-que-ocurre El intervalo se compara con la fecha y la hora del albarán.
+     * @como-deberia-funcionar Contar hasta antes del día siguiente al final.
+     */
+    public function test_elResumenCuentaLosAlbaranesDelUltimoDia(): void
+    {
+        $primero = $this->albaran($this->tomate, 10, '2031-05-01 00:00:00');
+        $ultimo = $this->albaran($this->tomate, 5, '2031-05-31 12:00:00');
+        $this->albaran($this->tomate, 7, '2031-06-01 00:00:00');
+
+        $resumen = $this->proveedores->albaranesProveedoresFechas($this->idProveedor, '2031-05-01', '2031-05-31');
+
+        self::assertSame([(string) $primero, (string) $ultimo], array_column($resumen['resumenBases'], 'idalbpro'));
+    }
 }
