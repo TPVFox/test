@@ -87,18 +87,41 @@ final class ExportarPosstockTest extends TestCase
      * @group exportacion
      * @group medio
      *
-     * @que-ocurre-hoy Lo que hay que pedir del CSV no es lo de la tabla: no suma el stock de seguridad con el
-     *   modelo BN, y con un stock reconstruido y negativo, resta el negativo.
-     * @que-deberia-ocurrir Que sea lo mismo que enseña la tabla.
+     * @que-ocurre-hoy Lo que hay que pedir del CSV no es lo de la tabla: con el modelo BN suma además el
+     *   stock de seguridad, que el punto de pedido ya lleva, y con un stock reconstruido y negativo, resta
+     *   el negativo.
+     * @que-deberia-ocurrir Que sea el número de la insignia «Pedir» de la tabla.
      * @por-que-ocurre El CSV lo calcula a su manera.
-     * @como-deberia-funcionar Calcularlo como la tabla.
+     * @como-deberia-funcionar El punto de pedido menos el stock, redondeado arriba, con cualquier modelo.
      */
     public function test_aPedirEsElDeLaTabla(): void
     {
         $bn = $this->fila($this->puntoDePedido(['modelo_usado' => 'BN', 'stock_actual' => 1.0]));
         $reconstruido = $this->fila($this->puntoDePedido(['stock_actual' => -3.0, 'stock_reconstituido' => true]));
 
-        self::assertSame(['5', '5'], [$bn['A pedir'], $reconstruido['A pedir']]);
+        self::assertSame(['4', '5'], [$bn['A pedir'], $reconstruido['A pedir']]);
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_informes/tareas/helpers/exportarPosstock.php:77-91
+     *
+     * @group defecto
+     * @group exportacion
+     * @group medio
+     *
+     * @que-ocurre-hoy Un producto de modelo BN con stock de sobra sale en el CSV con su stock de seguridad
+     *   como cantidad a pedir, cuando la tabla dice «Stock OK»; y con un stock negativo sin reconstruir, el
+     *   CSV pide más que la tabla, que no deja que el negativo pase del punto de pedido.
+     * @que-deberia-ocurrir Cero con stock de sobra, y con el negativo, lo mismo que la tabla.
+     * @por-que-ocurre El CSV suma el stock de seguridad al modelo BN y no acota el negativo.
+     * @como-deberia-funcionar La cuenta de la insignia de la tabla.
+     */
+    public function test_aPedirConStockDeSobraYConNegativo(): void
+    {
+        $deSobra = $this->fila($this->puntoDePedido(['modelo_usado' => 'BN', 'severidad' => 'MEDIA', 'stock_actual' => 300.0, 'rop' => 120.34, 'stock_seguridad' => 59.42]));
+        $negativo = $this->fila($this->puntoDePedido(['stock_actual' => -50.0, 'rop' => 20.0]));
+
+        self::assertSame(['0', '40'], [$deSobra['A pedir'], $negativo['A pedir']]);
     }
 
     /**

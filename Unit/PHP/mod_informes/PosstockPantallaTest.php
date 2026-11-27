@@ -156,4 +156,40 @@ final class PosstockPantallaTest extends TestCase
         self::assertStringContainsString('Ya pedido el 21/11/2026: 12', $pedido);
         self::assertStringNotContainsString('Ya pedido', $sinPedir);
     }
+
+    /**
+     * @comportamiento En el punto de pedido, la etiqueta de la fila dice «Reponer ahora» cuando la insignia
+     *   pide algo y «ROP alcanzado» cuando dice «Stock OK», también con el modelo BN y stock de sobra.
+     */
+    public function test_laEtiquetaDeReponerVaConLaInsignia(): void
+    {
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Pan', 'tipo' => 'Punto de Pedido', 'severidad' => 'MEDIA', 'stock_actual' => 300.0, 'rop' => 120.34, 'stock_seguridad' => 59.42, 'dias_autonomia' => 34.0, 'lead_time_dias' => 7, 'modelo_usado' => 'BN', 'd_diaria' => 8.7, 'posible_causa' => '', 'orden_clave' => '00'];
+        $cfg = ['fecha_fin_movimientos' => '2026-11-25', 'fecha_inicio_stock' => '2026-01-01', 'anio' => 2026];
+
+        $deSobra = renderFilasTablaPosstock([$fila], $cfg);
+        $falta = renderFilasTablaPosstock([['stock_actual' => 100.0, 'severidad' => 'ALTA'] + $fila], $cfg);
+
+        self::assertStringContainsString('Stock OK', $deSobra);
+        self::assertStringContainsString('ROP alcanzado', $deSobra);
+        self::assertStringNotContainsString('Reponer ahora', $deSobra);
+        self::assertStringContainsString('Pedir ~21', $falta);
+        self::assertStringContainsString('Reponer ahora', $falta);
+    }
+
+    /**
+     * @comportamiento La fila de una entrada con stock alto enseña la cantidad que entró y cuántas veces
+     *   cabe en el stock que había; si la recepción anterior fue el día antes y de una cantidad parecida,
+     *   lleva «Duplicado probable».
+     */
+    public function test_laEntradaConStockAltoEnsenaSuCantidadYElDuplicado(): void
+    {
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Arroz', 'tipo' => 'Entrada con stock alto', 'severidad' => 'ALTA', 'c2_categoria' => 'elevado', 'fecha' => '2026-09-11', 'nunidades' => 100.0, 'stock_previo' => 248.0, 'cobertura_dias' => 248, 'dias_desde_anterior' => 1, 'nunidades_anterior' => 100.0, 'ventas_entre_recepciones' => 1.0, 'posible_causa' => '', 'orden_clave' => '00'];
+        $cfg = ['fecha_fin_movimientos' => '2026-09-30', 'fecha_inicio_stock' => '2026-01-01', 'anio' => 2026];
+
+        $tabla = renderFilasTablaPosstock([$fila], $cfg);
+
+        self::assertStringContainsString('Entrada: <strong>100.00 ud.', $tabla);
+        self::assertStringNotContainsString('Entrada: <strong>0.00', $tabla);
+        self::assertStringContainsString('Duplicado probable', $tabla);
+    }
 }
