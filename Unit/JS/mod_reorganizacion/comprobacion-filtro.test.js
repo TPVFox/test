@@ -56,7 +56,7 @@ describe('el filtro del ejercicio vigente', () => {
    *   lleva, y el proveedor va vacío.
    */
   test('la familia elegida en el modal viaja en la petición de empezar', () => {
-    const pagina = paginaDePrueba({ selectFamiliaComprobacionStock: { valor: '7' } });
+    const pagina = paginaDePrueba({ id_familia: { valor: '7' } });
 
     pagina.contexto.iniciarComprobacionStockDesdeModal();
 
@@ -69,7 +69,7 @@ describe('el filtro del ejercicio vigente', () => {
    * @comportamiento Con un proveedor elegido, la petición lo lleva, y la familia va vacía.
    */
   test('el proveedor elegido en el modal viaja en la petición de empezar', () => {
-    const pagina = paginaDePrueba({ selectProveedorComprobacionStock: { valor: '42' } });
+    const pagina = paginaDePrueba({ id_proveedor: { valor: '42' } });
 
     pagina.contexto.iniciarComprobacionStockDesdeModal();
 

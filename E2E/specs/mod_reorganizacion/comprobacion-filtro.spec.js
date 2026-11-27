@@ -1,5 +1,6 @@
 /**
- * Recorrido: la comprobación del ejercicio vigente con un filtro elegido en el modal del listado.
+ * Recorrido: la comprobación del ejercicio vigente con un filtro elegido en el modal del listado, con
+ * las cajas y el catálogo de familias del cierre de stock anual.
  * El resultado dice qué familia se filtró y cuántos productos dio.
  */
 
@@ -22,13 +23,14 @@ test.describe('Comprobación de existencias — filtro del ejercicio vigente', (
     await page.click('#boton-comprobacion-stock');
     await page.check('#radioComprobacionVigente');
 
-    // El desplegable tiene que estar; solo se salta si el entorno no tiene familias que elegir.
-    await expect(page.locator('#selectFamiliaComprobacionStock')).toBeAttached();
-    const familias = page.locator('#selectFamiliaComprobacionStock option');
-    test.skip((await familias.count()) < 2, 'No hay familias en este entorno: nada que filtrar.');
-    const familia = familias.nth(1);
-    const nombre = (await familia.textContent()).replace(/^(— )+/, '').trim();
-    await page.selectOption('#selectFamiliaComprobacionStock', { index: 1 });
+    // La familia se elige con el catálogo del cierre de stock anual, desde el propio modal.
+    await page.click('#btnCatalogoFamiliasComprobacionStock');
+    const elegir = page.locator('button[onclick*="seleccionarFamilia"]:visible');
+    await expect(elegir.first()).toBeVisible({ timeout: 15000 });
+    await elegir.first().click();
+    const nombre = await page.inputValue('#Familia');
+    expect(nombre).not.toBe('');
+    expect(await page.inputValue('#id_familia')).not.toBe('');
 
     await page.click('#btnComprobacionStockIniciar');
 
