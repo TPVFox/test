@@ -199,9 +199,9 @@ final class ComprobacionStockContextoIntegracionTest extends CasoIntegracion
 
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}$/', $contexto['fechaCorte']);
         self::assertSame(
-            substr($contexto['momento'], 0, 10),
+            date('Y-m-d', strtotime(substr($contexto['momento'], 0, 10) . ' -1 day')),
             $contexto['fechaCorte'],
-            'La fecha de corte es el día del momento de la ejecución'
+            'La fecha de corte es el día anterior al del momento de la ejecución'
         );
 
         $comprobacion->cerrar();

@@ -1,23 +1,42 @@
 /**
- * Recorrido 1: pantalla, filtro y descarga del fichero de
- * intercambio, en el despliegue del ejercicio vigente.
+ * Recorrido 1: la comprobación del ejercicio vigente desde el listado de la reorganización —el
+ * modal, el bucle por lotes y su resultado—, el filtro y la descarga del fichero de intercambio.
  */
 
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const { iniciarSesion } = require('../../fixtures/autenticacion');
+const { execFileSync } = require('child_process');
+
+// Las tres acciones de la comprobación en la vista del listado, como las deja «Reorganizar permisos».
+function darLasAccionesDeLaComprobacion(ejercicio) {
+  execFileSync('php', [require('path').resolve(__dirname, '../../../support/preparar-e2e-comprobacion.php'), 'permisos', ejercicio], { stdio: 'pipe' });
+}
 
 test.describe('Comprobación de existencias — ejercicio vigente', () => {
   test.beforeEach(async ({ page }) => {
-    await iniciarSesion(page, 'modulos/mod_reorganizacion/ComprobacionStockVigente.php');
+    darLasAccionesDeLaComprobacion('vigente');
+    await iniciarSesion(page, 'modulos/mod_reorganizacion/ListadoReorganizar.php');
   });
 
-  test('T1 la pantalla carga la comprobación del ejercicio vigente', async ({ page }) => {
-    await expect(page.locator('#tablaComprobacionStockVigente')).toBeVisible({ timeout: 15000 });
+  /** Abre el modal desde el listado, elige el vigente y lanza el bucle; espera a que termine. */
+  async function comprobarElVigente(page, { estricto = false } = {}) {
+    await page.click('#boton-comprobacion-stock');
+    await page.check('#radioComprobacionVigente');
+    if (estricto) {
+      await page.check('#chkComprobacionStockModoEstricto');
+    }
+    await page.click('#btnComprobacionStockIniciar');
+    await expect(page.locator('#tablaComprobacionStockVigente')).toBeVisible({ timeout: 60000 });
+  }
+
+  test('T1 la comprobación del ejercicio vigente se lanza desde el listado y pinta su resultado', async ({ page }) => {
+    await comprobarElVigente(page);
+    await expect(page.locator('#bar-comprobacion-stock')).toContainText('100');
   });
 
   test('T2 el fichero descargado contiene las mismas filas que el filtro aplicado en pantalla', async ({ page }) => {
-    await expect(page.locator('#tablaComprobacionStockVigente')).toBeVisible({ timeout: 15000 });
+    await comprobarElVigente(page);
 
     const filas = page.locator('.chkComprobacionStockVigenteArticulo');
     const total = await filas.count();
@@ -34,7 +53,7 @@ test.describe('Comprobación de existencias — ejercicio vigente', () => {
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.click('#btnComprobacionStockVigenteExportar'),
+      page.click('#btnComprobacionStockExportar'),
     ]);
     const ruta = await download.path();
     const xml = fs.readFileSync(ruta, 'utf-8');
@@ -48,13 +67,8 @@ test.describe('Comprobación de existencias — ejercicio vigente', () => {
     }
   });
 
-  test('T3 el modo estricto es seleccionable y recarga la comprobación', async ({ page }) => {
-    await expect(page.locator('#tablaComprobacionStockVigente')).toBeVisible({ timeout: 15000 });
-
-    const [respuesta] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('tareas.php') && r.request().method() === 'POST'),
-      page.locator('#chkComprobacionStockVigenteModoEstricto').check(),
-    ]);
-    expect(respuesta.ok()).toBeTruthy();
+  test('T3 el modo estricto se elige en el modal y la comprobación se lanza con él', async ({ page }) => {
+    await comprobarElVigente(page, { estricto: true });
+    await expect(page.locator('#areaComprobacionStock')).toContainText('estricto');
   });
 });

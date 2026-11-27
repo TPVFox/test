@@ -723,6 +723,34 @@ final class EscenarioComprobacionStock
         return ['idArticulo' => $id];
     }
 
+    /**
+     * Recibio linea en la apertura del ejercicio y despues baja de cero, sin existencia
+     * registrada hoy en ninguna tienda: el cierre si lo tomo, aunque hoy no le quede nada.
+     */
+    public function E56(int $idProveedorCierre): array
+    {
+        $this->exigePapel('vigente');
+        $id = $this->articulo('E56', 'Producto con linea de apertura que baja de cero');
+        $this->siembra->albaranDeApertura([$id => 5.0], $this->ano, $idProveedorCierre);
+        $this->siembra->ventaTicket($id, 9.0, $this->dia('02-10'));
+
+        return ['idArticulo' => $id];
+    }
+
+    /** Recibio linea en la apertura, y hoy solo tiene existencias en otra tienda. */
+    public function E57(int $idProveedorCierre): array
+    {
+        $this->exigePapel('vigente');
+        $this->siembra->tiendaConId(self::TIENDA_DEL_CIERRE, $this->ano);
+        $otra = $this->siembra->tienda($this->ano, 'secundaria');
+        $id = $this->articulo('E57', 'Producto con linea de apertura y existencia en la segunda tienda');
+        $this->siembra->albaranDeApertura([$id => 5.0], $this->ano, $idProveedorCierre);
+        $this->siembra->ventaTicket($id, 9.0, $this->dia('02-10'));
+        $this->siembra->existenciaRegistrada($id, 50.0, $otra);
+
+        return ['idArticulo' => $id, 'idTienda' => $otra];
+    }
+
     // =========================================================================
     // Los que cruzan de un ejercicio a otro
     // =========================================================================

@@ -16,6 +16,11 @@
  * se admiten, y un reparto uniforme no lo manifestaria.
  *
  * Uso:  php support/medir-esfuerzo.php [--productos=4000]
+ *       php -d memory_limit=128M support/medir-esfuerzo.php --productos=3000 --ventas-diarias=70
+ *
+ * Con --ventas-diarias=N el volumen es el de una tienda: cada producto se vende N dias del
+ * ejercicio y recibe cada semana, y lo que se mide es la comprobacion del vigente por lotes
+ * de 500, como la recorre el listado, bajo el limite de memoria con que se lance.
  *
  * **Esta siembra invalida el estado cualificado.** Deja miles de productos permanentes en
  * las dos bases, de modo que se lanza despues de haber ejecutado lo que haya que ejecutar
@@ -42,6 +47,7 @@ const TRAMOS = [
 ];
 
 $productos = productosPedidos($argv);
+$ventasDiarias = ventasDiariasPedidas($argv);
 
 echo "Siembra de esfuerzo: {$productos} productos en las dos bases.\n";
 echo "Esto deja de ser el entorno cualificado. Para volver: npm run entorno:preparar -- --rehacer\n";
@@ -53,7 +59,9 @@ foreach (['vigente', 'anterior'] as $papel) {
     $db = conectar($base);
 
     $arranque = microtime(true);
-    $sembrado[$papel] = sembrarVolumen($db, $ano, $productos);
+    $sembrado[$papel] = $ventasDiarias > 0
+        ? sembrarTienda($db, $ano, $productos, $ventasDiarias)
+        : sembrarVolumen($db, $ano, $productos);
     $tardanza = microtime(true) - $arranque;
 
     printf(
@@ -72,9 +80,13 @@ foreach (['vigente', 'anterior'] as $papel) {
 echo "\n== Medida\n";
 
 $medidas = [];
-$medidas[] = medirExtraccion($productos);
-$medidas[] = medirReconstruccion($sembrado['anterior']['negativos']);
-$medidas[] = medirEmision($productos);
+if ($ventasDiarias > 0) {
+    $medidas[] = medirExtraccionPorLotes($productos, 500);
+} else {
+    $medidas[] = medirExtraccion($productos);
+    $medidas[] = medirReconstruccion($sembrado['anterior']['negativos']);
+    $medidas[] = medirEmision($productos);
+}
 
 echo "\n";
 printf("%-46s %12s %12s\n", 'Tramo', 'Tiempo', 'Memoria');
@@ -173,7 +185,71 @@ function sembrarHistoria(
     return $puestos;
 }
 
+/**
+ * El volumen de una tienda: cada producto se vende los dias pedidos, repartidos por el
+ * ejercicio, y recibe una vez por semana; uno de cada diez termina debiendo existencias.
+ *
+ * @return array{productos:int,movimientos:int,negativos:int[]}
+ */
+function sembrarTienda(mysqli $db, string $ano, int $productos, int $diasConVenta): array
+{
+    $siembra = new Siembra($db);
+    $proveedor = $siembra->proveedor('Proveedor de volumen');
+    $siembra->tiendaPorDefecto();
+    $db->begin_transaction();
+
+    $movimientos = 0;
+    $negativos = [];
+    $inicio = strtotime($ano . '-01-02');
+    for ($n = 1; $n <= $productos; $n++) {
+        $id = $siembra->articulo(sprintf('Producto de tienda %05d', $n), ['tipo' => $n % 7 === 0 ? 'peso' : 'unidad', 'ultimoCoste' => 2.5, 'iva' => 21, 'beneficio' => 30]);
+        $debe = $n % 10 === 0;
+        for ($d = 0; $d < $diasConVenta; $d++) {
+            $dia = date('Y-m-d', $inicio + (int) floor($d * 300 / $diasConVenta) * 86400);
+            if ($d % 7 === 0) {
+                $siembra->entradaProveedor($id, $debe ? 3.0 : 9.0, $dia, ['idProveedor' => $proveedor]);
+                $movimientos++;
+            }
+            $siembra->ventaTicket($id, 1.0, $dia);
+            $movimientos++;
+        }
+        if ($debe) {
+            $negativos[] = $id;
+        }
+    }
+
+    $db->commit();
+    return ['productos' => $productos, 'movimientos' => $movimientos, 'negativos' => $negativos];
+}
+
 // --- Medida ---------------------------------------------------------------
+
+/** La comprobacion del vigente por lotes, como la recorre el listado: la memoria maxima de todos. */
+function medirExtraccionPorLotes(int $productos, int $tamanoDeLote): array
+{
+    $db = conectar(nombreDeLaBase('vigente'));
+    $ano = ejercicioDe(nombreDeLaBase('vigente'));
+    prepararProducto($db, '/modulos/mod_reorganizacion/clases/ClaseComprobacionStockExtraccion.php');
+
+    $contexto = contextoDe($ano, $db);
+    $catalogo = (new ClaseComprobacionStockConsulta())->catalogoFisico();
+
+    $arranque = microtime(true);
+    $salen = 0;
+    $lotes = 0;
+    foreach (array_chunk($catalogo, $tamanoDeLote) as $lote) {
+        $salen += count((new ClaseComprobacionStockExtraccion())->extraer($contexto, false, $lote));
+        $lotes++;
+    }
+    $segundos = microtime(true) - $arranque;
+    $db->close();
+
+    return [
+        'tramo' => sprintf('Comprobacion por lotes (%d productos, %d lotes, %d salen)', count($catalogo), $lotes, $salen),
+        'segundos' => $segundos,
+        'bytes' => memoriaMaxima(),
+    ];
+}
 
 /** La extraccion del estado del ejercicio vigente, sobre el catalogo completo. */
 function medirExtraccion(int $productos): array
@@ -310,6 +386,17 @@ function productosPedidos(array $argumentos): int
     }
 
     return 4000;
+}
+
+function ventasDiariasPedidas(array $argumentos): int
+{
+    foreach ($argumentos as $argumento) {
+        if (strpos($argumento, '--ventas-diarias=') === 0) {
+            return max(0, (int) substr($argumento, strlen('--ventas-diarias=')));
+        }
+    }
+
+    return 0;
 }
 
 function nombreDeLaBase(string $papel): string

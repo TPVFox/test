@@ -122,8 +122,7 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
 
     public function test_T4_productoSinExistenciaRegistradaEnTienda1SeAnotaComoNuncaIncluidoEnElCierre(): void
     {
-        // Deliberadamente sin existencia registrada en la tienda por la que el cierre
-        // selecciona: nunca lo habría tomado.
+        // Sin línea de apertura del proveedor de traspaso: el cierre no lo pasó.
         $idArticulo = $this->escenario->E05()['idArticulo'];
 
         $comprobacion = new \ClaseComprobacionStockExtraccion();
@@ -136,10 +135,12 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
 
     public function test_T4b_productoConExistenciaRegistradaEnTienda1NoSeAnotaComoNuncaIncluido(): void
     {
-        $idArticulo = $this->escenario->E06()['idArticulo'];
+        // Con línea de apertura del proveedor de traspaso: el cierre sí lo pasó, aunque hoy
+        // no le quede existencia registrada en la tienda.
+        $idArticulo = $this->escenario->E56(self::PROVEEDOR_DE_CIERRE)['idArticulo'];
 
         $comprobacion = new \ClaseComprobacionStockExtraccion();
-        $resultado = $comprobacion->extraer($this->contexto());
+        $resultado = $comprobacion->extraer($this->contexto(['proveedorCierre' => self::PROVEEDOR_DE_CIERRE]));
 
         $fila = $this->fila($resultado, $idArticulo);
         self::assertNotNull($fila);
@@ -351,15 +352,19 @@ final class ComprobacionStockExtraccionIntegracionTest extends CasoIntegracion
 
     public function test_T17_laExistenciaEnOtraTiendaNoLibraDeNuncaIncluidoEnElCierre(): void
     {
-        // La pregunta es a quién habría tomado el cierre, y el cierre selecciona por la
-        // tienda principal. Un producto con existencias solo en otra tienda es
-        // exactamente uno que el cierre no habría tomado, se opere donde se opere.
-        ['idArticulo' => $idArticulo, 'idTienda' => $idOtraTienda] = $this->escenario->E19();
+        // Lo que dice si el cierre lo pasó es su línea de apertura, no dónde tenga hoy
+        // existencias: con línea de apertura y existencias solo en otra tienda, el cierre
+        // sí lo pasó; sin línea, no, las tenga donde las tenga.
+        ['idArticulo' => $conApertura, 'idTienda' => $idOtraTienda] = $this->escenario->E57(self::PROVEEDOR_DE_CIERRE);
+        $sinApertura = $this->escenario->E19()['idArticulo'];
 
         $comprobacion = new \ClaseComprobacionStockExtraccion();
-        $resultado = $comprobacion->extraer($this->contexto(['idTienda' => (string) $idOtraTienda]));
+        $resultado = $comprobacion->extraer($this->contexto(['idTienda' => (string) $idOtraTienda, 'proveedorCierre' => self::PROVEEDOR_DE_CIERRE]));
 
-        $fila = $this->fila($resultado, $idArticulo);
+        $fila = $this->fila($resultado, $conApertura);
+        self::assertNotNull($fila);
+        self::assertNotContains('nunca_incluido_en_cierre', $fila['condicionesConocidas']);
+        $fila = $this->fila($resultado, $sinApertura);
         self::assertNotNull($fila);
         self::assertContains('nunca_incluido_en_cierre', $fila['condicionesConocidas']);
     }

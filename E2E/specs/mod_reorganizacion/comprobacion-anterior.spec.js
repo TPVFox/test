@@ -1,6 +1,6 @@
 /**
- * Recorrido 2: admisión del fichero, clasificación en pantalla y
- * descarga del informe final, en el despliegue del ejercicio anterior.
+ * Recorrido 2: desde el listado de la reorganización, el modal en el ejercicio anterior —admisión
+ * del fichero y clasificación en pantalla— y la descarga del informe final.
  *
  * Sube el fixture generado con «php support/generar-fixture-e2e.php»: hay que
  * regenerarlo con el ejercicio vigente real del par de despliegues contra el que
@@ -19,6 +19,12 @@ const { test, expect } = require('@playwright/test');
 const path = require('path');
 const fs = require('fs');
 const { iniciarSesion } = require('../../fixtures/autenticacion');
+const { execFileSync } = require('child_process');
+
+// Las tres acciones de la comprobación en la vista del listado, como las deja «Reorganizar permisos».
+function darLasAccionesDeLaComprobacion(ejercicio) {
+  execFileSync('php', [require('path').resolve(__dirname, '../../../support/preparar-e2e-comprobacion.php'), 'permisos', ejercicio], { stdio: 'pipe' });
+}
 
 const URL_ANTERIOR = process.env.TPVFOX_URL_ANTERIOR;
 
@@ -51,7 +57,8 @@ test.describe('Comprobación de existencias — ejercicio anterior', () => {
       !fs.existsSync(FICHERO_EJEMPLO) || producto === null,
       'Falta el fixture: genera «php support/generar-fixture-e2e.php» antes de correr este recorrido.'
     );
-    await iniciarSesion(page, 'modulos/mod_reorganizacion/ComprobacionStockAnterior.php');
+    darLasAccionesDeLaComprobacion('anterior');
+    await iniciarSesion(page, 'modulos/mod_reorganizacion/ListadoReorganizar.php');
   });
 
   /**
@@ -63,10 +70,12 @@ test.describe('Comprobación de existencias — ejercicio anterior', () => {
    * mensaje, porque es de entorno y no del producto.
    */
   async function admitirElFichero(page) {
+    await page.click('#boton-comprobacion-stock');
+    await page.check('#radioComprobacionAnterior');
     await page.setInputFiles('#ficheroComprobacionStock', FICHERO_EJEMPLO);
-    await page.click('#btnComprobacionStockAnteriorAdmitir');
+    await page.click('#btnComprobacionStockIniciar');
 
-    const tabla = page.locator('#areaComprobacionStockAnterior table');
+    const tabla = page.locator('#areaComprobacionStock table');
     const rechazo = page.getByText('no corresponde a este ejercicio y tienda');
 
     await expect(tabla.or(rechazo).first()).toBeVisible({ timeout: 15000 });
@@ -86,7 +95,7 @@ test.describe('Comprobación de existencias — ejercicio anterior', () => {
   test('T1 admite el fichero de intercambio y clasifica el producto en pantalla', async ({ page }) => {
     await admitirElFichero(page);
 
-    const fila = page.locator('#areaComprobacionStockAnterior table tbody tr', { hasText: producto });
+    const fila = page.locator('#areaComprobacionStock table tbody tr', { hasText: producto });
     await expect(fila).toBeVisible({ timeout: 15000 });
     // El estado nunca viaja solo: siempre va acompañado de la existencia exigida.
     await expect(fila.locator('td').nth(4)).not.toHaveText('');
