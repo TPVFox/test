@@ -98,6 +98,16 @@ foreach (['vigente', 'anterior'] as $papel) {
         echo "  $papel ($base): usuario sin permisos $idSinPermiso con su indice.\n";
     }
 
+    // Los tres tipos de IVA vigentes, con su recargo, como el catalogo de la siembra. Hay pruebas
+    // que buscan el del 21 % sin sembrarlo: sin esto solo pasaban sobre una base con restos de
+    // pasadas anteriores. Si ya hay alguno, no se toca.
+    if (unValor($db, 'SELECT COUNT(*) FROM iva WHERE iva >= ?', [0]) === 0) {
+        foreach ([['IVA 4%', 4.0, 0.5], ['IVA 10%', 10.0, 1.4], ['IVA 21%', 21.0, 5.2]] as [$descripcion, $tipo, $recargo]) {
+            ejecutar($db, 'INSERT INTO iva (descripcionIva, iva, recargo) VALUES (?, ?, ?)', [$descripcion, $tipo, $recargo]);
+        }
+        echo "  $papel ($base): los tres tipos de IVA.\n";
+    }
+
     echo "  $papel ($base): tienda $idTienda, usuario $idUsuario con su indice.\n";
     $db->close();
 }
