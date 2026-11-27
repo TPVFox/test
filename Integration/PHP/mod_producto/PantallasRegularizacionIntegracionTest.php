@@ -71,7 +71,7 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
         ]);
 
         self::assertStringNotContainsString('<td>Kiwi</td>', $pantalla['html']);
-        self::assertStringContainsString('Pendientes de regularizar stock', $pantalla['html']);
+        self::assertStringContainsString('Ajustes antiguos', $pantalla['html']);
     }
 
     /**
