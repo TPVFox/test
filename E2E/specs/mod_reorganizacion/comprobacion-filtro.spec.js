@@ -1,7 +1,7 @@
 /**
  * Recorrido: la comprobación del ejercicio vigente con un filtro elegido en el modal del listado, con
  * las cajas y el catálogo de familias del cierre de stock anual.
- * El resultado dice qué familia se filtró y cuántos productos dio.
+ * El resultado dice qué familias se filtraron y cuántos productos dieron.
  */
 
 const { test, expect } = require('@playwright/test');
@@ -19,25 +19,34 @@ test.describe('Comprobación de existencias — filtro del ejercicio vigente', (
     await iniciarSesion(page, 'modulos/mod_reorganizacion/ListadoReorganizar.php');
   });
 
-  test('T1 con una familia elegida, el resultado la nombra con su número de productos', async ({ page }) => {
-    await page.click('#boton-comprobacion-stock');
-    await page.check('#radioComprobacionVigente');
-
-    // La familia se elige con el catálogo del cierre de stock anual, desde el propio modal.
+  /** Elige en el catálogo de familias del cierre la que ocupa la posición dada y devuelve su nombre. */
+  async function elegirEnElCatalogo(page, posicion) {
     await page.click('#btnCatalogoFamiliasComprobacionStock');
     const elegir = page.locator('button[onclick*="seleccionarFamilia"]:visible');
     await expect(elegir.first()).toBeVisible({ timeout: 15000 });
-    await elegir.first().click();
-    const nombre = await page.inputValue('#Familia');
-    expect(nombre).not.toBe('');
-    expect(await page.inputValue('#id_familia')).not.toBe('');
+    test.skip((await elegir.count()) <= posicion, 'No hay familias suficientes en este entorno.');
+    await elegir.nth(posicion).click();
+    await expect(page.locator('#Familia')).not.toHaveValue('');
+    return page.inputValue('#Familia');
+  }
+
+  test('T1 con dos familias añadidas, el resultado las nombra con su número de productos', async ({ page }) => {
+    await page.click('#boton-comprobacion-stock');
+    await page.check('#radioComprobacionVigente');
+
+    // La primera se añade a la lista; la segunda se queda en la caja, que también cuenta.
+    const primera = await elegirEnElCatalogo(page, 0);
+    await page.click('#btnAgregarFamiliaComprobacionStock');
+    await expect(page.locator('#listaFiltroComprobacionStock')).toContainText(primera);
+    const segunda = await elegirEnElCatalogo(page, 1);
 
     await page.click('#btnComprobacionStockIniciar');
 
     const contexto = page.locator('#contextoComprobacionStockVigente');
     await expect(contexto).toBeVisible({ timeout: 60000 });
-    await expect(contexto).toContainText('Filtro:');
-    await expect(contexto).toContainText('Familia ' + nombre);
+    await expect(contexto).toContainText('Filtro: Familias');
+    await expect(contexto).toContainText(primera);
+    await expect(contexto).toContainText(segunda);
     await expect(contexto).toContainText(/\(\d+ productos\)/);
   });
 });

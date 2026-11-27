@@ -1,9 +1,10 @@
 <?php
 /**
- * La comprobación del vigente acotada a una familia o a un proveedor, elegidos antes de empezar: qué
- * productos entran —la familia con sus subfamilias, el proveedor con todos sus productos sea cual sea
- * el estado del vínculo—, que cada uno entre una sola vez, que el filtro viaje igual en todos los
- * lotes y que el resultado lo nombre sin cambiar lo que se emite al otro ejercicio.
+ * La comprobación del vigente acotada a unas familias o a unos proveedores, elegidos antes de empezar:
+ * qué productos entran —cada familia con sus subfamilias, cada proveedor con todos sus productos sea
+ * cual sea el estado del vínculo, y dentro del tipo se suman—, que cada uno entre una sola vez, que el
+ * filtro viaje igual en todos los lotes y que el resultado lo nombre sin cambiar lo que se emite al
+ * otro ejercicio.
  */
 
 declare(strict_types=1);
@@ -101,7 +102,7 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
 
     private function filtroDeFamilia(int $idFamilia, string $nombre, int $productos): array
     {
-        return ['tipo' => 'familia', 'id' => $idFamilia, 'nombre' => $nombre, 'productos' => $productos];
+        return ['tipo' => 'familia', 'ids' => [$idFamilia], 'nombres' => [$nombre], 'productos' => $productos];
     }
 
     /**
@@ -112,7 +113,7 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
     {
         $f = $this->familias();
 
-        $respuesta = $this->iniciar(['idFamiliaFiltro' => (string) $f['padre']]);
+        $respuesta = $this->iniciar(['idsFamiliaFiltro' => (string) $f['padre']]);
 
         self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
         $productos = $this->productosDeLosLotes($respuesta);
@@ -134,14 +135,14 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
         $this->siembra->articuloProveedor($activo, $proveedor, 1.0);
         $this->siembra->articuloProveedor($deBaja, $proveedor, 1.0, ['estado' => 'Baja']);
 
-        $respuesta = $this->iniciar(['idProveedorFiltro' => (string) $proveedor]);
+        $respuesta = $this->iniciar(['idsProveedorFiltro' => (string) $proveedor]);
 
         self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
         $productos = $this->productosDeLosLotes($respuesta);
         sort($productos);
         self::assertSame([$activo, $deBaja], $productos);
         self::assertNotContains($sinProveedor, $productos);
-        self::assertSame(['tipo' => 'proveedor', 'id' => $proveedor, 'nombre' => 'Proveedor del filtro', 'productos' => 2], $respuesta['contexto']['filtroDeCatalogo']);
+        self::assertSame(['tipo' => 'proveedor', 'ids' => [$proveedor], 'nombres' => ['Proveedor del filtro'], 'productos' => 2], $respuesta['contexto']['filtroDeCatalogo']);
     }
 
     /** @comportamiento Un producto que está en la familia y en una subfamilia suya sale una sola vez. */
@@ -150,7 +151,7 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
         $f = $this->familias();
         $this->db->query("INSERT INTO articulosFamilias (idArticulo, idFamilia) VALUES ({$f['enPadre']}, {$f['hija']})");
 
-        $respuesta = $this->iniciar(['idFamiliaFiltro' => (string) $f['padre']]);
+        $respuesta = $this->iniciar(['idsFamiliaFiltro' => (string) $f['padre']]);
 
         self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
         $productos = $this->productosDeLosLotes($respuesta);
@@ -159,8 +160,8 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Familia y proveedor a la vez, o un filtro que no existe, se rechazan sin
-     *   empezar: la comprobación no devuelve contexto ni lotes.
+     * @comportamiento Familias y proveedores a la vez, o una familia o un proveedor que no existe
+     *   entre los elegidos, se rechazan sin empezar: la comprobación no devuelve contexto ni lotes.
      */
     public function test_T4_dosFiltrosAlaVezOUnoQueNoExisteSeRechazan(): void
     {
@@ -168,9 +169,9 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
         $proveedor = $this->siembra->proveedor('Proveedor del filtro');
 
         foreach ([
-            ['idFamiliaFiltro' => (string) $f['padre'], 'idProveedorFiltro' => (string) $proveedor],
-            ['idFamiliaFiltro' => '999999'],
-            ['idProveedorFiltro' => '999999'],
+            ['idsFamiliaFiltro' => (string) $f['padre'], 'idsProveedorFiltro' => (string) $proveedor],
+            ['idsFamiliaFiltro' => $f['padre'] . ',999999'],
+            ['idsProveedorFiltro' => $proveedor . ',999999'],
         ] as $post) {
             $respuesta = $this->iniciar($post);
             self::assertFalse($respuesta['ok'], json_encode($post));
@@ -263,6 +264,65 @@ final class ComprobacionStockFiltroIntegracionTest extends CasoIntegracion
 
         self::assertSame(array_keys($sinFiltro['contexto']), array_keys($conFiltro['contexto']));
         self::assertSame($ids, $conFiltro['contexto']['filtro']);
+    }
+
+    /**
+     * @comportamiento Con dos familias elegidas, entran los productos de las dos —con sus subfamilias—,
+     *   cada uno una vez, y el contexto las nombra en orden de identificador.
+     */
+    public function test_T10_dosFamiliasSeSuman(): void
+    {
+        $f = $this->familias();
+        $sinFamilia = $this->negativo('Sin familia');
+
+        $respuesta = $this->iniciar(['idsFamiliaFiltro' => $f['otra'] . ',' . $f['padre'] . ',' . $f['padre']]);
+
+        self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
+        $productos = $this->productosDeLosLotes($respuesta);
+        sort($productos);
+        self::assertSame([$f['enPadre'], $f['enHija'], $f['enOtra']], $productos);
+        self::assertNotContains($sinFamilia, $productos);
+        self::assertSame(
+            ['tipo' => 'familia', 'ids' => [$f['padre'], $f['otra']], 'nombres' => ['Filtro padre', 'Filtro otra'], 'productos' => 3],
+            $respuesta['contexto']['filtroDeCatalogo']
+        );
+    }
+
+    /**
+     * @comportamiento Con dos proveedores elegidos, entran los productos de los dos, y el que es de los
+     *   dos sale una vez.
+     */
+    public function test_T11_dosProveedoresSeSumanYElProductoComunSaleUnaVez(): void
+    {
+        $uno = $this->siembra->proveedor('Proveedor uno');
+        $dos = $this->siembra->proveedor('Proveedor dos');
+        $deUno = $this->negativo('De uno');
+        $deDos = $this->negativo('De dos');
+        $deLosDos = $this->negativo('De los dos');
+        $this->siembra->articuloProveedor($deUno, $uno, 1.0);
+        $this->siembra->articuloProveedor($deDos, $dos, 1.0);
+        $this->siembra->articuloProveedor($deLosDos, $uno, 1.0);
+        $this->siembra->articuloProveedor($deLosDos, $dos, 1.0, ['estado' => 'Baja']);
+
+        $respuesta = $this->iniciar(['idsProveedorFiltro' => $uno . ',' . $dos]);
+
+        self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
+        $productos = $this->productosDeLosLotes($respuesta);
+        sort($productos);
+        self::assertSame([$deUno, $deDos, $deLosDos], $productos);
+        self::assertSame(3, $respuesta['contexto']['filtroDeCatalogo']['productos']);
+    }
+
+    /** @comportamiento Con varias familias, la cabecera las nombra todas con el número de productos. */
+    public function test_T12_laCabeceraNombraVariasFamilias(): void
+    {
+        $f = $this->familias();
+        $filtrado = $this->contexto(['filtroDeCatalogo' => ['tipo' => 'familia', 'ids' => [$f['padre'], $f['otra']], 'nombres' => ['Filtro padre', 'Filtro otra'], 'productos' => 3]]);
+
+        $respuesta = $this->componer($filtrado, [$f['enPadre'], $f['enHija'], $f['enOtra']]);
+
+        self::assertTrue($respuesta['ok'], $respuesta['motivo'] ?? '');
+        self::assertStringContainsString('Familias Filtro padre, Filtro otra (3 productos)', $respuesta['html']);
     }
 
     /** Compone, por la tarea, un único lote con los productos indicados y el contexto dado. */
