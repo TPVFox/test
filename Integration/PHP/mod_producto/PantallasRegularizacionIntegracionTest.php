@@ -66,12 +66,13 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
     public function test_unaRegularizacionBorradaNoSaleEnLaLista(): void
     {
         $pantalla = $this->pintar('mod_producto', 'ListaArticulosRegularizacion.php', [], [
+            "UPDATE stocksRegularizacion SET estado = 'Borrado' WHERE estado = 'Activo'",
             ...$this->producto('Kiwi'),
             $this->regularizacion(10, -3, 7, self::BORRADA),
         ]);
 
         self::assertStringNotContainsString('<td>Kiwi</td>', $pantalla['html']);
-        self::assertStringContainsString('Ajustes antiguos', $pantalla['html']);
+        self::assertStringNotContainsString('Ajustes antiguos', $pantalla['html'], 'Sin ajustes activos, la sección no sale');
     }
 
     /**

@@ -281,7 +281,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     /** @comportamiento La lista enseña las hojas, con su estado y sus productos, y debajo los ajustes antiguos. */
     public function test_laListaEnsenaLasHojasYDebajoLosAjustesAntiguos(): void
     {
-        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1'])]);
+        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1']), $this->ajusteAntiguo()]);
 
         self::assertStringContainsString('Hojas de conteo', $pantalla);
         self::assertStringContainsString('<td>En conteo</td>', $pantalla);
@@ -346,6 +346,128 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame($sinNada['consultas']['p1'], $sinNada['consultas']['lineas']);
     }
 
+    /**
+     * @comportamiento Añadir los productos de un proveedor a una hoja en creación añade los que tiene ese
+     *   proveedor y no están ya, y con «solo activos» deja fuera los de baja.
+     */
+    public function test_anadirProductosPorProveedor(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 9),
+            "INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('Frutas hoja', 'Frutas hoja SL', 'X1', 'Sin direccion', NOW(), 'Activo')",
+            "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (:p1, :v, 'K-1', 1, '2026-01-01', 'activo'), (:p2, :v, 'P-1', 1, '2026-01-01', 'activo')",
+            "UPDATE articulos SET estado = 'Baja' WHERE idArticulo = :p2",
+            ...$this->hoja('En creación', [':p1'])];
+        $lineas = ['lineas' => "SELECT GROUP_CONCAT(idArticulo ORDER BY id) FROM stocksRegularizacion WHERE idstocksRegularizaciont = :h AND estado = 'Sin contar'"];
+
+        $activos = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'id_proveedor' => ':v', 'solo_activos' => '1'], $preparacion, true, [], $lineas + ['p1' => 'SELECT :p1']);
+        $todos = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'id_proveedor' => ':v', 'solo_activos' => '0'], $preparacion, true, [], $lineas + ['p1' => 'SELECT :p1', 'p2' => 'SELECT :p2']);
+
+        self::assertTrue($activos['respuesta']['ok'] ?? null, $activos['errores'] . json_encode($activos['respuesta']));
+        self::assertSame($activos['consultas']['p1'], $activos['consultas']['lineas'], 'El kiwi ya estaba y la pera está de baja');
+        self::assertTrue($todos['respuesta']['ok'] ?? null, $todos['errores'] . json_encode($todos['respuesta']));
+        self::assertSame($todos['consultas']['p1'] . ',' . $todos['consultas']['p2'], $todos['consultas']['lineas'], 'El higo no es de ese proveedor');
+    }
+
+    /**
+     * @comportamiento Buscar un producto desde la fila de entrada de la hoja se hace como en un albarán: con un
+     *   solo resultado lo devuelve, y con varios devuelve el listado del modal para elegirlo.
+     */
+    public function test_buscarUnProductoComoEnUnAlbaran(): void
+    {
+        $preparacion = [...$this->producto('Kiwi busca', 5), ...$this->producto('Kiwi busca verde', 3), ...$this->hoja('En creación', [])];
+
+        $uno = $this->ejecutar(['pulsado' => 'buscarProductosHojaConteo', 'id_input' => 'idArticulo', 'idcaja' => 'idArticulo', 'campo' => 'a.idArticulo', 'valorCampo' => ':p1', 'dedonde' => 'hojaConteo'], $preparacion, true, [], ['p1' => 'SELECT :p1']);
+        $varios = $this->ejecutar(['pulsado' => 'buscarProductosHojaConteo', 'id_input' => 'Descripcion', 'idcaja' => 'Descripcion', 'campo' => 'a.articulo_name', 'valorCampo' => 'Kiwi busca', 'dedonde' => 'hojaConteo'], $preparacion);
+        $campoMalo = $this->ejecutar(['pulsado' => 'buscarProductosHojaConteo', 'id_input' => 'idArticulo', 'idcaja' => 'idArticulo', 'campo' => 'a.estado', 'valorCampo' => 'Activo', 'dedonde' => 'hojaConteo'], $preparacion);
+
+        self::assertSame(1, $uno['respuesta']['Nitems'] ?? null, $uno['errores'] . json_encode($uno['respuesta']));
+        self::assertSame($uno['consultas']['p1'], (string) ($uno['respuesta']['datos'][0]['idArticulo'] ?? ''));
+        self::assertSame(2, $varios['respuesta']['Nitems'] ?? null, $varios['errores'] . json_encode($varios['respuesta']));
+        self::assertStringContainsString('escribirProductoSeleccionado(', $varios['respuesta']['html'] ?? '');
+        self::assertStringContainsString('id="cajaBusqueda"', $varios['respuesta']['html'] ?? '');
+        self::assertArrayNotHasKey('datos', $campoMalo['respuesta'] ?? [], 'Solo se busca por las columnas de las cajas');
+    }
+
+    /**
+     * @comportamiento La hoja en creación tiene la fila de entrada de los documentos —las cajas de identificador,
+     *   referencia, código de barras y descripción, con su control de teclado— y el panel para añadir en bloque
+     *   por identificadores, familia o proveedor; en conteo no tiene ninguno de los dos.
+     */
+    public function test_laHojaEnCreacionTieneLaFilaDeEntradaDeLosDocumentos(): void
+    {
+        $enCreacion = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], ['id' => ':h']);
+        $enConteo = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h']);
+
+        self::assertStringContainsString('id="Row0"', $enCreacion);
+        foreach (['cajaidArticulo', 'cajaReferencia', 'cajaCodBarras', 'cajaDescripcion'] as $caja) {
+            self::assertStringContainsString('data-obj="' . $caja . '"', $enCreacion, $caja);
+            self::assertMatchesRegularExpression('/var ' . $caja . '\s*=/', $enCreacion, 'El objeto de teclado de ' . $caja);
+        }
+        self::assertStringContainsString('onkeydown="controlEventos(event)"', $enCreacion);
+        self::assertStringContainsString('id="idsHojaConteo"', $enCreacion);
+        self::assertStringContainsString('id="familiaHojaConteo"', $enCreacion);
+        self::assertStringContainsString('id="id_proveedor"', $enCreacion);
+        self::assertStringNotContainsString('id="Row0"', $enConteo);
+        self::assertStringNotContainsString('id="idsHojaConteo"', $enConteo);
+    }
+
+    /**
+     * @comportamiento La lista de hojas se pagina como los listados, la más reciente primero, y se filtra por
+     *   estado.
+     */
+    public function test_laListaPaginaLasHojasYFiltraPorEstado(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5)];
+        for ($i = 0; $i < 41; $i++) {
+            $preparacion[] = "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES ('2026-11-27 09:00:00', :tienda, :usuario, 'A mano', 'En conteo')";
+        }
+        $preparacion[] = "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES ('2026-11-27 10:00:00', :tienda, :usuario, 'A mano', 'Contada')";
+
+        $primera = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $contadas = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['filtro' => 'Contada']);
+
+        self::assertSame(40, substr_count($primera, 'href="hojaConteo.php?id='), 'Una página de los listados');
+        self::assertStringContainsString('pagina=2', $primera);
+        self::assertStringContainsString('<td>Contada</td>', $primera, 'La más reciente, primero');
+        self::assertStringContainsString('name="filtro"', $primera);
+        self::assertStringNotContainsString('<td>En conteo</td>', $contadas);
+        self::assertStringContainsString('<td>Contada</td>', $contadas);
+    }
+
+    /**
+     * @comportamiento Un ajuste antiguo se borra con su acción: queda «Borrado», sin quitar la fila. Uno que es
+     *   de una hoja no se borra así, y sin la acción se rechaza.
+     */
+    public function test_borrarUnAjusteAntiguoLoDejaBorrado(): void
+    {
+        // La acción Borrar es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción.
+        $permiso = fn (int $valor) => ["DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Borrar'",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', 'Borrar', {$valor})"];
+        $preparacion = [...$this->producto('Kiwi', 5), $this->ajusteAntiguo(), ...$this->hoja('En creación', [':p1'])];
+        $consultas = ['ajuste' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1', 'deHoja' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2'];
+
+        $bien = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
+        $deHoja = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l2'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
+        $sinPermiso = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1'], [...$preparacion, ...$permiso(0)], true, [], $consultas);
+        $preparacion = [...$preparacion, ...$permiso(1)];
+        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+
+        self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
+        self::assertSame('Borrado', $bien['consultas']['ajuste']);
+        self::assertFalse($deHoja['respuesta']['ok'] ?? null);
+        self::assertSame('Sin contar', $deHoja['consultas']['deHoja']);
+        self::assertFalse($sinPermiso['respuesta']['ok'] ?? null);
+        self::assertStringContainsString('permiso', $sinPermiso['respuesta']['motivo'] ?? '');
+        self::assertSame('Activo', $sinPermiso['consultas']['ajuste']);
+        self::assertStringContainsString('borrarAjusteAntiguo(', $pantalla);
+    }
+
+    /** Un ajuste antiguo: una regularización activa del último producto, sin hoja. */
+    private function ajusteAntiguo(): string
+    {
+        return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";
+    }
+
     private function hojasAntes(): string
     {
         return (string) $this->db->query('SELECT COUNT(*) FROM stocksRegularizaciont')->fetch_row()[0];
@@ -382,6 +504,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             . ' if (str_starts_with($sql, "INSERT INTO articulos ")) { $ids[":p" . ++$productos] = $ids[":pN"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizaciont ")) { $ids[":h"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO familias ")) { $ids[":f"] = (string) $BDTpv->insert_id; }'
+            . ' if (str_starts_with($sql, "INSERT INTO proveedores ")) { $ids[":v"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizacion ")) { $ids[":l" . ++$lineas] = (string) $BDTpv->insert_id; } }'
             . ' if (' . var_export($seleccion !== [], true) . ') { $_SESSION["productos_seleccionados"] = array_map(fn ($v) => strtr($v, $ids), ' . var_export($seleccion, true) . '); }'
             . ($conSesion ? ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);' : '')
