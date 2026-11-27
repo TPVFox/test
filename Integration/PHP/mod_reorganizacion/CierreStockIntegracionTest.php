@@ -118,7 +118,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/funciones.php:16-20
      *
      * @group defecto
@@ -214,7 +213,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/clases/ClaseReorganizar.php:145-165
      *
      * @group defecto
@@ -257,7 +255,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/tareas.php:247-254
      *
      * @group defecto
@@ -282,7 +279,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/clases/ClaseReorganizar.php:85-266
      * @codigo-afectado modulos/mod_reorganizacion/funciones.php:40-84
      *
@@ -299,9 +295,12 @@ final class CierreStockIntegracionTest extends CasoIntegracion
      */
     public function test_elCierreCierraLasExistenciasDeLaTiendaDeLaSesion(): void
     {
-        $cierre = $this->ejecutar($this->formularioCierre('manual', ':f1'), [...$this->arbol(), ...$this->producto('Naranja', ':f1', 5)], true, [
+        // Una tienda que no es la 1: con la 1, la de la sesión y la escrita en las consultas coinciden y el
+        // defecto no se ve.
+        $otraTienda = ["INSERT IGNORE INTO tiendas (idTienda, tipoTienda, razonsocial, nif, telefono, estado, NombreComercial, direccion, ano) VALUES (9, 'principal', 'Tienda nueve', 'X0000009X', '000000009', 'Activo', 'Tienda nueve', 'Sin direccion', '2026')"];
+        $cierre = $this->ejecutar($this->formularioCierre('manual', ':f1'), [...$otraTienda, ...$this->arbol(), ...$this->producto('Naranja', ':f1', 5)], true, [
             'existencia' => 'SELECT ROUND(stockOn, 2) FROM articulosStocks WHERE idArticulo = :p1 AND idTienda = :tienda',
-        ], $this->idTienda);
+        ], 9);
 
         self::assertSame('0.00', $cierre['consultas']['existencia']);
     }
@@ -317,7 +316,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/tareas.php:298-305
      *
      * @group defecto
@@ -343,7 +341,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/funciones.php:7-38
      * @codigo-afectado modulos/mod_compras/clases/albaranesCompras.php:276-297
      *
@@ -371,7 +368,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/tareas.php:1-42
      *
      * @group defecto
@@ -394,7 +390,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/tareas.php:213-326
      *
      * @group defecto
@@ -417,7 +412,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/clases/ClaseReorganizar.php:268-277
      * @codigo-afectado modulos/mod_reorganizacion/clases/ClaseReorganizar.php:145-178
      *
@@ -442,7 +436,6 @@ final class CierreStockIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/funciones.php:425-433
      *
      * @group defecto
