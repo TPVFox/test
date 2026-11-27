@@ -32,6 +32,8 @@ function paginaDePrueba(elementos = {}) {
     html: (contenido) => (contenido === undefined ? e.html : (e.html = contenido, undefined)),
     text: (contenido) => { e.html = contenido; },
     on: () => {},
+    show: () => { e.visible = true; },
+    hide: () => { e.visible = false; },
     map: () => ({ get: () => [] }),
   });
   const $ = (selector) => envoltorio(elemento(String(selector).replace(/^[#.]/, '')));
@@ -55,7 +57,8 @@ describe('el bucle del ejercicio vigente', () => {
    *
    * @comportamiento Empezar pide el contexto y los lotes; después pide los lotes uno tras otro, cada
    *   uno con el contexto y su resumen tal como llegaron, moviendo la barra; al terminar el último,
-   *   pide componer con todos los lotes recibidos, pinta lo que llega y habilita la descarga.
+   *   pide componer con todos los lotes recibidos, pinta lo que llega y habilita la descarga, en el
+   *   panel del resultado, apartado de las operaciones del listado.
    */
   test('pide los lotes uno tras otro, compone al terminar y habilita la descarga', () => {
     const pagina = paginaDePrueba({ btnComprobacionStockExportar: { desactivado: true } });
@@ -81,6 +84,8 @@ describe('el bucle del ejercicio vigente', () => {
     expect(pagina.elementos.areaComprobacionStock.html).toBe('<table>resultado</table>');
     expect(pagina.elementos.btnComprobacionStockExportar.desactivado).toBe(false);
     expect(pagina.contexto.BarraProceso).toHaveBeenLastCalledWith(2, 2, '-comprobacion-stock');
+    expect(pagina.elementos.panelComprobacionStock.visible).toBe(true);
+    expect(pagina.elementos.tituloComprobacionStock.html).toBe('ejercicio vigente');
   });
 
   /**
