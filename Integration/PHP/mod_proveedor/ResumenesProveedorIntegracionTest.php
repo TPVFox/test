@@ -106,18 +106,22 @@ final class ResumenesProveedorIntegracionTest extends CasoIntegracion
      * @que-ocurre-hoy El resumen de albaranes cuenta también los que están «Sin Guardar»: sus productos, sus
      *   bases y su IVA suman en el resumen, en su impresión y en la factura que se crea desde él, aunque el
      *   resumen anual de facturas excluye ese estado.
-     * @que-deberia-ocurrir Que solo cuenten los albaranes guardados.
+     * @que-deberia-ocurrir Que el albarán «Sin Guardar» —uno guardado que alguien está editando— salga en la
+     *   lista de albaranes, para que no pase desapercibido, y no sume en los productos ni en el desglose.
      * @por-que-ocurre La consulta de los albaranes del proveedor no filtra por estado.
-     * @como-deberia-funcionar Excluir el estado «Sin Guardar», como la vista del resumen anual.
+     * @como-deberia-funcionar Listar todos los albaranes, y sumar productos y desglose solo de los que no
+     *   están «Sin Guardar».
      */
-    public function test_unAlbaranSinGuardarNoEntraEnElResumen(): void
+    public function test_unAlbaranSinGuardarSaleEnLaListaYNoSuma(): void
     {
         $guardado = $this->albaran($this->tomate, 10, '2031-05-10 12:00:00');
-        $this->albaran($this->tomate, 5, '2031-05-11 12:00:00', ['estado' => 'Sin Guardar']);
+        $sinGuardar = $this->albaran($this->tomate, 5, '2031-05-11 12:00:00', ['estado' => 'Sin Guardar']);
 
         $resumen = $this->proveedores->albaranesProveedoresFechas($this->idProveedor, '2031-05-01', '2031-05-31');
 
-        self::assertSame([(string) $guardado], array_column($resumen['resumenBases'], 'idalbpro'));
+        self::assertSame([(string) $guardado, (string) $sinGuardar], array_column($resumen['resumenBases'], 'idalbpro'));
+        self::assertSame([(string) $guardado], array_values(array_unique(array_column($resumen['productos'], 'idalbpro'))));
+        self::assertSame(10.0, (float) array_sum(array_column($resumen['productos'], 'totalUnidades')));
     }
 
     /**

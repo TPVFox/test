@@ -441,6 +441,30 @@ final class PantallasProveedorIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Un albarán «Sin Guardar» —uno guardado que alguien está editando— sale en la lista de
+     *   albaranes con su estado, sin casilla para facturarlo, y no suma en el total, ni en el desglose de
+     *   IVA, ni en los productos.
+     */
+    public function test_unAlbaranSinGuardarSaleEnLaListaSinSumarNiFacturarse(): void
+    {
+        $preparacion = array_merge(
+            $this->proveedor('p', 'B70000001'),
+            $this->articulo('a', 'Tomate Prueba', 2, 21, '@p'),
+            $this->albaran('al1', '@p', 9001, '2031-05-10 12:00:00', '@a', 10, 2, 21),
+            $this->albaran('al2', '@p', 9002, '2031-05-12 12:00:00', '@a', 10, 3, 21, 'Sin Guardar'),
+        );
+
+        $pantalla = $this->ejecutar('OtrasVistas/resumenAlbaranes.php', ['id' => '{@p}', 'fechaIni' => '2031-05-01', 'fechaFin' => '2031-05-31'], [], $preparacion, [], self::CON_PERMISOS);
+
+        $this->sinAvisos($pantalla);
+        self::assertStringContainsString('<td>SU-9002</td>', $pantalla['html']);
+        self::assertStringContainsString('<td>Sin Guardar</td>', $pantalla['html']);
+        self::assertStringContainsString('<th>TOTALES</th><th>20</th><th>4.2</th><th>24.2</th>', $pantalla['html']);
+        self::assertStringContainsString('TOTAL: 24.2', $pantalla['html']);
+        self::assertSame(1, substr_count($pantalla['html'], '<input type="checkbox" name="albaranes[]"'));
+    }
+
+    /**
      * @codigo-afectado modulos/mod_proveedor/OtrasVistas/resumenAlbaranes.php:318,330-336
      *
      * @group defecto
