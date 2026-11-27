@@ -301,6 +301,51 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('No queda', $pantalla);
     }
 
+    /** @comportamiento «Nueva hoja de conteo» crea una hoja vacía, en creación, como un albarán nuevo. */
+    public function test_nuevaHojaVaciaEnCreacion(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'nuevaHojaConteo'], [], true, [], [
+            'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = (SELECT MAX(id) FROM stocksRegularizaciont)',
+            'lineas' => 'SELECT COUNT(*) FROM stocksRegularizacion WHERE idstocksRegularizaciont = (SELECT MAX(id) FROM stocksRegularizaciont)',
+        ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertGreaterThan(0, (int) ($peticion['respuesta']['id'] ?? 0));
+        self::assertSame('En creación', $peticion['consultas']['estado']);
+        self::assertSame('0', $peticion['consultas']['lineas']);
+    }
+
+    /**
+     * @comportamiento Añadir productos a una hoja en creación con el método de la hoja de conteo de informes
+     *   —una familia, unos identificadores, solo los activos— añade los que no están ya, cada uno una vez;
+     *   en una hoja en conteo, se rechaza.
+     */
+    public function test_anadirProductosPorFamiliaOPorIdentificadores(): void
+    {
+        $familia = "INSERT INTO familias (familiaNombre, familiaPadre, beneficiomedio, mostrar_tpv) VALUES ('Frutas hoja', 0, 0, 1)";
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 9), $familia,
+            'SET @familia = LAST_INSERT_ID()',
+            'INSERT INTO articulosFamilias (idArticulo, idFamilia) VALUES (:p1, @familia), (:p2, @familia)',
+            "UPDATE articulos SET estado = 'Baja' WHERE idArticulo = :p2",
+            ...$this->hoja('En creación', [':p1'])];
+        $lineas = ['lineas' => "SELECT GROUP_CONCAT(idArticulo ORDER BY id) FROM stocksRegularizacion WHERE idstocksRegularizaciont = :h AND estado = 'Sin contar'"];
+
+        $porFamilia = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'id_familia' => ':f', 'solo_activos' => '0'], $preparacion, true, [], $lineas + ['p1' => 'SELECT :p1', 'p2' => 'SELECT :p2']);
+        $porIds = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'ids_articulos' => ':p2,:p3', 'solo_activos' => '1'], $preparacion, true, [], $lineas + ['p1' => 'SELECT :p1', 'p3' => 'SELECT :p3']);
+        $enConteo = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'ids_articulos' => ':p3'],
+            [...$this->producto('Higo', 9), ...$this->hoja('En conteo', [])], true, [], $lineas);
+
+        self::assertTrue($porFamilia['respuesta']['ok'] ?? null, $porFamilia['errores'] . json_encode($porFamilia['respuesta']));
+        self::assertSame($porFamilia['consultas']['p1'] . ',' . $porFamilia['consultas']['p2'], $porFamilia['consultas']['lineas']);
+        self::assertTrue($porIds['respuesta']['ok'] ?? null, $porIds['errores'] . json_encode($porIds['respuesta']));
+        self::assertSame($porIds['consultas']['p1'] . ',' . $porIds['consultas']['p3'], $porIds['consultas']['lineas'], 'Solo activos: la pera de baja no entra');
+        self::assertFalse($enConteo['respuesta']['ok'] ?? null);
+
+        $sinNada = $this->ejecutar(['pulsado' => 'anadirProductosHojaConteo', 'id' => ':h', 'solo_activos' => '0'], $preparacion, true, [], $lineas + ['p1' => 'SELECT :p1']);
+        self::assertFalse($sinNada['respuesta']['ok'] ?? null, 'Sin familia ni identificadores no se añade el catálogo entero');
+        self::assertSame($sinNada['consultas']['p1'], $sinNada['consultas']['lineas']);
+    }
+
     private function hojasAntes(): string
     {
         return (string) $this->db->query('SELECT COUNT(*) FROM stocksRegularizaciont')->fetch_row()[0];
@@ -336,6 +381,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids));'
             . ' if (str_starts_with($sql, "INSERT INTO articulos ")) { $ids[":p" . ++$productos] = $ids[":pN"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizaciont ")) { $ids[":h"] = (string) $BDTpv->insert_id; }'
+            . ' if (str_starts_with($sql, "INSERT INTO familias ")) { $ids[":f"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizacion ")) { $ids[":l" . ++$lineas] = (string) $BDTpv->insert_id; } }'
             . ' if (' . var_export($seleccion !== [], true) . ') { $_SESSION["productos_seleccionados"] = array_map(fn ($v) => strtr($v, $ids), ' . var_export($seleccion, true) . '); }'
             . ($conSesion ? ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);' : '')
