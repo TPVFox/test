@@ -334,7 +334,6 @@ final class TareasProductosIntegracionTest extends CasoIntegracion
 
     /** Un producto con su precio y su referencia en la tienda principal. @return list<string> */
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_productos/tareas.php:62-80
      *
      * @group defecto

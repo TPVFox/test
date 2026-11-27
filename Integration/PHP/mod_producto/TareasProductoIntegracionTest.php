@@ -368,7 +368,6 @@ final class TareasProductoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
      * @codigo-afectado modulos/mod_producto/tareas.php:239-260
      *
      * @group defecto
