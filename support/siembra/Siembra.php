@@ -302,7 +302,7 @@ final class Siembra
             'stockFinal'          => $stockModif,
             'stockOperacion'      => 0,
             'idUsuario'           => $this->usuarioPorDefecto(),
-            'estado'              => 1,
+            'estado'              => 'Activo',
         ]);
     }
 

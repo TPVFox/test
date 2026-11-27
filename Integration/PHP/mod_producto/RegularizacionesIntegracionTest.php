@@ -39,9 +39,9 @@ final class RegularizacionesIntegracionTest extends CasoIntegracion
         $borrada = $this->siembra->articulo('Pera');
         $this->siembra->regularizacion($activa, '2026-03-01', -2);
         $otra = $this->siembra->regularizacion($borrada, '2026-03-01', 4);
-        $this->db->query('UPDATE stocksRegularizacion SET estado = ' . K_STOCKREGULARIZACION_ESTADO_BORRADO . " WHERE id = {$otra}");
+        $this->db->query("UPDATE stocksRegularizacion SET estado = '" . K_STOCKREGULARIZACION_ESTADO_BORRADO . "' WHERE id = {$otra}");
 
-        $leidas = (new \alArticulosRegularizacion())->leerTodos(['regu.estado=' . K_STOCKREGULARIZACION_ESTADO_ACTIVO], ['regu.*', 'arts.articulo_name']);
+        $leidas = (new \alArticulosRegularizacion())->leerTodos(['regu.estado="' . K_STOCKREGULARIZACION_ESTADO_ACTIVO . '"'], ['regu.*', 'arts.articulo_name']);
         $nuestras = array_values(array_filter($leidas, fn ($fila) => in_array((int) $fila['idArticulo'], [$activa, $borrada], true)));
 
         self::assertSame(['Manzana'], array_column($nuestras, 'articulo_name'));

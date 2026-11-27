@@ -26,9 +26,9 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
     private const SCRIPT = '<script>x=1</script>';
 
     /** Los estados de una regularización: activa y borrada. */
-    private const ACTIVA = 1;
+    private const ACTIVA = 'Activo';
 
-    private const BORRADA = 2;
+    private const BORRADA = 'Borrado';
 
     private int $idUsuario;
 
@@ -183,10 +183,10 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
         ];
     }
 
-    private function regularizacion(float $antes, float $diferencia, float $despues, int $estado = self::ACTIVA): string
+    private function regularizacion(float $antes, float $diferencia, float $despues, string $estado = self::ACTIVA): string
     {
         return 'INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, stockOperacion, idUsuario, estado)'
-            . " VALUES (:pN, :tienda, '2026-03-01 10:00:00', {$antes}, {$diferencia}, {$despues}, 1, :usuario, {$estado})";
+            . " VALUES (:pN, :tienda, '2026-03-01 10:00:00', {$antes}, {$diferencia}, {$despues}, 1, :usuario, '{$estado}')";
     }
 
     /**
