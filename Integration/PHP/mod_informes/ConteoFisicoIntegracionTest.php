@@ -159,7 +159,7 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
         $productos = array_column($hoja['respuesta']['productos'] ?? [], null, 'idArticulo');
         self::assertSame(12.5, (float) ($productos[$hoja['ids']['a']]['stock'] ?? null), $hoja['errores']);
         self::assertSame('Zz Verdura', $productos[$hoja['ids']['a']]['familia'] ?? null);
-        self::assertSame('Zz Hoja', $productos[$hoja['ids']['d']]['familia'] ?? null, 'En la subfamilia, aunque también esté en la familia');
+        self::assertSame('Zz Verdura › Zz Hoja', $productos[$hoja['ids']['d']]['familia'] ?? null, 'En la subfamilia, aunque también esté en la familia, con su ruta');
         self::assertCount(3, $productos);
     }
 

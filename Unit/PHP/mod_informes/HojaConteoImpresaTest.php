@@ -51,8 +51,8 @@ final class HojaConteoImpresaTest extends TestCase
     }
 
     /**
-     * @comportamiento Los grupos siguen el orden del árbol —cada familia antes que sus subfamilias—, con los productos
-     *   por nombre; cada producto sale una sola vez, y los que no tienen familia, al final.
+     * @comportamiento Los grupos siguen el orden del árbol —cada familia antes que sus subfamilias—, con la ruta de su
+     *   familia y los productos por nombre; cada producto sale una sola vez, y los que no tienen familia, al final.
      */
     public function test_losGruposSiguenElArbolYCadaProductoSaleUnaVez(): void
     {
@@ -66,7 +66,7 @@ final class HojaConteoImpresaTest extends TestCase
 
         $grupos = agruparProductosConteo($productos, arbolFamiliasConteo(self::FAMILIAS));
 
-        self::assertSame(['Fruta', 'Verdura', 'Hoja', 'Sin familia'], array_column($grupos, 'familia'));
+        self::assertSame(['Fruta', 'Verdura', 'Verdura › Hoja', 'Sin familia'], array_column($grupos, 'familia'), 'Cada grupo, con la ruta de su familia');
         self::assertSame(['Ajo', 'Puerro'], array_column($grupos[1]['productos'], 'articulo_name'));
         self::assertSame(5, array_sum(array_map(fn ($grupo) => count($grupo['productos']), $grupos)));
     }
