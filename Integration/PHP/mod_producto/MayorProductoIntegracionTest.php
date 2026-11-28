@@ -594,7 +594,7 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<td>7</td>', $conteos[0], 'Lo contado, en la columna del stock');
         self::assertStringNotContainsString('<td>10</td>', $conteos[0], 'La existencia del mayor ya está en la fila de arriba');
         self::assertStringContainsString('<td>A mano</td>', $conteos[0]);
-        self::assertStringContainsString('<td>Faltan 2</td>', $conteos[0]);
+        self::assertStringContainsString('<td title="Respecto al stock del programa al contar: 9">Faltan 2</td>', $conteos[0]);
         self::assertStringContainsString('hojaConteo.php?id=', $conteos[0]);
         $posicion = strpos($pantalla['html'], $conteos[0]);
         self::assertTrue(strpos($pantalla['html'], '2026-10-01 10:00:00') < $posicion && $posicion < strpos($pantalla['html'], '2026-10-05 10:00:00'));
@@ -707,7 +707,7 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('2026-10-03 11:00:00', $lineas[0]);
         self::assertStringContainsString('<td>Ajuste</td>', $lineas[0]);
         self::assertStringContainsString('<td>9</td>', $lineas[0]);
-        self::assertStringContainsString('<td>Faltan 1</td>', $lineas[0]);
+        self::assertStringContainsString('<td title="Respecto al stock del programa al contar: 10">Faltan 1</td>', $lineas[0]);
         self::assertSame($this->existencias($sin['html']), $this->existencias($this->sinConteos($con['html'])));
         self::assertSame($this->total($sin['html']), $this->total($con['html']));
     }

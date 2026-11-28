@@ -420,7 +420,7 @@ final class MayorProductosIntegracionTest extends CasoIntegracion
         preg_match_all('#<tr class="filaConteo[^"]*"[^>]*>.*?</tr>#s', $con['html'], $m);
         self::assertCount(1, $m[0], $con['errores']);
         self::assertStringContainsString('<td>7</td>', $m[0][0]);
-        self::assertStringContainsString('<td>Faltan 2</td>', $m[0][0]);
+        self::assertStringContainsString('<td title="Respecto al stock del programa al contar: 9">Faltan 2</td>', $m[0][0]);
         self::assertSame($this->total($sin['html']), $this->total($con['html']));
         self::assertSame(1, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $con['html']));
         self::assertSame(0, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $oculta['html']));
