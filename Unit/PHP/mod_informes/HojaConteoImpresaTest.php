@@ -123,7 +123,7 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
         self::assertStringNotContainsString('No queda', $html, 'Lo que no hay es un 0, sin otra casilla');
-        self::assertStringContainsString('Si no hay, escribe 0', $html);
+        self::assertStringContainsString('Si no hay producto, escribe 0 en «Total»', $html);
         self::assertStringContainsString('Ninguna casilla para rellenar se deja en blanco', $html);
         self::assertStringContainsString('escribe NA', $html);
         self::assertStringContainsString('una «Corregida» que no hace falta', $html, 'NA vale para cualquier casilla, no solo para el total');
