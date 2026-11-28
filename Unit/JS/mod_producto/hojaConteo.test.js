@@ -198,6 +198,22 @@ describe('el motivo de la hoja de conteo', () => {
   });
 });
 
+describe('imprimir la hoja de conteo', () => {
+  /** @comportamiento La hoja se imprime con los dos modelos de la hoja rápida: «Para contar», ciega, y «Con el stock». */
+  test('imprime la hoja rápida con la hoja y su modelo', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7);
+    pagina.contexto.imprimirHojaConteo('normal', '12,15', 'Hoja de conteo nº 7', 7);
+
+    expect(pagina.peticiones[0].url).toBe('../mod_informes/tareas.php');
+    expect(pagina.peticiones[0].data).toEqual({
+      pulsado: 'imprimirHojaRapidaConteoPDF', ids_articulos: '12,15', solo_activos: '0', titulo: 'Hoja de conteo nº 7', id_hoja: 7, mostrar_stock: '0',
+    });
+    expect(pagina.peticiones[1].data).toMatchObject({ mostrar_stock: '1' });
+  });
+});
+
 describe('anular una hoja de conteo', () => {
   /** @comportamiento Anular pide confirmación; confirmado, manda la orden con la hoja y recarga; cancelado, no manda nada. */
   test('anular con confirmación', () => {

@@ -135,7 +135,7 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_informes/tareas/imprimirInventarioConteoPDF.php:48-52; modulos/mod_informes/tareas/imprimirHojaRapidaConteoPDF.php:43-47; modulos/mod_informes/tareas/getArticulosConteoData.php:29-35
      *
      * @group defecto
@@ -156,7 +156,7 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_informes/tareas/imprimirInventarioConteoPDF.php:60-67; modulos/mod_informes/tareas/imprimirHojaRapidaConteoPDF.php:55-62
      *
      * @group defecto
@@ -196,6 +196,33 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
         $pagina = $this->atender([], '', 'InformeConteoFisico.php', false);
 
         self::assertStringNotContainsString('Hoja de conteo f&iacute;sico', $pagina['escrito']);
+    }
+
+    /**
+     * @comportamiento La hoja impresa trae el stock de la tienda de la sesión, no la suma de todas, y cada producto con
+     *   su familia más concreta: el de la subfamilia, en ella.
+     */
+    public function test_laHojaImpresaTraeElStockDeLaTiendaYLaFamiliaMasConcreta(): void
+    {
+        $siembra = self::FAMILIA . ' $otra = $siembra->tienda("2025", "secundaria"); $siembra->existenciaRegistrada($ids["a"], 100, $otra);'
+            . ' $BDTpv->query("INSERT INTO articulosFamilias (idArticulo, idFamilia) VALUES (" . $ids["d"] . ", " . $ids["f"] . ")");';
+        $hoja = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'id_familia' => ':f', 'mostrar_stock' => '1'], $siembra);
+
+        $productos = array_column($hoja['respuesta']['productos'] ?? [], null, 'idArticulo');
+        self::assertSame(12.5, (float) ($productos[$hoja['ids']['a']]['stock'] ?? null), $hoja['errores']);
+        self::assertSame('Zz Verdura', $productos[$hoja['ids']['a']]['familia'] ?? null);
+        self::assertSame('Zz Hoja', $productos[$hoja['ids']['d']]['familia'] ?? null, 'En la subfamilia, aunque también esté en la familia');
+        self::assertCount(3, $productos);
+    }
+
+    /** @comportamiento Desde una hoja de conteo, la hoja impresa lleva su número, y lo dice la respuesta. */
+    public function test_laHojaImpresaDeUnaHojaDeConteoLlevaSuNumero(): void
+    {
+        $siembra = self::FAMILIA . ' $BDTpv->query("INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo) VALUES (NOW(), ' . $this->idTienda . ', ' . $this->idUsuario . ', \'A mano\', \'En creación\', \'Merma\')"); $ids["h"] = $BDTpv->insert_id;';
+        $hoja = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'ids_articulos' => ':a,:b', 'id_hoja' => ':h', 'mostrar_stock' => '0'], $siembra);
+
+        self::assertSame((int) $hoja['ids']['h'], $hoja['respuesta']['hoja'] ?? null, $hoja['errores']);
+        self::assertStringStartsWith('%PDF', (string) file_get_contents($this->carpeta . '/' . basename((string) ($hoja['respuesta']['url'] ?? 'x'))));
     }
 
     /**

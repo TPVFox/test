@@ -1,0 +1,140 @@
+<?php
+
+/**
+ * La composición de la hoja de conteo impresa (`modulos/mod_informes/funciones.php`): el árbol de familias, la
+ * familia en la que sale cada producto, los grupos por familia y el HTML de los dos modelos, «Para contar» y «Con
+ * el stock». Las funciones no leen la base: reciben los productos y las familias.
+ */
+
+declare(strict_types=1);
+
+namespace TPVFox\Test\Unit\ModInformes;
+
+use PHPUnit\Framework\TestCase;
+
+final class HojaConteoImpresaTest extends TestCase
+{
+    /** Verdura con su subfamilia Hoja; Fruta, al mismo nivel que Verdura. */
+    private const FAMILIAS = [
+        ['idFamilia' => 1, 'familiaNombre' => 'Verdura', 'familiaPadre' => 0],
+        ['idFamilia' => 2, 'familiaNombre' => 'Hoja', 'familiaPadre' => 1],
+        ['idFamilia' => 3, 'familiaNombre' => 'Fruta', 'familiaPadre' => 0],
+    ];
+
+    protected function setUp(): void
+    {
+        require_once RUTA_TPVFOX . '/modulos/mod_informes/funciones.php';
+    }
+
+    /** @comportamiento Un producto en una familia y en su subfamilia sale en la subfamilia, la más concreta. */
+    public function test_unProductoSaleEnSuFamiliaMasConcreta(): void
+    {
+        $arbol = arbolFamiliasConteo(self::FAMILIAS);
+
+        self::assertSame(2, familiaDeConteo([1, 2], $arbol));
+        self::assertSame(1, familiaDeConteo([1], $arbol));
+    }
+
+    /** @comportamiento Entre dos familias del mismo nivel, sale en la primera del árbol, que se ordena por nombre. */
+    public function test_entreDosDelMismoNivelSaleEnLaPrimeraDelArbol(): void
+    {
+        self::assertSame(3, familiaDeConteo([1, 3], arbolFamiliasConteo(self::FAMILIAS)), 'Fruta va antes que Verdura');
+    }
+
+    /** @comportamiento Sin familia, o con una que no existe, no tiene familia. */
+    public function test_sinFamiliaNoTieneFamilia(): void
+    {
+        $arbol = arbolFamiliasConteo(self::FAMILIAS);
+
+        self::assertNull(familiaDeConteo([], $arbol));
+        self::assertNull(familiaDeConteo([99], $arbol));
+    }
+
+    /**
+     * @comportamiento Los grupos siguen el orden del árbol —cada familia antes que sus subfamilias—, con los productos
+     *   por nombre; cada producto sale una sola vez, y los que no tienen familia, al final.
+     */
+    public function test_losGruposSiguenElArbolYCadaProductoSaleUnaVez(): void
+    {
+        $productos = [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'familias' => [1]],
+            ['idArticulo' => 11, 'articulo_name' => 'Lechuga', 'familias' => [1, 2]],
+            ['idArticulo' => 12, 'articulo_name' => 'Ajo', 'familias' => [1]],
+            ['idArticulo' => 13, 'articulo_name' => 'Kiwi', 'familias' => [3]],
+            ['idArticulo' => 14, 'articulo_name' => 'Bolsa', 'familias' => []],
+        ];
+
+        $grupos = agruparProductosConteo($productos, arbolFamiliasConteo(self::FAMILIAS));
+
+        self::assertSame(['Fruta', 'Verdura', 'Hoja', 'Sin familia'], array_column($grupos, 'familia'));
+        self::assertSame(['Ajo', 'Puerro'], array_column($grupos[1]['productos'], 'articulo_name'));
+        self::assertSame(5, array_sum(array_map(fn ($grupo) => count($grupo['productos']), $grupos)));
+    }
+
+    /** @comportamiento El stock lleva los decimales de su tipo: ninguno por unidades, tres al peso. */
+    public function test_elStockLlevaLosDecimalesDeSuTipo(): void
+    {
+        self::assertSame('12', cantidadConteoImpresa(12.0, 'unidad'));
+        self::assertSame('2,500', cantidadConteoImpresa(2.5, 'peso'));
+    }
+
+    /**
+     * @comportamiento «Para contar» no lleva el stock ni nada que lo deje ver —ni el gris ni la marca de los productos
+     *   sin stock—; «Con el stock», sí.
+     */
+    public function test_paraContarNoDejaVerElStock(): void
+    {
+        $grupos = [['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => 'P1', 'stock' => 12.0, 'tipo' => 'unidad'],
+            ['idArticulo' => 11, 'articulo_name' => 'Lechuga', 'referencia' => 'L1', 'stock' => 0.0, 'tipo' => 'unidad'],
+        ]]];
+        $cabecera = ['titulo' => 'Hoja de conteo', 'total' => 2];
+
+        $contar = htmlHojaConteoImpresa($grupos, false, $cabecera);
+        $conStock = htmlHojaConteoImpresa($grupos, true, $cabecera);
+
+        self::assertStringNotContainsString('>12<', $contar);
+        self::assertStringNotContainsString('Stock', $contar);
+        self::assertStringNotContainsString(HOJA_CONTEO_SIN_STOCK, $contar);
+        self::assertStringNotContainsString('S/S', $contar);
+        self::assertStringContainsString('>12<', $conStock);
+        self::assertStringContainsString(HOJA_CONTEO_SIN_STOCK, $conStock);
+        self::assertStringContainsString('Para contar', $contar);
+        self::assertStringContainsString('Con el stock', $conStock);
+    }
+
+    /**
+     * @comportamiento Arriba de la primera página va el protocolo, antes que la cabecera con los recuadros para
+     *   rellenar —quién cuenta, la fecha y las horas de inicio y de fin—; al final, la firma; y cada familia, con su
+     *   nombre como encabezado de su grupo.
+     */
+    public function test_elProtocoloVaArribaYLuegoLosRecuadros(): void
+    {
+        $html = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => 'P1', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], false, ['titulo' => 'Hoja de conteo', 'total' => 1]);
+
+        $protocolo = strpos($html, 'Cómo contar');
+        self::assertNotFalse($protocolo);
+        foreach (['Contado por', 'Fecha', 'Hora de inicio', 'Hora de fin'] as $recuadro) {
+            self::assertGreaterThan($protocolo, strpos($html, $recuadro), $recuadro);
+        }
+        self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
+        self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
+        self::assertStringContainsString('No queda', $html);
+    }
+
+    /** @comportamiento Desde una hoja de conteo, la cabecera lleva su número, su tipo y su motivo, escapados. */
+    public function test_laCabeceraDeUnaHojaLlevaSuNumeroTipoYMotivo(): void
+    {
+        $html = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro <b>', 'referencia' => 'P1', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], false, ['titulo' => 'Hoja de conteo nº 12', 'total' => 1, 'numero' => 12, 'tipo' => 'A mano', 'motivo' => 'Merma <i>']);
+
+        self::assertStringContainsString('Hoja de conteo nº 12', $html);
+        self::assertStringContainsString('A mano', $html);
+        self::assertStringContainsString('Merma &lt;i&gt;', $html);
+        self::assertStringContainsString('Puerro &lt;b&gt;', $html);
+        self::assertStringNotContainsString('Puerro <b>', $html);
+    }
+}
