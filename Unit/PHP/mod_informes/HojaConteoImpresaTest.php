@@ -123,10 +123,13 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
         self::assertStringNotContainsString('No queda', $html, 'Lo que no hay es un 0, sin otra casilla');
-        self::assertStringContainsString('Si no hay, pon 0.', $html);
-        self::assertStringContainsString('Si una casilla no se puede rellenar, pon NA.', $html, 'NA vale para cualquier casilla');
-        self::assertStringContainsString('Nada en blanco', $html);
-        self::assertStringContainsString('tacha con una raya que deje leerlo', $html);
+        // Cada paso, con su acción: nadie puede saltarse ninguno.
+        foreach (['Escribe tu nombre en «Contado por»', 'pon NA en «Corregida»', 'uno a uno, sin mirar la pantalla',
+            'En «Cuenta»', 'En «Total»', 'pon 0 en «Total»', 'pon NA', 'No dejes nada en blanco',
+            'tacha con una sola raya', 'que se pueda leer', 'apunta la hora de fin y firma', 'Entrega la hoja al encargado'] as $paso) {
+            self::assertStringContainsString($paso, $html, $paso);
+        }
+        self::assertSame(8, preg_match_all('#<br/>\d\. |>\d\. #', substr($html, 0, strpos($html, '</table>'))), 'Ocho pasos numerados');
         self::assertLessThan(900, mb_strlen(strip_tags(substr($html, 0, strpos($html, '</table>')))), 'El protocolo, corto');
         self::assertMatchesRegularExpression('#<b>Cuenta</b>.*<b>Total</b>#s', $html, 'La cuenta en sucio y el total, en dos columnas');
         self::assertStringNotContainsString('<b>Contado</b>', $html);
@@ -180,6 +183,7 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertStringContainsString('Hora de fin: &nbsp;__:__', $html);
         self::assertStringNotContainsString('Imprime esta hoja', $html);
         self::assertStringContainsString('Comprueba la fecha y la hora de inicio', $html);
+        self::assertStringContainsString('escribe en «Corregida» las buenas', $html);
     }
 
     /** @comportamiento Desde una hoja de conteo, la cabecera lleva su número, su tipo y su motivo, escapados. */
