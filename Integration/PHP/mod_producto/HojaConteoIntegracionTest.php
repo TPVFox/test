@@ -220,6 +220,22 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('En conteo', $sinContados['consultas']['estado']);
     }
 
+    /**
+     * @comportamiento La hora de fin se compara con la hora de la base, la misma que apunta la de inicio: una
+     *   hora de fin de hace unos minutos se acepta aunque PHP vaya en otra zona horaria.
+     */
+    public function test_unaHoraDeFinDeHaceUnosMinutosSeAcepta(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5, 'stockFinal' => 4]]),
+                'UPDATE stocksRegularizaciont SET fechaInicio = DATE_SUB(NOW(), INTERVAL 10 MINUTE), fechaFinal = DATE_SUB(NOW(), INTERVAL 2 MINUTE) WHERE id = :h'], true, [], [
+                'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['respuesta']['motivo'] ?? $peticion['errores']);
+        self::assertSame('Contada', $peticion['consultas']['estado']);
+    }
+
     /** @comportamiento Una hoja contada no se edita: quitar, empezar, guardar y terminar se rechazan. */
     public function test_unaHojaContadaNoSeEdita(): void
     {
