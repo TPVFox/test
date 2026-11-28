@@ -126,7 +126,7 @@ final class HojaConteoImpresaTest extends TestCase
         // Cada paso, con su acción: nadie puede saltarse ninguno.
         foreach (['Escribe tu nombre en «Contado por»', 'pon NA en «Corregida»', 'uno a uno, sin mirar la pantalla',
             'En «Cuenta»', 'En «Total»', 'pon 0 en «Total»', 'pon NA', 'No dejes nada en blanco',
-            'cuántos hay al final', 'no te da tiempo', 'tacha con una sola raya', 'que se pueda leer', 'apunta la hora de fin y firma', 'Entrega la hoja al encargado'] as $paso) {
+            'cuántos hay al final', 'no te da tiempo', 'tacha con una sola raya', 'pon tus iniciales', 'que se pueda leer', 'apunta la hora de fin y firma', 'Entrega la hoja al encargado'] as $paso) {
             self::assertStringContainsString($paso, $html, $paso);
         }
         self::assertSame(8, preg_match_all('#<br/>\d\. |>\d\. #', substr($html, 0, strpos($html, '</table>'))), 'Ocho pasos numerados');
