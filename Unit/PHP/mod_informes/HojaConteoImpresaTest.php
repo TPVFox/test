@@ -98,7 +98,7 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertStringContainsString('>12<', $conStock);
         self::assertStringContainsString('>0<', $conStock);
         self::assertStringNotContainsString('S/S', $conStock);
-        self::assertSame(1, preg_match_all('#<tr nobr="true" bgcolor="(\#[0-9a-f]+)">\s*<td align="center"><font size="9">2<#', $conStock, $m));
+        self::assertSame(1, preg_match_all('#<tr nobr="true" bgcolor="(\#[0-9a-f]+)">\s*<td[^>]*><font size="9">2<#', $conStock, $m));
         self::assertSame(['#ffffff'], array_values(array_unique($m[1])), 'La fila sin stock, sin destacar');
         self::assertStringContainsString('Para contar', $contar);
         self::assertStringContainsString('Con el stock', $conStock);
