@@ -1,9 +1,9 @@
 <?php
 
 /**
- * La hoja de conteo físico (`modulos/mod_informes/InformeConteoFisico.php` y, de `tareas/`, la lista de
- * productos del conteo, la hoja de conteo y la hoja rápida): los productos con su stock del sistema según
- * los filtros, las dos hojas en PDF con sus modos, sus rechazos y la página.
+ * La hoja de conteo impresa (de `tareas/`, la lista de productos del conteo y la hoja rápida, que usa la hoja de
+ * conteo de productos): los productos con su stock según los filtros, la hoja en PDF con sus dos modelos y sus
+ * rechazos. La pantalla del conteo físico y la hoja de bloques se retiraron.
  *
  * Cada caso se ejecuta en un PHP aparte, con el arranque de la aplicación, la sesión del usuario de
  * pruebas y su permiso, en una transacción sobre su conexión que nunca se confirma; lo que necesita se
@@ -75,22 +75,6 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento La hoja de conteo se genera en PDF en la carpeta de temporales, en modo normal o en
-     *   modo ciego, y responde su dirección, el total de productos y el modo; un modo desconocido es el
-     *   normal.
-     */
-    public function test_laHojaDeConteoNormalYCiega(): void
-    {
-        $normal = $this->atender(['pulsado' => 'imprimirInventarioConteoPDF', 'ids_articulos' => ':a,:b', 'titulo' => 'Zz <b>Recuento</b>', 'modo' => 'otro'], self::FAMILIA);
-        $ciega = $this->atender(['pulsado' => 'imprimirInventarioConteoPDF', 'id_familia' => ':sf', 'modo' => 'ciega'], self::FAMILIA);
-
-        self::assertMatchesRegularExpression('#/conteo_inventario_\d{8}_\d{6}\.pdf$#', (string) $normal['respuesta']['url']);
-        self::assertSame([2, 'normal'], [$normal['respuesta']['total'], $normal['respuesta']['modo']]);
-        self::assertSame([1, 'ciega'], [$ciega['respuesta']['total'], $ciega['respuesta']['modo']]);
-        self::assertStringStartsWith('%PDF', (string) file_get_contents($this->carpeta . '/' . basename((string) $normal['respuesta']['url'])));
-    }
-
-    /**
      * @comportamiento La hoja rápida se genera en PDF en la carpeta de temporales, con el stock visible o en
      *   ciego, y responde su dirección y el total de productos.
      */
@@ -110,7 +94,7 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
      */
     public function test_losRechazosDeLasHojas(): void
     {
-        $vacia = $this->atender(['pulsado' => 'imprimirInventarioConteoPDF', 'ids_articulos' => ':c'], self::FAMILIA);
+        $vacia = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'ids_articulos' => ':c'], self::FAMILIA);
         $invalida = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'ids_articulos' => 'x'], self::FAMILIA);
         $sinFiltro = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'solo_activos' => '0'], self::FAMILIA);
 
@@ -118,20 +102,6 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
         self::assertSame('IDs de artículos inválidos', $invalida['respuesta']['error']);
         self::assertSame('Se requiere al menos un filtro (familia o lista de artículos).', $sinFiltro['respuesta']['error']);
         self::assertSame([], glob($this->carpeta . '/*.pdf'));
-    }
-
-    /**
-     * @comportamiento La página ofrece el título, el filtro de familia o de identificadores, solo los
-     *   activos, el modo normal o ciego, la hoja de conteo y la hoja rápida.
-     */
-    public function test_laPaginaDelConteo(): void
-    {
-        $pagina = $this->atender([], '', 'InformeConteoFisico.php');
-
-        self::assertStringContainsString('Hoja de conteo f&iacute;sico', $pagina['escrito']);
-        foreach (['id="cfTitulo"', 'id="cfIdsArticulos"', 'id="cfSoloActivos"', 'id="cfModoCiega"', 'id="cfBtnGenerar"', 'id="hrBtnGenerar"', "'imprimirInventarioConteoPDF'", "'imprimirHojaRapidaConteoPDF'"] as $elemento) {
-            self::assertStringContainsString($elemento, $pagina['escrito']);
-        }
     }
 
     /**
@@ -174,28 +144,6 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
         $hoja = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF'], self::FAMILIA);
 
         self::assertSame('Se requiere al menos un filtro (familia o lista de artículos).', $hoja['respuesta']['error'] ?? null);
-    }
-
-    /**
-     * @estado rojo
-     * @codigo-afectado modulos/mod_informes/InformeConteoFisico.php:8-11; modulos/mod_informes/acces.xml
-     *
-     * @group defecto
-     * @group seguridad
-     * @group alto
-     *
-     * @que-ocurre-hoy La página comprueba el permiso de ejecutar, pero no está declarada en el fichero de
-     *   permisos del módulo: el permiso no existe, la comprobación compara vacío con cero y cualquier usuario
-     *   con sesión la abre, también sin el permiso de los informes.
-     * @que-deberia-ocurrir Que sin el permiso no se sirva la página.
-     * @por-que-ocurre Sin declaración no hay permiso que leer, y lo vacío no es igual a cero.
-     * @como-deberia-funcionar Declarar la página con su acción y negar si el permiso no es uno.
-     */
-    public function test_sinPermisoNoSeAbreLaPagina(): void
-    {
-        $pagina = $this->atender([], '', 'InformeConteoFisico.php', false);
-
-        self::assertStringNotContainsString('Hoja de conteo f&iacute;sico', $pagina['escrito']);
     }
 
     /**

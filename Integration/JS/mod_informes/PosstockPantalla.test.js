@@ -321,6 +321,40 @@ describe('la exportación', () => {
   });
 });
 
+describe('la hoja de conteo desde POSStock', () => {
+  /** Las filas visibles: un producto puede salir en varios avisos. */
+  function filasVisibles(filas) {
+    document.getElementById('posstockTablaWrap').innerHTML = '<table id="posstockTabla"><tbody>'
+      + filas.map(([id, aviso]) => `<tr data-tipo="${aviso}" data-idarticulo="${id}"><td>${id}</td></tr>`).join('')
+      + '</tbody></table>';
+    window._posstockFilasVisibles = Array.from(document.querySelectorAll('#posstockTabla tbody tr'));
+  }
+
+  test('crea la hoja con los productos visibles, cada uno una vez y con sus avisos, y la abre para editar', () => {
+    filasVisibles([[1, 'Inventario en negativo'], [2, 'Venta cero'], [1, 'Merma acumulada']]);
+
+    window.crearHojaConteoPosstock();
+    expect(peticiones[0].url).toBe('../mod_producto/tareas.php');
+    expect(peticiones[0].data).toMatchObject({ pulsado: 'crearHojaConteoDesdeInforme', tipo: 'POSStock', ids_articulos: '1,2' });
+    expect(JSON.parse(peticiones[0].data.por_que)).toEqual({ 1: 'Inventario en negativo · Merma acumulada', 2: 'Venta cero' });
+    responder(0, { ok: true, id: 9 });
+
+    expect(window.open).toHaveBeenCalledWith('../mod_producto/hojaConteo.php?id=9&accion=editar', '_blank');
+  });
+
+  test('un rechazo se avisa y no abre nada; sin filas no pide nada', () => {
+    filasVisibles([[1, 'Venta cero']]);
+    window.crearHojaConteoPosstock();
+    responder(0, { ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.' });
+    expect(window.open).not.toHaveBeenCalled();
+
+    peticiones = [];
+    window._posstockFilasVisibles = [];
+    window.crearHojaConteoPosstock();
+    expect(peticiones).toHaveLength(0);
+  });
+});
+
 describe('la tabla en la página', () => {
   test('la ordenación sigue la clave de orden y, a igual clave, el producto', () => {
     const filas = [{ idArticulo: 3, orden_clave: '1' }, { idArticulo: 2, orden_clave: '1' }, { idArticulo: 1, orden_clave: '0' }];
