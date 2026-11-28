@@ -51,7 +51,7 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('mod_producto', 'ListaArticulosRegularizacion.php', [], [
             ...$this->producto('Kiwi'),
             $this->regularizacion(10, -3, 7),
-        ]);
+        ], ['ajustes' => '1']);
 
         self::assertStringContainsString('<td>Kiwi</td>', $pantalla['html']);
         self::assertStringContainsString('<td>2026-03-01 10:00:00</td>', $pantalla['html']);
@@ -69,10 +69,9 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
             "UPDATE stocksRegularizacion SET estado = 'Borrado' WHERE estado = 'Activo'",
             ...$this->producto('Kiwi'),
             $this->regularizacion(10, -3, 7, self::BORRADA),
-        ]);
+        ], ['ajustes' => '1']);
 
         self::assertStringNotContainsString('<td>Kiwi</td>', $pantalla['html']);
-        self::assertStringNotContainsString('Ajustes antiguos', $pantalla['html'], 'Sin ajustes activos, la sección no sale');
     }
 
     /**
@@ -115,7 +114,7 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('mod_producto', 'ListaArticulosRegularizacion.php', [], [
             ...$this->producto(self::SCRIPT),
             $this->regularizacion(10, -3, 7),
-        ]);
+        ], ['ajustes' => '1']);
 
         self::assertStringNotContainsString('<td>' . self::SCRIPT . '</td>', $pantalla['html']);
         self::assertStringContainsString(htmlspecialchars(self::SCRIPT), $pantalla['html']);
@@ -195,7 +194,7 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
      *
      * @return array{html: string, errores: string, ids: array<string, string>}
      */
-    private function pintar(string $modulo, string $fichero, array $formulario = [], array $preparacion = []): array
+    private function pintar(string $modulo, string $fichero, array $formulario = [], array $preparacion = [], array $get = []): array
     {
         $sesion = [
             'estadoTpv' => 'Correcto',
@@ -215,6 +214,7 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids));'
             . ' if (str_starts_with($sql, "INSERT INTO articulos ")) { $ids[":p" . ++$productos] = $ids[":pN"] = (string) $BDTpv->insert_id; } }'
             . ' $_POST = array_map(fn ($valor) => strtr((string) $valor, $ids), ' . var_export($formulario, true) . ');'
+            . ' $_GET = ' . var_export($get, true) . ';'
             . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' register_shutdown_function(function () use (&$ids) { echo "\n@@IDS@@" . json_encode($ids); });'
             . ' include ' . var_export($fichero, true) . ';';

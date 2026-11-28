@@ -268,6 +268,75 @@ describe('la casilla «Ver conteos» del mayor', () => {
   });
 });
 
+/**
+ * La lista de hojas de prueba: `marcadas` son los valores de las casillas marcadas, como los da `leerChecked`
+ * de `controllers/global.js`; la página apunta adónde se va y las peticiones que se mandan.
+ */
+function listaDePrueba({ marcadas = [], confirmar = true } = {}) {
+  const lista = { peticiones: [], destino: '' };
+  const $ = () => new Proxy({}, { get: () => () => undefined });
+  $.ajax = (opciones) => { lista.peticiones.push(opciones); };
+  lista.contexto = cargarScriptGlobal(FUNCIONES, {
+    $, jQuery: $, alert: jest.fn(), confirm: jest.fn(() => confirmar), console: { log() {} },
+    leerChecked: (clase) => (clase === 'check_hoja' ? marcadas.map((value) => ({ value })) : []),
+    location: { reload: jest.fn() },
+    window: { location: { set href(destino) { lista.destino = destino; }, get href() { return lista.destino; } } },
+  });
+  lista.responder = (respuesta, indice = lista.peticiones.length - 1) => lista.peticiones[indice].success(JSON.stringify(respuesta));
+  return lista;
+}
+
+describe('las opciones generales de la lista de hojas', () => {
+  /** @comportamiento Ver y Modificar abren la hoja marcada para ver o para editar; sin una sola marcada, lo dicen. */
+  test('ver o modificar la marcada', () => {
+    const ver = listaDePrueba({ marcadas: ['7'] });
+    const editar = listaDePrueba({ marcadas: ['7'] });
+    const ninguna = listaDePrueba();
+    const dos = listaDePrueba({ marcadas: ['7', '8'] });
+
+    ver.contexto.verHojaConteoMarcada('ver');
+    editar.contexto.verHojaConteoMarcada('editar');
+    ninguna.contexto.verHojaConteoMarcada('ver');
+    dos.contexto.verHojaConteoMarcada('editar');
+
+    expect(ver.destino).toBe('./hojaConteo.php?id=7&accion=ver');
+    expect(editar.destino).toBe('./hojaConteo.php?id=7&accion=editar');
+    expect(ninguna.destino).toBe('');
+    expect(ninguna.contexto.alert).toHaveBeenCalled();
+    expect(dos.destino).toBe('');
+  });
+
+  /** @comportamiento Anular las marcadas pide una confirmación y manda la orden de cada una; al acabar, recarga. */
+  test('anular las marcadas', () => {
+    const lista = listaDePrueba({ marcadas: ['7', '8'] });
+    const cancelada = listaDePrueba({ marcadas: ['7'], confirmar: false });
+    const ninguna = listaDePrueba();
+
+    lista.contexto.anularHojasConteoMarcadas();
+    lista.responder({ ok: true }, 0);
+    lista.responder({ ok: true }, 1);
+    cancelada.contexto.anularHojasConteoMarcadas();
+    ninguna.contexto.anularHojasConteoMarcadas();
+
+    expect(lista.contexto.confirm).toHaveBeenCalledTimes(1);
+    expect(lista.peticiones.map((p) => p.data)).toEqual([{ pulsado: 'anularHojaConteo', id: '7' }, { pulsado: 'anularHojaConteo', id: '8' }]);
+    expect(lista.contexto.location.reload).toHaveBeenCalled();
+    expect(cancelada.peticiones).toHaveLength(0);
+    expect(ninguna.peticiones).toHaveLength(0);
+    expect(ninguna.contexto.alert).toHaveBeenCalled();
+  });
+
+  /** @comportamiento Una hoja nueva se abre para editar. */
+  test('la hoja nueva se abre para editar', () => {
+    const lista = listaDePrueba();
+
+    lista.contexto.nuevaHojaConteo();
+    lista.responder({ ok: true, id: 9 });
+
+    expect(lista.destino).toBe('hojaConteo.php?id=9&accion=editar');
+  });
+});
+
 describe('los ajustes antiguos de la lista de hojas', () => {
   /** @comportamiento Borrar un ajuste pide confirmación; confirmado, manda la orden y recarga. */
   test('borrar con confirmación', () => {

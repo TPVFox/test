@@ -294,22 +294,25 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         }
     }
 
-    /** @comportamiento La lista enseña las hojas, con su estado y sus productos, y debajo los ajustes antiguos. */
+    /** @comportamiento La lista enseña las hojas, con su estado y sus productos; los ajustes antiguos, en su vista. */
     public function test_laListaEnsenaLasHojasYDebajoLosAjustesAntiguos(): void
     {
-        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1']), $this->ajusteAntiguo()]);
+        $preparacion = [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1']), $this->ajusteAntiguo()];
+        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $ajustes = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
 
         self::assertStringContainsString('Hojas de conteo', $pantalla);
         self::assertStringContainsString('<td>En conteo</td>', $pantalla);
         self::assertStringContainsString('hojaConteo.php?id=', $pantalla);
-        self::assertStringContainsString('Ajustes antiguos', $pantalla);
-        self::assertLessThan(strpos($pantalla, 'Ajustes antiguos'), strpos($pantalla, '<td>En conteo</td>'));
+        self::assertStringNotContainsString('borrarAjusteAntiguo(', $pantalla);
+        self::assertStringContainsString('borrarAjusteAntiguo(', $ajustes);
+        self::assertStringNotContainsString('<td>En conteo</td>', $ajustes);
     }
 
     /** @comportamiento La hoja enseña sus productos, con el nombre escrito como texto, y en conteo la caja de lo contado. */
     public function test_laHojaEnsenaSusProductosComoTexto(): void
     {
-        $pantalla = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h']);
+        $pantalla = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi <b>', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h', 'accion' => 'editar']);
 
         self::assertStringContainsString('Kiwi &lt;b&gt;', $pantalla);
         self::assertStringNotContainsString('Kiwi <b>', $pantalla);
@@ -411,8 +414,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
      */
     public function test_laHojaEnCreacionTieneLaFilaDeEntradaDeLosDocumentos(): void
     {
-        $enCreacion = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], ['id' => ':h']);
-        $enConteo = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h']);
+        $enCreacion = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], ['id' => ':h', 'accion' => 'editar']);
+        $enConteo = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h', 'accion' => 'editar']);
 
         self::assertStringContainsString('id="Row0"', $enCreacion);
         foreach (['cajaidArticulo', 'cajaReferencia', 'cajaCodBarras', 'cajaDescripcion'] as $caja) {
@@ -442,7 +445,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $primera = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
         $contadas = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['filtro' => 'Contada']);
 
-        self::assertSame(40, substr_count($primera, 'href="hojaConteo.php?id='), 'Una página de los listados');
+        self::assertSame(40, substr_count($primera, 'class="check_hoja"'), 'Una página de los listados');
         self::assertStringContainsString('pagina=2', $primera);
         self::assertStringContainsString('<td>Contada</td>', $primera, 'La más reciente, primero');
         self::assertStringContainsString('name="filtro"', $primera);
@@ -466,7 +469,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $deHoja = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l2'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
         $sinPermiso = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1'], [...$preparacion, ...$permiso(0)], true, [], $consultas);
         $preparacion = [...$preparacion, ...$permiso(1)];
-        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
 
         self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
         self::assertSame('Borrado', $bien['consultas']['ajuste']);
@@ -557,11 +560,95 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $lista = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1']), ...$this->permisoAnular(1)]);
         $anulada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Anulada', [':p1'], [['estado' => 'Borrado']]), ...$this->permisoAnular(1)], ['id' => ':h']);
 
-        self::assertStringContainsString('anularHojaConteo(', $lista);
+        self::assertStringContainsString('anularHojasConteoMarcadas(', $lista);
         self::assertStringContainsString('Anulada', $anulada);
         self::assertStringNotContainsString('anularHojaConteo(', $anulada);
         self::assertStringNotContainsString('name="contado[', $anulada);
         self::assertStringNotContainsString('Guardar (Alt+G)', $anulada);
+    }
+
+    /**
+     * @comportamiento La lista tiene las zonas de la lista de albaranes: las opciones generales con su permiso, las
+     *   hojas abiertas —en creación o en conteo— para seguir con ellas, buscar, filtrar y ordenar, y en cada fila la
+     *   casilla, el lápiz si se puede editar y el ojo.
+     */
+    public function test_laListaTieneLasZonasDeLaListaDeAlbaranes(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
+            ...$this->permisoAnular(1)];
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $sinPermisos = $this->pintar('ListaArticulosRegularizacion.php', [...$preparacion, $this->quitarPermiso('Crear'), $this->quitarPermiso('Contar'), ...$this->permisoAnular(0)]);
+
+        self::assertStringContainsString('Opciones generales', $lista);
+        self::assertStringContainsString('Añadir (Alt+A)', $lista);
+        self::assertStringContainsString("verHojaConteoMarcada('ver')", $lista);
+        self::assertStringContainsString("verHojaConteoMarcada('editar')", $lista);
+        self::assertStringContainsString('anularHojasConteoMarcadas(', $lista);
+        self::assertStringContainsString('Hojas abiertas', $lista);
+        self::assertSame(1, substr_count($lista, 'class="hojaAbierta"'), 'Solo la hoja en creación está abierta');
+        self::assertStringContainsString('name="buscar"', $lista);
+        self::assertStringContainsString('name="filtro"', $lista);
+        self::assertStringContainsString('orden=t.id', $lista);
+        self::assertSame(2, substr_count($lista, 'class="check_hoja"'));
+        self::assertSame(1, substr_count($lista, 'title="Editar hoja"'), 'El lápiz, solo en la hoja en creación');
+        self::assertSame(2, substr_count($lista, 'title="Ver hoja"'));
+        self::assertStringNotContainsString('Añadir (Alt+A)', $sinPermisos);
+        self::assertStringNotContainsString("verHojaConteoMarcada('editar')", $sinPermisos);
+        self::assertStringNotContainsString('anularHojasConteoMarcadas(', $sinPermisos);
+        self::assertStringNotContainsString('title="Editar hoja"', $sinPermisos);
+        self::assertStringContainsString("verHojaConteoMarcada('ver')", $sinPermisos);
+    }
+
+    /**
+     * @comportamiento La hoja se abre como un albarán: sin `accion`, para ver; con `accion=editar`, para editar si
+     *   su estado y el permiso lo dejan, y si no, para ver. El título lo dice.
+     */
+    public function test_laHojaSeAbreParaVerOParaEditarComoUnAlbaran(): void
+    {
+        $enCreacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])];
+        $ver = $this->pintar('hojaConteo.php', $enCreacion, ['id' => ':h']);
+        $editar = $this->pintar('hojaConteo.php', $enCreacion, ['id' => ':h', 'accion' => 'editar']);
+        $sinPermiso = $this->pintar('hojaConteo.php', [...$enCreacion, $this->quitarPermiso('Crear')], ['id' => ':h', 'accion' => 'editar']);
+        $contada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']])], ['id' => ':h', 'accion' => 'editar']);
+
+        self::assertMatchesRegularExpression('#Hoja de conteo nº \d+ - ver#', $ver);
+        self::assertStringNotContainsString('id="Row0"', $ver);
+        self::assertMatchesRegularExpression('#Hoja de conteo nº \d+ - editar#', $editar);
+        self::assertStringContainsString('id="Row0"', $editar);
+        self::assertMatchesRegularExpression('#Hoja de conteo nº \d+ - ver#', $sinPermiso);
+        self::assertStringNotContainsString('id="Row0"', $sinPermiso);
+        self::assertMatchesRegularExpression('#Hoja de conteo nº \d+ - ver#', $contada);
+    }
+
+    /**
+     * @comportamiento La hoja tiene las zonas de un albarán —la cabecera con quién la creó, el bloque de añadir al
+     *   lado, las líneas y el pie— y cada orden sale donde se pide: empezar al editar en creación; guardar y terminar
+     *   al editar en conteo. El pie resume productos, contados, sin contar, faltan y sobran.
+     */
+    public function test_laHojaTieneLasZonasDeUnAlbaranYSuResumen(): void
+    {
+        $enCreacion = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], ['id' => ':h', 'accion' => 'editar']);
+        $enConteo = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 2),
+            ...$this->hoja('En conteo', [':p1', ':p2', ':p3'], [['stockActual' => 5, 'stockFinal' => 4], ['stockActual' => 3, 'stockFinal' => 6], ['stockActual' => 2]])], ['id' => ':h', 'accion' => 'editar']);
+        $contada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3),
+            ...$this->hoja('Contada', [':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 6, 'estado' => 'Contado']]),
+            "UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual WHERE idstocksRegularizaciont = :h"], ['id' => ':h']);
+
+        self::assertStringContainsString('Creado por', $enCreacion);
+        self::assertStringContainsString('div_adjunto', $enCreacion);
+        self::assertStringContainsString('id="idsHojaConteo"', $enCreacion);
+        self::assertStringContainsString('empezarHojaConteo(', $enCreacion);
+        self::assertStringNotContainsString('Dar por terminada', $enCreacion);
+        self::assertStringContainsString('Guardar (Alt+G)', $enConteo);
+        self::assertStringContainsString('Dar por terminada', $enConteo);
+        self::assertStringNotContainsString('empezarHojaConteo(', $enConteo);
+        self::assertStringContainsString('id="resumenHojaConteo"', $contada);
+        self::assertMatchesRegularExpression('#Productos</td>\s*<td>2</td>#', $contada);
+        self::assertMatchesRegularExpression('#Contados</td>\s*<td>2</td>#', $contada);
+        self::assertMatchesRegularExpression('#Sin contar</td>\s*<td>0</td>#', $contada);
+        self::assertMatchesRegularExpression('#Faltan</td>\s*<td>1</td>#', $contada);
+        self::assertMatchesRegularExpression('#Sobran</td>\s*<td>3</td>#', $contada);
+        self::assertStringNotContainsString('Guardar (Alt+G)', $contada);
     }
 
     /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
