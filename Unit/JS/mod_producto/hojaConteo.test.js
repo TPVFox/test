@@ -187,6 +187,17 @@ describe('añadir en bloque a la hoja de conteo', () => {
   });
 });
 
+describe('el motivo de la hoja de conteo', () => {
+  /** @comportamiento Al cambiar el motivo, se manda la orden con la hoja y lo escrito. */
+  test('guardar el motivo', () => {
+    const pagina = hojaDePrueba({ valores: { motivoHojaConteo: 'Merma del lunes' } });
+
+    pagina.contexto.guardarMotivoHojaConteo(7);
+
+    expect(pagina.peticion()).toEqual({ pulsado: 'guardarMotivoHojaConteo', id: 7, motivo: 'Merma del lunes' });
+  });
+});
+
 describe('anular una hoja de conteo', () => {
   /** @comportamiento Anular pide confirmación; confirmado, manda la orden con la hoja y recarga; cancelado, no manda nada. */
   test('anular con confirmación', () => {

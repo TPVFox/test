@@ -659,6 +659,54 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('Guardar (Alt+G)', $contada);
     }
 
+    /**
+     * @comportamiento El motivo de la hoja se guarda, como texto, solo en una hoja en creación y con la acción Crear; en
+     *   conteo, sin la acción o sin sesión, se rechaza y no cambia.
+     */
+    public function test_elMotivoSeGuardaSoloEnCreacion(): void
+    {
+        $consultas = ['motivo' => 'SELECT motivo FROM stocksRegularizaciont WHERE id = :h'];
+        $texto = 'Merma del lunes <b> "fruta"';
+        $bien = $this->ejecutar(['pulsado' => 'guardarMotivoHojaConteo', 'id' => ':h', 'motivo' => $texto],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], true, [], $consultas);
+        $enConteo = $this->ejecutar(['pulsado' => 'guardarMotivoHojaConteo', 'id' => ':h', 'motivo' => 'Otro'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'])], true, [], $consultas);
+        $sinAccion = $this->ejecutar(['pulsado' => 'guardarMotivoHojaConteo', 'id' => ':h', 'motivo' => 'Otro'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), $this->quitarPermiso('Crear')], true, [], $consultas);
+        $sinSesion = $this->ejecutar(['pulsado' => 'guardarMotivoHojaConteo', 'id' => ':h', 'motivo' => 'Otro'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], false, [], $consultas);
+
+        self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
+        self::assertSame($texto, $bien['consultas']['motivo']);
+        foreach (['en conteo' => $enConteo, 'sin la acción' => $sinAccion, 'sin sesión' => $sinSesion] as $caso => $peticion) {
+            self::assertFalse($peticion['respuesta']['ok'] ?? false, $caso);
+            self::assertNull($peticion['consultas']['motivo'], $caso);
+        }
+    }
+
+    /**
+     * @comportamiento El motivo sale en la cabecera —editable al editar una hoja en creación, de solo lectura en los
+     *   demás casos— y en la lista, escapado, y la búsqueda de la lista lo encuentra.
+     */
+    public function test_elMotivoSeVeEnLaHojaYEnLaLista(): void
+    {
+        $sinHojas = ['DELETE FROM stocksRegularizacion WHERE idstocksRegularizaciont IS NOT NULL', 'DELETE FROM stocksRegularizaciont'];
+        $conMotivo = "UPDATE stocksRegularizaciont SET motivo = 'Merma <b>' WHERE id = :h";
+        $preparacion = [...$sinHojas, ...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
+            ...$this->hoja('En creación', [':p1']), $conMotivo];
+        $editar = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h', 'accion' => 'editar']);
+        $ver = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h']);
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $buscada = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['buscar' => 'Merma']);
+
+        self::assertMatchesRegularExpression('#<input type="text" id="motivoHojaConteo"[^>]*value="Merma &lt;b&gt;"[^>]*onchange="guardarMotivoHojaConteo\(#', $editar);
+        self::assertMatchesRegularExpression('#<input type="text" id="motivoHojaConteo"[^>]*value="Merma &lt;b&gt;"[^>]*readonly#', $ver);
+        self::assertStringContainsString('<td>Merma &lt;b&gt;</td>', $lista);
+        self::assertStringNotContainsString('Merma <b>', $lista);
+        self::assertSame(2, substr_count($lista, 'class="check_hoja"'));
+        self::assertSame(1, substr_count($buscada, 'class="check_hoja"'), 'La búsqueda encuentra la hoja por su motivo');
+    }
+
     /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
     private function permisoAnular(int $valor): array
     {
