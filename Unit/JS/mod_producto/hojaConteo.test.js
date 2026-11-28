@@ -202,14 +202,14 @@ describe('anular una hoja de conteo', () => {
     expect(cancelado.peticiones).toHaveLength(0);
   });
 
-  /** @comportamiento Si se rechaza, se dice por qué y no se recarga. */
+  /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
   test('un rechazo al anular se avisa', () => {
     const pagina = hojaDePrueba();
 
     pagina.contexto.anularHojaConteo(12);
     pagina.responder({ ok: false, motivo: 'Solo se anula una hoja en creación, en conteo o contada.' });
 
-    expect(pagina.contexto.alert).toHaveBeenCalledWith('Solo se anula una hoja en creación, en conteo o contada.');
+    expect(pagina.html['avisoHojaConteo']).toBe('Solo se anula una hoja en creación, en conteo o contada.');
     expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 });
