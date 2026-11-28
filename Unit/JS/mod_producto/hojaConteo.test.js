@@ -268,6 +268,24 @@ describe('aplicar al stock una hoja contada', () => {
     expect(pagina.contexto.location.reload).toHaveBeenCalled();
   });
 
+  /** @comportamiento Los saltados salen con su motivo: cada motivo, con los productos a los que les pasa. */
+  test('aplicar la hoja dice por qué salta cada producto', () => {
+    const pagina = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });
+
+    pagina.contexto.aplicarHojaConteo(12);
+    pagina.responder({
+      ok: true, aplicados: 1, saltados: 3,
+      saltadosPorMotivo: {
+        'El producto no tiene diferencia que aplicar.': ['Pera', 'Uva'],
+        'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.': ['Higo'],
+      },
+    });
+
+    expect(pagina.contexto.alert).toHaveBeenCalledWith('Aplicados: 1. Saltados: 3.'
+      + '\n\nEl producto no tiene diferencia que aplicar.\n  Pera, Uva'
+      + '\n\nEl producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.\n  Higo');
+  });
+
   /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
   test('un rechazo al aplicar se avisa', () => {
     const pagina = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });

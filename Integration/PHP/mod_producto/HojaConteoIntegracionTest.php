@@ -800,6 +800,22 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Aplicar la hoja dice por qué salta cada producto: los productos, agrupados por su motivo.
+     */
+    public function test_aplicarLaHojaDicePorQueSaltaCadaProducto(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarHojaConteo', 'id' => ':h', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 2),
+                "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:p3, :tienda, NOW(), 2, 0, 2, :usuario, 'Activo')",
+                ...$this->hoja('Contada', [':p1', ':p2', ':p3'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 2, 'stockFinal' => 4, 'estado' => 'Contado']])], true);
+
+        self::assertSame([
+            'El producto no tiene diferencia que aplicar.' => ['Pera'],
+            'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.' => ['Higo'],
+        ], $peticion['respuesta']['saltadosPorMotivo'] ?? null, json_encode($peticion['respuesta']));
+    }
+
+    /**
      * @comportamiento El modal de la ficha registra siempre el conteo, como una hoja «Ficha» contada; con el permiso de
      *   regularizar, además lo aplica, como Directo; sin él, o con un aplicado abierto del producto, no toca el stock.
      */
