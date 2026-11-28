@@ -122,7 +122,8 @@ final class HojaConteoImpresaTest extends TestCase
         }
         self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
-        self::assertStringContainsString('No queda', $html);
+        self::assertStringNotContainsString('No queda', $html, 'Lo que no hay es un 0, sin otra casilla');
+        self::assertStringContainsString('Si no hay, escribe 0', $html);
     }
 
     /** @comportamiento Cada celda de las filas lleva la anchura de su encabezado: las columnas cuadran. */
