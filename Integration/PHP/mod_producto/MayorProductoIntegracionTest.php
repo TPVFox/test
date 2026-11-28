@@ -578,8 +578,8 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento Un producto contado de una hoja contada sale en el mayor en la hora de fin del conteo, entre
-     *   los movimientos: con lo contado, el stock de la hoja, la diferencia con palabras y la existencia que lleva
-     *   el mayor en ese punto, y el enlace a su hoja.
+     *   los movimientos: con el tipo de la hoja, lo contado y la diferencia con palabras, la existencia que lleva el
+     *   mayor en ese punto y el enlace a su hoja.
      */
     public function test_unConteoSaleEnElMayorConLaExistenciaDeEseMomento(): void
     {
@@ -592,9 +592,8 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertCount(1, $conteos, $pantalla['errores']);
         self::assertStringContainsString('2026-10-03 12:00:00', $conteos[0]);
         self::assertStringContainsString('<td>10</td>', $conteos[0]);
-        self::assertStringContainsString('Contado 7', $conteos[0]);
-        self::assertStringContainsString('stock de la hoja 9', $conteos[0]);
-        self::assertStringContainsString('Faltan 2', $conteos[0]);
+        self::assertStringContainsString('<td>A mano</td>', $conteos[0]);
+        self::assertStringContainsString('Contado 7 · Faltan 2', $conteos[0]);
         self::assertStringContainsString('hojaConteo.php?id=', $conteos[0]);
         $posicion = strpos($pantalla['html'], $conteos[0]);
         self::assertTrue(strpos($pantalla['html'], '2026-10-01 10:00:00') < $posicion && $posicion < strpos($pantalla['html'], '2026-10-05 10:00:00'));
@@ -686,6 +685,29 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertSame(1, preg_match('#<input type="checkbox" id="verConteos"#', $oculta['html']));
         self::assertSame(0, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $oculta['html']));
         self::assertStringContainsString('display:none', $this->conteos($oculta['html'])[0] ?? '');
+    }
+
+    /**
+     * @comportamiento Un ajuste antiguo activo del producto sale en el mayor en su fecha, como una línea «Ajuste» con
+     *   lo que se puso y la diferencia, sin cambiar las cuentas; uno borrado o de una hoja no sale como ajuste.
+     */
+    public function test_unAjusteAntiguoSaleEnElMayorSinCambiarSusCuentas(): void
+    {
+        $movimientos = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3)];
+        $ajustes = [
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-10-03 11:00:00', 10, -1, 9, :usuario, 'Activo')",
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-10-04 11:00:00', 10, -5, 5, :usuario, 'Borrado')",
+        ];
+        $sin = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $movimientos);
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [...$movimientos, ...$ajustes]);
+
+        $lineas = $this->conteos($con['html']);
+        self::assertCount(1, $lineas, $con['errores']);
+        self::assertStringContainsString('2026-10-03 11:00:00', $lineas[0]);
+        self::assertStringContainsString('<td>Ajuste</td>', $lineas[0]);
+        self::assertStringContainsString('Contado 9 · Faltan 1', $lineas[0]);
+        self::assertSame($this->existencias($sin['html']), $this->existencias($this->sinConteos($con['html'])));
+        self::assertSame($this->total($sin['html']), $this->total($con['html']));
     }
 
     /** @return list<string> Las filas de conteo del mayor, en orden. */
