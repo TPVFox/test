@@ -578,8 +578,8 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento Un producto contado de una hoja contada sale en el mayor en la hora de fin del conteo, entre
-     *   los movimientos: con el tipo de la hoja, lo contado y la diferencia con palabras, la existencia que lleva el
-     *   mayor en ese punto y el enlace a su hoja.
+     *   los movimientos: lo contado en la columna del stock, el tipo de la hoja, la diferencia con palabras y el
+     *   enlace a su hoja. La existencia del mayor ya la da la fila de arriba.
      */
     public function test_unConteoSaleEnElMayorConLaExistenciaDeEseMomento(): void
     {
@@ -591,9 +591,10 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         $conteos = $this->conteos($pantalla['html']);
         self::assertCount(1, $conteos, $pantalla['errores']);
         self::assertStringContainsString('2026-10-03 12:00:00', $conteos[0]);
-        self::assertStringContainsString('<td>10</td>', $conteos[0]);
+        self::assertStringContainsString('<td>7</td>', $conteos[0], 'Lo contado, en la columna del stock');
+        self::assertStringNotContainsString('<td>10</td>', $conteos[0], 'La existencia del mayor ya está en la fila de arriba');
         self::assertStringContainsString('<td>A mano</td>', $conteos[0]);
-        self::assertStringContainsString('Contado 7 · Faltan 2', $conteos[0]);
+        self::assertStringContainsString('<td>Faltan 2</td>', $conteos[0]);
         self::assertStringContainsString('hojaConteo.php?id=', $conteos[0]);
         $posicion = strpos($pantalla['html'], $conteos[0]);
         self::assertTrue(strpos($pantalla['html'], '2026-10-01 10:00:00') < $posicion && $posicion < strpos($pantalla['html'], '2026-10-05 10:00:00'));
@@ -705,7 +706,8 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertCount(1, $lineas, $con['errores']);
         self::assertStringContainsString('2026-10-03 11:00:00', $lineas[0]);
         self::assertStringContainsString('<td>Ajuste</td>', $lineas[0]);
-        self::assertStringContainsString('Contado 9 · Faltan 1', $lineas[0]);
+        self::assertStringContainsString('<td>9</td>', $lineas[0]);
+        self::assertStringContainsString('<td>Faltan 1</td>', $lineas[0]);
         self::assertSame($this->existencias($sin['html']), $this->existencias($this->sinConteos($con['html'])));
         self::assertSame($this->total($sin['html']), $this->total($con['html']));
     }
