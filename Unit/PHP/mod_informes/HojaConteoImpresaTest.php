@@ -123,11 +123,11 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
         self::assertStringNotContainsString('No queda', $html, 'Lo que no hay es un 0, sin otra casilla');
-        self::assertStringContainsString('Si no hay producto, escribe 0 en «Total»', $html);
-        self::assertStringContainsString('Ninguna casilla para rellenar se deja en blanco', $html);
-        self::assertStringContainsString('escribe NA', $html);
-        self::assertStringContainsString('una «Corregida» que no hace falta', $html, 'NA vale para cualquier casilla, no solo para el total');
-        self::assertStringContainsString('que lo tachado se siga leyendo', $html);
+        self::assertStringContainsString('Si no hay, pon 0.', $html);
+        self::assertStringContainsString('Si una casilla no se puede rellenar, pon NA.', $html, 'NA vale para cualquier casilla');
+        self::assertStringContainsString('Nada en blanco', $html);
+        self::assertStringContainsString('tacha con una raya que deje leerlo', $html);
+        self::assertLessThan(900, mb_strlen(strip_tags(substr($html, 0, strpos($html, '</table>')))), 'El protocolo, corto');
         self::assertMatchesRegularExpression('#<b>Cuenta</b>.*<b>Total</b>#s', $html, 'La cuenta en sucio y el total, en dos columnas');
         self::assertStringNotContainsString('<b>Contado</b>', $html);
     }
@@ -179,7 +179,7 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertSame(2, substr_count($html, 'Corregida:'));
         self::assertStringContainsString('Hora de fin: &nbsp;__:__', $html);
         self::assertStringNotContainsString('Imprime esta hoja', $html);
-        self::assertStringContainsString('Comprueba que la fecha y la hora de inicio', $html);
+        self::assertStringContainsString('Comprueba la fecha y la hora de inicio', $html);
     }
 
     /** @comportamiento Desde una hoja de conteo, la cabecera lleva su número, su tipo y su motivo, escapados. */
