@@ -79,8 +79,8 @@ final class HojaConteoImpresaTest extends TestCase
     }
 
     /**
-     * @comportamiento «Para contar» no lleva el stock ni nada que lo deje ver —ni el gris ni la marca de los productos
-     *   sin stock—; «Con el stock», sí.
+     * @comportamiento «Para contar» no lleva el stock; «Con el stock», sí, sin destacar ninguna fila ni columna —un
+     *   producto sin stock lleva un 0—, porque lo destacado se toma por algo que no hay que rellenar.
      */
     public function test_paraContarNoDejaVerElStock(): void
     {
@@ -95,10 +95,11 @@ final class HojaConteoImpresaTest extends TestCase
 
         self::assertStringNotContainsString('>12<', $contar);
         self::assertStringNotContainsString('Stock', $contar);
-        self::assertStringNotContainsString(HOJA_CONTEO_SIN_STOCK, $contar);
-        self::assertStringNotContainsString('S/S', $contar);
         self::assertStringContainsString('>12<', $conStock);
-        self::assertStringContainsString(HOJA_CONTEO_SIN_STOCK, $conStock);
+        self::assertStringContainsString('>0<', $conStock);
+        self::assertStringNotContainsString('S/S', $conStock);
+        self::assertSame(1, preg_match_all('#<tr nobr="true" bgcolor="(\#[0-9a-f]+)">\s*<td align="center"><font size="9">2<#', $conStock, $m));
+        self::assertSame(['#ffffff'], array_values(array_unique($m[1])), 'La fila sin stock, sin destacar');
         self::assertStringContainsString('Para contar', $contar);
         self::assertStringContainsString('Con el stock', $conStock);
     }
@@ -122,6 +123,56 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertGreaterThan(strpos($html, 'Hora de fin'), strpos($html, 'Verdura'));
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
         self::assertStringContainsString('No queda', $html);
+    }
+
+    /** @comportamiento Cada celda de las filas lleva la anchura de su encabezado: las columnas cuadran. */
+    public function test_lasColumnasCuadranConSusEncabezados(): void
+    {
+        $html = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => 'P1', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], true, ['titulo' => 'Hoja de conteo', 'total' => 1]);
+
+        preg_match('#<thead>.*?</thead>#s', $html, $cabeza);
+        preg_match_all('#<th width="(\d+)%"#', $cabeza[0], $encabezados);
+        preg_match('#<tr nobr="true" bgcolor="\#[0-9a-f]+">(.*?)</tr>#s', $html, $fila);
+        preg_match_all('#<td width="(\d+)%"#', $fila[1], $celdas);
+        self::assertNotEmpty($encabezados[1]);
+        self::assertSame($encabezados[1], $celdas[1]);
+        self::assertSame(100, array_sum(array_map('intval', $encabezados[1])));
+    }
+
+    /** @comportamiento Sin ningún producto con referencia, la columna no sale; con alguno, los que no la tienen llevan un guion. */
+    public function test_laReferenciaSaleSoloSiAlgunoLaTiene(): void
+    {
+        $sin = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => '', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], false, ['titulo' => 'Hoja de conteo', 'total' => 1]);
+        $con = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => '', 'stock' => 1.0, 'tipo' => 'unidad'],
+            ['idArticulo' => 11, 'articulo_name' => 'Ajo', 'referencia' => 'A1', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], false, ['titulo' => 'Hoja de conteo', 'total' => 2]);
+
+        self::assertStringNotContainsString('Referencia', $sin);
+        self::assertStringContainsString('Referencia', $con);
+        self::assertStringContainsString('>—<', $con);
+    }
+
+    /**
+     * @comportamiento La fecha y la hora de inicio salen ya rellenas, con un hueco al lado para corregirlas; la hora de fin,
+     *   para rellenar. El protocolo empieza por comprobarlas, no por imprimir.
+     */
+    public function test_laFechaYLaHoraDeInicioSalenRellenas(): void
+    {
+        $html = htmlHojaConteoImpresa([['familia' => 'Verdura', 'productos' => [
+            ['idArticulo' => 10, 'articulo_name' => 'Puerro', 'referencia' => '', 'stock' => 1.0, 'tipo' => 'unidad'],
+        ]]], false, ['titulo' => 'Hoja de conteo', 'total' => 1, 'fecha' => '28/11/2026', 'horaInicio' => '18:42']);
+
+        self::assertStringContainsString('28/11/2026', $html);
+        self::assertStringContainsString('18:42', $html);
+        self::assertSame(2, substr_count($html, 'Corregida:'));
+        self::assertStringContainsString('Hora de fin: &nbsp;__:__', $html);
+        self::assertStringNotContainsString('Imprime esta hoja', $html);
+        self::assertStringContainsString('Comprueba que la fecha y la hora de inicio', $html);
     }
 
     /** @comportamiento Desde una hoja de conteo, la cabecera lleva su número, su tipo y su motivo, escapados. */

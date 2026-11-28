@@ -215,13 +215,15 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
         self::assertCount(3, $productos);
     }
 
-    /** @comportamiento Desde una hoja de conteo, la hoja impresa lleva su número, y lo dice la respuesta. */
+    /** @comportamiento Desde una hoja de conteo, la hoja impresa lleva su número y, si está en conteo, su hora de inicio. */
     public function test_laHojaImpresaDeUnaHojaDeConteoLlevaSuNumero(): void
     {
-        $siembra = self::FAMILIA . ' $BDTpv->query("INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo) VALUES (NOW(), ' . $this->idTienda . ', ' . $this->idUsuario . ', \'A mano\', \'En creación\', \'Merma\')"); $ids["h"] = $BDTpv->insert_id;';
+        $siembra = self::FAMILIA . ' $BDTpv->query("INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, motivo) VALUES (NOW(), ' . $this->idTienda . ', ' . $this->idUsuario . ', \'A mano\', \'En conteo\', \'Merma\')"); $ids["h"] = $BDTpv->insert_id;'
+            . ' $BDTpv->query("UPDATE stocksRegularizaciont SET fechaInicio = \'2026-11-27 09:15:00\' WHERE id = " . $ids["h"]);';
         $hoja = $this->atender(['pulsado' => 'imprimirHojaRapidaConteoPDF', 'ids_articulos' => ':a,:b', 'id_hoja' => ':h', 'mostrar_stock' => '0'], $siembra);
 
         self::assertSame((int) $hoja['ids']['h'], $hoja['respuesta']['hoja'] ?? null, $hoja['errores']);
+        self::assertSame('27/11/2026 09:15', $hoja['respuesta']['inicio'] ?? null, 'La hoja en conteo, con su hora de inicio');
         self::assertStringStartsWith('%PDF', (string) file_get_contents($this->carpeta . '/' . basename((string) ($hoja['respuesta']['url'] ?? 'x'))));
     }
 
