@@ -15,8 +15,11 @@ use PHPUnit\Framework\TestCase;
 
 final class ConsultasSinParametrizarTest extends TestCase
 {
-    /** Las que quedan con la rama de seguridad integrada: 74 en `mod_informes` y 3 en `mod_reorganizacion`. */
-    private const MAXIMO = 77;
+    /**
+     * Las que quedan con la rama de seguridad integrada: 74 en `mod_informes` y 3 en `mod_reorganizacion`; una
+     * menos en `mod_informes` desde que la hoja de conteo impresa usa la capa de datos.
+     */
+    private const MAXIMO = 76;
 
     /** @comportamiento Las consultas montadas a mano no aumentan. */
     public function test_lasConsultasMontadasAManoNoAumentan(): void
