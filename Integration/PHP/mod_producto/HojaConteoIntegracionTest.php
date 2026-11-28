@@ -707,6 +707,34 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame(1, substr_count($buscada, 'class="check_hoja"'), 'La búsqueda encuentra la hoja por su motivo');
     }
 
+    /**
+     * @comportamiento Desde un informe, la hoja se crea en creación, de tipo «POSStock», con cada producto una vez y
+     *   el porqué de cada uno; sin productos, con otro tipo o sin la acción Crear, se rechaza.
+     */
+    public function test_laHojaSeCreaDesdeUnInformeConElPorqueDeCadaProducto(): void
+    {
+        $consultas = [
+            'hoja' => "SELECT CONCAT(estado, '|', tipoConteo) FROM stocksRegularizaciont WHERE id = (SELECT MAX(id) FROM stocksRegularizaciont)",
+            'lineas' => "SELECT GROUP_CONCAT(CONCAT(idArticulo, ':', IFNULL(porQue, '')) ORDER BY idArticulo SEPARATOR ',') FROM stocksRegularizacion WHERE idstocksRegularizaciont = (SELECT MAX(id) FROM stocksRegularizaciont)",
+        ];
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3)];
+        $bien = $this->ejecutar(['pulsado' => 'crearHojaConteoDesdeInforme', 'tipo' => 'POSStock', 'ids_articulos' => ':p1,:p2,:p1',
+            'por_que' => '{":p1": "El stock está en negativo", ":p2": "Puede haberse quedado sin stock"}'], $preparacion, true, [], $consultas);
+        $antes = $this->hojasAntes();
+        $sinProductos = $this->ejecutar(['pulsado' => 'crearHojaConteoDesdeInforme', 'tipo' => 'POSStock', 'ids_articulos' => ''], $preparacion);
+        $otroTipo = $this->ejecutar(['pulsado' => 'crearHojaConteoDesdeInforme', 'tipo' => 'Otro', 'ids_articulos' => ':p1'], $preparacion);
+        $sinAccion = $this->ejecutar(['pulsado' => 'crearHojaConteoDesdeInforme', 'tipo' => 'POSStock', 'ids_articulos' => ':p1'], [...$preparacion, $this->quitarPermiso('Crear')]);
+
+        self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
+        self::assertGreaterThan(0, (int) ($bien['respuesta']['id'] ?? 0));
+        self::assertSame('En creación|POSStock', $bien['consultas']['hoja']);
+        self::assertSame($bien['ids'][':p1'] . ':El stock está en negativo,' . $bien['ids'][':p2'] . ':Puede haberse quedado sin stock', $bien['consultas']['lineas']);
+        foreach (['sin productos' => $sinProductos, 'otro tipo' => $otroTipo, 'sin la acción' => $sinAccion] as $caso => $peticion) {
+            self::assertFalse($peticion['respuesta']['ok'] ?? false, $caso);
+        }
+        self::assertSame($antes, $this->hojasAntes(), 'Ningún rechazo deja una hoja');
+    }
+
     /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
     private function permisoAnular(int $valor): array
     {
