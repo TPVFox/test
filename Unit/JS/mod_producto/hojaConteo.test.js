@@ -241,6 +241,45 @@ describe('anular una hoja de conteo', () => {
   });
 });
 
+describe('aplicar al stock una hoja contada', () => {
+  /** @comportamiento Aplicar un producto pide confirmación y manda la línea con el motivo elegido; cancelado, nada. */
+  test('aplicar un producto, con su motivo', () => {
+    const confirmado = hojaDePrueba({ valores: { origenAplicado: 'Investigación' } });
+    const cancelado = hojaDePrueba({ valores: { origenAplicado: 'Directo' }, confirmar: false });
+
+    confirmado.contexto.aplicarConteoHoja(31);
+    confirmado.responder({ ok: true });
+    cancelado.contexto.aplicarConteoHoja(31);
+
+    expect(confirmado.peticion()).toEqual({ pulsado: 'aplicarConteoHoja', idLinea: 31, origen: 'Investigación' });
+    expect(confirmado.contexto.location.reload).toHaveBeenCalled();
+    expect(cancelado.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Aplicar la hoja manda la hoja con el motivo y, al acabar, dice cuántos aplicó y cuántos saltó. */
+  test('aplicar la hoja dice cuántos aplica y cuántos salta', () => {
+    const pagina = hojaDePrueba({ valores: { origenAplicado: 'Validación' } });
+
+    pagina.contexto.aplicarHojaConteo(12);
+    pagina.responder({ ok: true, aplicados: 3, saltados: 1 });
+
+    expect(pagina.peticion()).toEqual({ pulsado: 'aplicarHojaConteo', id: 12, origen: 'Validación' });
+    expect(pagina.contexto.alert).toHaveBeenCalledWith('Aplicados: 3. Saltados: 1.');
+    expect(pagina.contexto.location.reload).toHaveBeenCalled();
+  });
+
+  /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
+  test('un rechazo al aplicar se avisa', () => {
+    const pagina = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });
+
+    pagina.contexto.aplicarConteoHoja(31);
+    pagina.responder({ ok: false, motivo: 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.' });
+
+    expect(pagina.html['avisoHojaConteo']).toBe('El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+  });
+});
+
 /**
  * El mayor de prueba: un jQuery que apunta qué se pide a cada selector, la casilla «Ver conteos» marcada o no,
  * y la dirección de la página.
