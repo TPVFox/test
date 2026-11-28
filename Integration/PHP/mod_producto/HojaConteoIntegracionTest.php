@@ -624,8 +624,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento La hoja tiene las zonas de un albarán —el enlace de volver, la cabecera con quién la creó y, a su
-     *   lado, el resumen; añadir en bloque encima de la fila de entrada, y las líneas— y cada orden sale donde se pide:
+     * @comportamiento La hoja tiene las zonas de un albarán —el enlace de volver, la cabecera con quién la creó y, dentro
+     *   de ella, añadir en bloque; a su lado, el resumen; debajo, la fila de entrada y las líneas— y cada orden sale donde se pide:
      *   empezar al editar en creación; guardar y terminar al editar en conteo. El resumen cuenta productos, contados,
      *   sin contar, faltan y sobran.
      */
@@ -642,8 +642,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('Volver', $contada);
         self::assertStringContainsString('Creado por', $enCreacion);
         self::assertStringContainsString('id="idsHojaConteo"', $enCreacion);
-        self::assertLessThan(strpos($enCreacion, 'id="idsHojaConteo"'), strpos($enCreacion, 'id="resumenHojaConteo"'), 'El resumen, arriba, al lado de la cabecera');
-        self::assertLessThan(strpos($enCreacion, 'id="Row0"'), strpos($enCreacion, 'id="idsHojaConteo"'), 'Añadir en bloque, encima de la fila de entrada');
+        self::assertLessThan(strpos($enCreacion, 'id="resumenHojaConteo"'), strpos($enCreacion, 'id="idsHojaConteo"'), 'Añadir en bloque, dentro de la cabecera, antes del resumen de su lado');
+        self::assertLessThan(strpos($enCreacion, 'id="Row0"'), strpos($enCreacion, 'id="resumenHojaConteo"'), 'El resumen, arriba, antes de la fila de entrada');
         self::assertStringContainsString('placeholder="Contado"', $enConteo);
         self::assertStringContainsString('empezarHojaConteo(', $enCreacion);
         self::assertStringNotContainsString('Dar por terminada', $enCreacion);
