@@ -624,8 +624,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento La hoja tiene las zonas de un albarán —la cabecera con quién la creó, el bloque de añadir al
-     *   lado, las líneas y el pie— y cada orden sale donde se pide: empezar al editar en creación; guardar y terminar
+     * @comportamiento La hoja tiene las zonas de un albarán —el enlace de volver, la cabecera con quién la creó, el
+     *   bloque de añadir al lado, las líneas y el pie— y cada orden sale donde se pide: empezar al editar en creación; guardar y terminar
      *   al editar en conteo. El pie resume productos, contados, sin contar, faltan y sobran.
      */
     public function test_laHojaTieneLasZonasDeUnAlbaranYSuResumen(): void
@@ -637,6 +637,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             ...$this->hoja('Contada', [':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 6, 'estado' => 'Contado']]),
             "UPDATE stocksRegularizacion SET stockModif = stockFinal - stockActual WHERE idstocksRegularizaciont = :h"], ['id' => ':h']);
 
+        self::assertStringContainsString('Volver', $enCreacion, 'El enlace de volver de los documentos');
+        self::assertStringContainsString('Volver', $contada);
         self::assertStringContainsString('Creado por', $enCreacion);
         self::assertStringContainsString('div_adjunto', $enCreacion);
         self::assertStringContainsString('id="idsHojaConteo"', $enCreacion);
