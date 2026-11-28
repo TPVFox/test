@@ -330,6 +330,18 @@ final class FichaProductosIntegracionTest extends CasoIntegracion
         return "INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('{$nombre}', '{$nombre}', 'B00000000', 'Calle Mayor 1', '2026-01-01', 'activo')";
     }
 
+    /** @comportamiento La ficha avisa, bajo el stock, de los aplicados abiertos del producto: su diferencia, su fecha y su motivo. */
+    public function test_laFichaAvisaDeLosAplicadosAbiertos(): void
+    {
+        $ficha = $this->pintar(['id' => ':p1'], [], [...$this->producto('Kiwi'),
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen) VALUES (:p1, :tienda, '2026-11-20 10:00:00', 5, -2, 3, :usuario, 'Activo', 'Investigación')"]);
+
+        self::assertStringContainsString('Aplicado abierto', $ficha['html'], $ficha['errores']);
+        self::assertStringContainsString('Faltan 2', $ficha['html']);
+        self::assertStringContainsString('20/11/2026', $ficha['html']);
+        self::assertStringContainsString('Investigación', $ficha['html']);
+    }
+
     /** @return list<string> Un albarán de compra del primer proveedor sembrado, con una línea del último producto al coste dado. */
     private function compra(float $coste): array
     {

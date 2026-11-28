@@ -173,6 +173,25 @@ final class MantenimientoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Regenerar el stock suma a los documentos los aplicados abiertos del producto, una vez cada uno: ni
+     *   los borrados ni los conteos de una hoja.
+     */
+    public function test_regenerarSumaLosAplicadosAbiertos(): void
+    {
+        $regenerar = $this->ejecutar(['pulsado' => 'generastock', 'inicial' => '0', 'pagina' => '100000', 'totalProductos' => '1'], [
+            ...$this->producto('Con aplicados', 0),
+            'INSERT INTO articulosStocks (idArticulo, idTienda, stockOn, stockMin, stockMax) VALUES (:p1, ' . $this->idTienda . ', 9, 0, 0)',
+            $this->entrada(':p1', 4, $this->idTienda),
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:p1, " . $this->idTienda . ", NOW(), 4, -1, 3, :usuario, 'Activo')",
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:p1, " . $this->idTienda . ", NOW(), 4, -5, 0, :usuario, 'Borrado')",
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), " . $this->idTienda . ", :usuario, 'A mano', 'Contada');"
+                . " INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockModif, stockFinal, estado) VALUES (LAST_INSERT_ID(), :p1, " . $this->idTienda . ", 4, 3, 7, 'Contado')",
+        ], true, ['existencia' => 'SELECT ROUND(stockOn, 2) FROM articulosStocks WHERE idArticulo = :p1 AND idTienda = ' . $this->idTienda], $this->idTienda);
+
+        self::assertSame('3.00', $regenerar['consultas']['existencia'], 'La entrada de 4 y el aplicado abierto de -1');
+    }
+
+    /**
      * @estado rojo
      * @codigo-afectado modulos/mod_reorganizacion/tareas.php:1-42
      *

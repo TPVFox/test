@@ -735,6 +735,114 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame($antes, $this->hojasAntes(), 'Ningún rechazo deja una hoja');
     }
 
+    /**
+     * @comportamiento Aplicar un producto contado suma la diferencia del conteo al stock de hoy —no pone lo contado—, y
+     *   deja un aplicado abierto, sin hoja, con su motivo y el conteo del que sale.
+     */
+    public function test_aplicarSumaLaDiferenciaDelConteoAlStockDeHoy(): void
+    {
+        // Se contaron 3 con 5 en el programa (faltan 2); desde entonces el stock subió a 8 por otras entradas.
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Investigación'],
+            [...$this->producto('Kiwi', 8), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])], true, [], [
+                'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                'aplicado' => "SELECT CONCAT(estado, '|', IFNULL(idstocksRegularizaciont, 'sin hoja'), '|', origen, '|', idConteo = :l1, '|', stockModif, '|', idUsuario) FROM stocksRegularizacion WHERE idArticulo = :p1 AND idConteo IS NOT NULL",
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame(6.0, (float) $peticion['consultas']['stock']);
+        self::assertSame('Activo|sin hoja|Investigación|1|-2.000000|' . $this->idUsuario, $peticion['consultas']['aplicado']);
+    }
+
+    /**
+     * @comportamiento No se aplica un conteo ya aplicado, el de un producto con un aplicado abierto, el de una hoja que no
+     *   está contada ni el que no tiene diferencia; ni sin sesión o sin el permiso de regularizar. Nada cambia.
+     */
+    public function test_aplicarSeRechazaSinCambiarNada(): void
+    {
+        $contada = fn (float $final) => [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => $final, 'estado' => 'Contado']])];
+        $consultas = ['stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1'];
+        $casos = [
+            'ya aplicado' => [[...$contada(3), "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idConteo) VALUES (:p1, :tienda, NOW(), 5, -2, 3, :usuario, 'Borrado', 'Directo', :l1)"], true],
+            'aplicado abierto del producto' => [[...$contada(3), $this->ajusteAntiguo()], true],
+            'hoja en conteo' => [[...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Sin contar']])], true],
+            'sin diferencia' => [$contada(5), true],
+            'sin el permiso de regularizar' => [[...$contada(3), "UPDATE permisos SET permiso = 0 WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaProductos.php' AND accion = 'regularizar'"], true],
+            'sin sesión' => [$contada(3), false],
+        ];
+        foreach ($casos as $caso => [$preparacion, $conSesion]) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'], $preparacion, $conSesion, [], $consultas);
+
+            self::assertFalse($peticion['respuesta']['ok'] ?? false, $caso);
+            self::assertSame(5.0, (float) $peticion['consultas']['stock'], $caso);
+        }
+    }
+
+    /**
+     * @comportamiento Aplicar la hoja crea un aplicado por cada producto que se puede aplicar, y salta los que no tienen
+     *   diferencia o ya tienen un aplicado abierto; dice cuántos aplica y cuántos salta.
+     */
+    public function test_aplicarLaHojaAplicaCadaProductoYSaltaLosQueNoSePueden(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarHojaConteo', 'id' => ':h', 'origen' => 'Validación'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 2),
+                "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:p3, :tienda, NOW(), 2, 0, 2, :usuario, 'Activo')",
+                ...$this->hoja('Contada', [':p1', ':p2', ':p3'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 2, 'stockFinal' => 4, 'estado' => 'Contado']])], true, [], [
+                'kiwi' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                'higo' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p3',
+                'aplicados' => 'SELECT COUNT(*) FROM stocksRegularizacion WHERE idConteo IN (:l1, :l2, :l3)',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame([1, 2], [$peticion['respuesta']['aplicados'] ?? null, $peticion['respuesta']['saltados'] ?? null]);
+        self::assertSame(3.0, (float) $peticion['consultas']['kiwi']);
+        self::assertSame(2.0, (float) $peticion['consultas']['higo'], 'Con un aplicado abierto, se salta');
+        self::assertSame('1', $peticion['consultas']['aplicados']);
+    }
+
+    /**
+     * @comportamiento El modal de la ficha registra siempre el conteo, como una hoja «Ficha» contada; con el permiso de
+     *   regularizar, además lo aplica, como Directo; sin él, o con un aplicado abierto del producto, no toca el stock.
+     */
+    public function test_elModalRegistraElConteoYConElPermisoLoAplica(): void
+    {
+        $consultas = [
+            'hoja' => "SELECT CONCAT(h.tipoConteo, '|', h.estado, '|', r.estado, '|', r.stockActual, '|', r.stockFinal) FROM stocksRegularizaciont h JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = h.id WHERE r.idArticulo = :p1 ORDER BY h.id DESC LIMIT 1",
+            'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+            'aplicado' => "SELECT CONCAT(origen, '|', stockModif) FROM stocksRegularizacion WHERE idArticulo = :p1 AND idConteo IS NOT NULL",
+        ];
+        $conPermiso = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'], $this->producto('Kiwi', 5), true, [], $consultas);
+        $sinPermiso = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'],
+            [...$this->producto('Kiwi', 5), "UPDATE permisos SET permiso = 0 WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaProductos.php' AND accion = 'regularizar'"], true, [], $consultas);
+        $conAbierto = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'], [...$this->producto('Kiwi', 5), $this->ajusteAntiguo()], true, [], $consultas);
+
+        self::assertSame('Ficha|Contada|Contado|5.000000|8.000000', $conPermiso['consultas']['hoja'], $conPermiso['errores']);
+        self::assertSame(8.0, (float) $conPermiso['consultas']['stock']);
+        self::assertSame('Directo|3.000000', $conPermiso['consultas']['aplicado']);
+        self::assertSame('Ficha|Contada|Contado|5.000000|8.000000', $sinPermiso['consultas']['hoja']);
+        self::assertSame(5.0, (float) $sinPermiso['consultas']['stock']);
+        self::assertNull($sinPermiso['consultas']['aplicado']);
+        self::assertSame(5.0, (float) $conAbierto['consultas']['stock'], 'Con un aplicado abierto, no se aplica otro');
+        self::assertNull($conAbierto['consultas']['aplicado']);
+    }
+
+    /**
+     * @comportamiento Los aplicados abiertos se ven en su vista de la lista, con su motivo y sus días; y la hoja contada
+     *   ofrece aplicar cada producto y la hoja entera.
+     */
+    public function test_losAplicadosAbiertosSeVenYLaHojaOfreceAplicar(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen) VALUES (:pN, :tienda, DATE_SUB(NOW(), INTERVAL 3 DAY), 5, -1, 4, :usuario, 'Activo', 'Investigación')",
+            ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])];
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
+        $hoja = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h']);
+
+        self::assertStringContainsString('Aplicados abiertos', $lista);
+        self::assertStringContainsString('<td>Investigación</td>', $lista);
+        self::assertStringContainsString('<td>3</td>', $lista, 'Los días que lleva abierto');
+        self::assertStringContainsString('aplicarConteoHoja(', $hoja);
+        self::assertStringContainsString('aplicarHojaConteo(', $hoja);
+    }
+
     /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
     private function permisoAnular(int $valor): array
     {
