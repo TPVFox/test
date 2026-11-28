@@ -302,11 +302,11 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $ajustes = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
 
         self::assertStringContainsString('Hojas de conteo', $pantalla);
-        self::assertStringContainsString('<td>En conteo</td>', $pantalla);
+        self::assertStringContainsString('<td>En conteo <a title="Imprimir hoja"', $pantalla);
         self::assertStringContainsString('hojaConteo.php?id=', $pantalla);
         self::assertStringNotContainsString('borrarAjusteAntiguo(', $pantalla);
         self::assertStringContainsString('borrarAjusteAntiguo(', $ajustes);
-        self::assertStringNotContainsString('<td>En conteo</td>', $ajustes);
+        self::assertStringNotContainsString('title="Ver hoja"', $ajustes);
     }
 
     /** @comportamiento La hoja enseña sus productos, con el nombre escrito como texto, y en conteo la caja de lo contado. */
@@ -574,7 +574,10 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
      */
     public function test_laListaTieneLasZonasDeLaListaDeAlbaranes(): void
     {
-        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
+        // La base de pruebas puede tener hojas de otras revisiones: dentro de la transacción del caso, que se deshace
+        // al terminar, se quitan, para que la lista enseñe solo las del caso.
+        $sinHojas = ['DELETE FROM stocksRegularizacion WHERE idstocksRegularizaciont IS NOT NULL', 'DELETE FROM stocksRegularizaciont'];
+        $preparacion = [...$sinHojas, ...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
             ...$this->permisoAnular(1)];
         $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
         $sinPermisos = $this->pintar('ListaArticulosRegularizacion.php', [...$preparacion, $this->quitarPermiso('Crear'), $this->quitarPermiso('Contar'), ...$this->permisoAnular(0)]);
