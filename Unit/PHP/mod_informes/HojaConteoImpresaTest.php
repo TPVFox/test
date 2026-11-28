@@ -124,6 +124,10 @@ final class HojaConteoImpresaTest extends TestCase
         self::assertGreaterThan(strpos($html, 'Puerro'), strpos($html, 'Firma'));
         self::assertStringNotContainsString('No queda', $html, 'Lo que no hay es un 0, sin otra casilla');
         self::assertStringContainsString('Si no hay, escribe 0', $html);
+        self::assertStringContainsString('si no puedes contarlo, escribe NA', $html);
+        self::assertStringContainsString('que lo tachado se siga leyendo', $html);
+        self::assertMatchesRegularExpression('#<b>Cuenta</b>.*<b>Total</b>#s', $html, 'La cuenta en sucio y el total, en dos columnas');
+        self::assertStringNotContainsString('<b>Contado</b>', $html);
     }
 
     /** @comportamiento Cada celda de las filas lleva la anchura de su encabezado: las columnas cuadran. */
