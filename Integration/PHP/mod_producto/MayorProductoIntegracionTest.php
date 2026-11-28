@@ -576,6 +576,148 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('mayor999.pdf', (string) (json_decode($pantalla['html'], true)['fichero'] ?? ''));
     }
 
+    /**
+     * @comportamiento Un producto contado de una hoja contada sale en el mayor en la hora de fin del conteo, entre
+     *   los movimientos: con lo contado, el stock de la hoja, la diferencia con palabras y la existencia que lleva
+     *   el mayor en ese punto, y el enlace a su hoja.
+     */
+    public function test_unConteoSaleEnElMayorConLaExistenciaDeEseMomento(): void
+    {
+        $pantalla = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3),
+            ...$this->hojaContada('2026-10-03 12:00:00', 9, 7),
+        ]);
+
+        $conteos = $this->conteos($pantalla['html']);
+        self::assertCount(1, $conteos, $pantalla['errores']);
+        self::assertStringContainsString('2026-10-03 12:00:00', $conteos[0]);
+        self::assertStringContainsString('<td>10</td>', $conteos[0]);
+        self::assertStringContainsString('Contado 7', $conteos[0]);
+        self::assertStringContainsString('stock de la hoja 9', $conteos[0]);
+        self::assertStringContainsString('Faltan 2', $conteos[0]);
+        self::assertStringContainsString('hojaConteo.php?id=', $conteos[0]);
+        $posicion = strpos($pantalla['html'], $conteos[0]);
+        self::assertTrue(strpos($pantalla['html'], '2026-10-01 10:00:00') < $posicion && $posicion < strpos($pantalla['html'], '2026-10-05 10:00:00'));
+        self::assertSame('', $pantalla['errores']);
+    }
+
+    /** @comportamiento Los conteos no cambian la existencia, los subtotales ni el total del mayor. */
+    public function test_losConteosNoCambianLasCuentasDelMayor(): void
+    {
+        $movimientos = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-11-05 10:00:00', 3)];
+        $sin = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-11-30'], $movimientos);
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-11-30'],
+            [...$movimientos, ...$this->hojaContada('2026-10-20 12:00:00', 10, 12), ...$this->hojaContada('2026-11-10 12:00:00', 7, 4)]);
+
+        self::assertCount(2, $this->conteos($con['html']));
+        self::assertSame($this->existencias($sin['html']), $this->existencias($this->sinConteos($con['html'])));
+        self::assertSame($this->total($sin['html']), $this->total($con['html']));
+        self::assertSame(substr_count($sin['html'], '<b>Subtotal</b>'), substr_count($con['html'], '<b>Subtotal</b>'));
+    }
+
+    /**
+     * @comportamiento Solo salen los productos contados de una hoja contada, del producto y entre las dos fechas:
+     *   ni los sin contar o borrados, ni los de una hoja en creación, en conteo o anulada.
+     */
+    public function test_soloSalenLosConteosDeUnaHojaContada(): void
+    {
+        $pantalla = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10),
+            ...$this->hojaContada('2026-10-10 12:00:00', 10, 8),
+            ...$this->hojaContada('2026-10-11 12:00:00', 10, 8, 'En conteo'),
+            ...$this->hojaContada('2026-10-12 12:00:00', 10, 8, 'Anulada', 'Borrado'),
+            ...$this->hojaContada('2026-10-13 12:00:00', 10, 8, 'En creación'),
+            ...$this->hojaContada('2026-10-14 12:00:00', 10, null, 'Contada', 'Sin contar'),
+            ...$this->hojaContada('2026-10-15 12:00:00', 10, 8, 'Contada', 'Borrado'),
+            ...$this->hojaContada('2026-11-02 12:00:00', 10, 8),
+            ...$this->producto('Pera'), ...$this->hojaContada('2026-10-16 12:00:00', 10, 8),
+        ]);
+
+        $conteos = $this->conteos($pantalla['html']);
+        self::assertCount(1, $conteos, $pantalla['errores']);
+        self::assertStringContainsString('2026-10-10 12:00:00', $conteos[0]);
+    }
+
+    /** @comportamiento Cada conteo sale en su mes, antes del subtotal de ese mes. */
+    public function test_cadaConteoSaleAntesDelSubtotalDeSuMes(): void
+    {
+        $pantalla = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-11-30'], [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-11-02 10:00:00', 3),
+            ...$this->hojaContada('2026-10-20 12:00:00', 10, 10), ...$this->hojaContada('2026-11-10 12:00:00', 7, 7),
+        ]);
+
+        $html = $pantalla['html'];
+        $subtotales = [];
+        $desde = 0;
+        while (($posicion = strpos($html, '<b>Subtotal</b>', $desde)) !== false) {
+            $subtotales[] = $posicion;
+            $desde = $posicion + 1;
+        }
+        self::assertCount(2, $subtotales);
+        self::assertLessThan($subtotales[0], strpos($html, '2026-10-20 12:00:00'));
+        self::assertGreaterThan($subtotales[0], strpos($html, '2026-11-10 12:00:00'));
+        self::assertLessThan($subtotales[1], strpos($html, '2026-11-10 12:00:00'));
+    }
+
+    /** @comportamiento Sin movimientos entre las dos fechas, los conteos salen igual. */
+    public function test_sinMovimientosLosConteosSalenIgual(): void
+    {
+        $pantalla = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [
+            ...$this->producto('Kiwi'), ...$this->hojaContada('2026-10-10 12:00:00', 4, 6),
+        ]);
+
+        $conteos = $this->conteos($pantalla['html']);
+        self::assertCount(1, $conteos, $pantalla['errores']);
+        self::assertStringContainsString('Sobran 2', $conteos[0]);
+    }
+
+    /**
+     * @comportamiento La casilla «Ver conteos» sale marcada al abrir el mayor; con `verConteos=0` en la dirección,
+     *   desmarcada y con las líneas de conteo ocultas.
+     */
+    public function test_laCasillaVerConteosOcultaLasLineasDeConteo(): void
+    {
+        $preparacion = [...$this->producto('Kiwi'), ...$this->hojaContada('2026-10-10 12:00:00', 4, 6)];
+        $marcada = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $preparacion);
+        $oculta = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31', 'verConteos' => '0'], $preparacion);
+
+        self::assertSame(1, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $marcada['html']));
+        self::assertStringNotContainsString('display:none', $this->conteos($marcada['html'])[0] ?? 'sin conteo');
+        self::assertSame(1, preg_match('#<input type="checkbox" id="verConteos"#', $oculta['html']));
+        self::assertSame(0, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $oculta['html']));
+        self::assertStringContainsString('display:none', $this->conteos($oculta['html'])[0] ?? '');
+    }
+
+    /** @return list<string> Las filas de conteo del mayor, en orden. */
+    private function conteos(string $html): array
+    {
+        preg_match_all('#<tr class="filaConteo[^"]*"[^>]*>.*?</tr>#s', $html, $m);
+
+        return $m[0];
+    }
+
+    private function sinConteos(string $html): string
+    {
+        return (string) preg_replace('#<tr class="filaConteo[^"]*"[^>]*>.*?</tr>#s', '', $html);
+    }
+
+    /**
+     * Una hoja con un producto, el último sembrado: por defecto, contada y con el producto contado. La hoja se
+     * guarda en una variable de la conexión, porque el guion no le da nombre.
+     *
+     * @return list<string>
+     */
+    private function hojaContada(string $fin, float $stockHoja, ?float $contado, string $estado = 'Contada', string $estadoProducto = 'Contado'): array
+    {
+        $final = $contado === null ? 'NULL' : (string) $contado;
+
+        return [
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, fechaInicio, fechaFinal, estado) VALUES ('{$fin}', :tienda, :usuario, 'A mano', '{$fin}', '{$fin}', '{$estado}')",
+            'SET @hoja = LAST_INSERT_ID()',
+            "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, estado) VALUES (@hoja, :pN, :tienda, {$stockHoja}, {$final}, '{$estadoProducto}')",
+        ];
+    }
+
     /** @return list<string> La existencia de cada fila de movimiento, en orden. */
     private function existencias(string $html): array
     {

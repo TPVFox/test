@@ -187,6 +187,87 @@ describe('añadir en bloque a la hoja de conteo', () => {
   });
 });
 
+describe('anular una hoja de conteo', () => {
+  /** @comportamiento Anular pide confirmación; confirmado, manda la orden con la hoja y recarga; cancelado, no manda nada. */
+  test('anular con confirmación', () => {
+    const confirmado = hojaDePrueba();
+    const cancelado = hojaDePrueba({ confirmar: false });
+
+    confirmado.contexto.anularHojaConteo(12);
+    confirmado.responder({ ok: true });
+    cancelado.contexto.anularHojaConteo(12);
+
+    expect(confirmado.peticion()).toEqual({ pulsado: 'anularHojaConteo', id: 12 });
+    expect(confirmado.contexto.location.reload).toHaveBeenCalled();
+    expect(cancelado.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Si se rechaza, se dice por qué y no se recarga. */
+  test('un rechazo al anular se avisa', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.anularHojaConteo(12);
+    pagina.responder({ ok: false, motivo: 'Solo se anula una hoja en creación, en conteo o contada.' });
+
+    expect(pagina.contexto.alert).toHaveBeenCalledWith('Solo se anula una hoja en creación, en conteo o contada.');
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * El mayor de prueba: un jQuery que apunta qué se pide a cada selector, la casilla «Ver conteos» marcada o no,
+ * y la dirección de la página.
+ */
+function mayorDePrueba({ marcada = true } = {}) {
+  const mayor = { llamadas: [], destino: '' };
+  const $ = (selector) => new Proxy({}, {
+    get: (_, metodo) => (...argumentos) => {
+      mayor.llamadas.push({ selector, metodo, argumentos });
+      return metodo === 'is' ? marcada : undefined;
+    },
+  });
+  const cajas = {
+    id_producto: { value: '12' }, fecha_inicial: { value: '2026-10-01' }, fecha_final: { value: '2026-10-31' }, verConteos: { checked: marcada },
+  };
+  mayor.contexto = cargarScriptGlobal(FUNCIONES, {
+    $, jQuery: $, alert: jest.fn(), confirm: jest.fn(() => true), console: { log() {} },
+    document: { getElementById: (id) => cajas[id] },
+    window: { location: 'http://tienda/modulos/mod_producto/DetalleMayor.php?idArticulo=12&fecha_inicial=2026-10-01&fecha_final=2026-10-31' },
+    location: { replace: (destino) => { mayor.destino = destino; } },
+    id: 12, fechaInicio: '2026-10-01', fechaFin: '2026-10-31',
+  });
+  vm.runInContext(fs.readFileSync(ACCIONES, 'utf8'), mayor.contexto, { filename: ACCIONES });
+  return mayor;
+}
+
+describe('la casilla «Ver conteos» del mayor', () => {
+  /** @comportamiento Marcada, enseña las líneas de conteo; desmarcada, las oculta, sin volver a buscar. */
+  test('oculta y enseña las líneas de conteo', () => {
+    const marcada = mayorDePrueba();
+    const desmarcada = mayorDePrueba({ marcada: false });
+
+    marcada.contexto.verConteosMayor();
+    desmarcada.contexto.verConteosMayor();
+
+    expect(marcada.llamadas).toContainEqual({ selector: '.filaConteo', metodo: 'show', argumentos: [] });
+    expect(desmarcada.llamadas).toContainEqual({ selector: '.filaConteo', metodo: 'hide', argumentos: [] });
+    expect(marcada.destino).toBe('');
+  });
+
+  /** @comportamiento Al buscar, la dirección lleva `verConteos=0` solo con la casilla desmarcada. */
+  test('buscar conserva lo elegido en la casilla', () => {
+    const marcada = mayorDePrueba();
+    const desmarcada = mayorDePrueba({ marcada: false });
+
+    marcada.contexto.rehacerMayor();
+    desmarcada.contexto.rehacerMayor();
+
+    expect(marcada.destino).not.toContain('verConteos');
+    expect(desmarcada.destino).toContain('&verConteos=0');
+    expect(desmarcada.destino).toContain('idArticulo=12&fecha_inicial=2026-10-01&fecha_final=2026-10-31');
+  });
+});
+
 describe('los ajustes antiguos de la lista de hojas', () => {
   /** @comportamiento Borrar un ajuste pide confirmación; confirmado, manda la orden y recarga. */
   test('borrar con confirmación', () => {

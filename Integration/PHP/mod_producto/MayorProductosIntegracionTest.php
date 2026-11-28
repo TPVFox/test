@@ -400,6 +400,32 @@ final class MayorProductosIntegracionTest extends CasoIntegracion
         self::assertSame(['3.63', '2.42'], array_slice($this->total($pantalla['html']), 2, 2));
     }
 
+    /**
+     * @comportamiento El mayor de `mod_productos` enseña los conteos como el de `mod_producto`: en su sitio, con lo
+     *   contado, el stock de la hoja, la diferencia y la existencia del mayor, sin cambiar sus cuentas, y con la
+     *   casilla que los oculta.
+     */
+    public function test_losConteosSalenComoEnElMayorDeMod_producto(): void
+    {
+        $movimientos = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3)];
+        $conteo = [
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, fechaInicio, fechaFinal, estado) VALUES ('2026-10-03 12:00:00', :tienda, :usuario, 'A mano', '2026-10-03 12:00:00', '2026-10-03 12:00:00', 'Contada')",
+            'SET @hoja = LAST_INSERT_ID()',
+            "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, estado) VALUES (@hoja, :pN, :tienda, 9, 7, 'Contado')",
+        ];
+        $sin = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $movimientos);
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [...$movimientos, ...$conteo]);
+        $oculta = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31', 'verConteos' => '0'], [...$movimientos, ...$conteo]);
+
+        preg_match_all('#<tr class="filaConteo[^"]*"[^>]*>.*?</tr>#s', $con['html'], $m);
+        self::assertCount(1, $m[0], $con['errores']);
+        self::assertStringContainsString('<td>10</td>', $m[0][0]);
+        self::assertStringContainsString('Faltan 2', $m[0][0]);
+        self::assertSame($this->total($sin['html']), $this->total($con['html']));
+        self::assertSame(1, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $con['html']));
+        self::assertSame(0, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $oculta['html']));
+    }
+
     /** @return list<string> La existencia de cada fila de movimiento, en orden. */
     private function existencias(string $html): array
     {

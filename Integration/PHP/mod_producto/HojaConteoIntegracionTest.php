@@ -478,6 +478,99 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('borrarAjusteAntiguo(', $pantalla);
     }
 
+    /**
+     * @comportamiento Anular una hoja en creación, en conteo o contada la deja «Anulada», con quién y cuándo, y sus
+     *   productos «Borrado», con lo contado; no se borra ninguna fila.
+     */
+    public function test_anularUnaHojaLaDejaAnuladaSinBorrarNada(): void
+    {
+        foreach (['En creación', 'En conteo', 'Contada'] as $estado) {
+            $peticion = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'],
+                [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3),
+                    ...$this->hoja($estado, [':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['estado' => 'Borrado']]),
+                    ...$this->permisoAnular(1)], true, [], [
+                    'estado' => "SELECT CONCAT(estado, '|', modify_by, '|', fechaModificacion IS NOT NULL) FROM stocksRegularizaciont WHERE id = :h",
+                    'kiwi' => "SELECT CONCAT(estado, '|', stockFinal) FROM stocksRegularizacion WHERE id = :l1",
+                    'pera' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2',
+                    'filas' => 'SELECT COUNT(*) FROM stocksRegularizacion WHERE idstocksRegularizaciont = :h',
+                ]);
+
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $estado . ' ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame('Anulada|' . $this->idUsuario . '|1', $peticion['consultas']['estado'], $estado);
+            self::assertSame('Borrado|4.000000', $peticion['consultas']['kiwi'], $estado);
+            self::assertSame('Borrado', $peticion['consultas']['pera'], $estado);
+            self::assertSame('2', $peticion['consultas']['filas'], $estado);
+        }
+    }
+
+    /**
+     * @comportamiento Una hoja ya anulada no se vuelve a anular, y sin sesión o sin la acción `Anular` no se anula
+     *   ninguna: se dice por qué y nada cambia, tampoco los productos de otra hoja.
+     */
+    public function test_anularSeRechazaSiYaEstaAnuladaOSinSesionOSinLaAccion(): void
+    {
+        $otra = "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, estado) VALUES (:h, :p1, :tienda, 5, 4, 'Contado')";
+        $consultas = [
+            'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+            'otra' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1',
+        ];
+        $casos = [
+            'ya anulada' => [[...$this->producto('Kiwi', 5), ...$this->hoja('Anulada', [':p1'], [['estado' => 'Borrado']]), ...$this->permisoAnular(1)], true, 'Anulada'],
+            'sin sesión' => [[...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']])], false, 'Contada'],
+            'sin la acción' => [[...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]), ...$this->permisoAnular(0)], true, 'Contada'],
+        ];
+        foreach ($casos as $caso => [$preparacion, $conSesion, $queda]) {
+            $peticion = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'], $preparacion, $conSesion, [], $consultas);
+
+            self::assertFalse($peticion['respuesta']['ok'] ?? false, $caso);
+            self::assertSame($queda, $peticion['consultas']['estado'], $caso);
+        }
+
+        $deOtra = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', []), $otra, ...$this->hoja('En creación', []), ...$this->permisoAnular(1)], true, [], $consultas);
+        self::assertTrue($deOtra['respuesta']['ok'] ?? null, $deOtra['errores'] . json_encode($deOtra['respuesta']));
+        self::assertSame('Contado', $deOtra['consultas']['otra']);
+    }
+
+    /** @comportamiento Anular una hoja no cambia el stock del programa. */
+    public function test_anularNoCambiaElStock(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 2, 'estado' => 'Contado']]), ...$this->permisoAnular(1)], true, [], [
+                'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores']);
+        self::assertSame(5.0, (float) $peticion['consultas']['stock']);
+    }
+
+    /**
+     * @comportamiento La hoja en creación, en conteo o contada, y cada hoja de la lista, ofrecen anular; una hoja
+     *   anulada se ve sin editar y sin botones de orden.
+     */
+    public function test_laHojaYLaListaOfrecenAnularYUnaAnuladaNoSeEdita(): void
+    {
+        foreach (['En creación', 'En conteo', 'Contada'] as $estado) {
+            $hoja = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja($estado, [':p1']), ...$this->permisoAnular(1)], ['id' => ':h']);
+            self::assertStringContainsString('anularHojaConteo(', $hoja, $estado);
+        }
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1']), ...$this->permisoAnular(1)]);
+        $anulada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Anulada', [':p1'], [['estado' => 'Borrado']]), ...$this->permisoAnular(1)], ['id' => ':h']);
+
+        self::assertStringContainsString('anularHojaConteo(', $lista);
+        self::assertStringContainsString('Anulada', $anulada);
+        self::assertStringNotContainsString('anularHojaConteo(', $anulada);
+        self::assertStringNotContainsString('name="contado[', $anulada);
+        self::assertStringNotContainsString('Guardar (Alt+G)', $anulada);
+    }
+
+    /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
+    private function permisoAnular(int $valor): array
+    {
+        return ["DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'hojaConteo.php' AND accion = 'Anular'",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'hojaConteo.php', 'Anular', {$valor})"];
+    }
+
     /** Un ajuste antiguo: una regularización activa del último producto, sin hoja. */
     private function ajusteAntiguo(): string
     {
