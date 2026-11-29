@@ -32,7 +32,7 @@ test.describe('Incidencias — peticiones de fondo con sesión', () => {
     const cuerpo = await respuesta.json();
     expect(cuerpo.datos).toBe('{"vista":"listado Incidencias"}');
     expect(cuerpo.html).toContain('id="inci_mensaje"');
-    expect(cuerpo.html).toContain('id="inci_estado" value="No resuelto" readonly=""');
+    expect(cuerpo.html).toContain('id="inci_estado" value="Abierta" readonly=""');
     expect(cuerpo.html).not.toContain('usuarioSelec');
   });
 

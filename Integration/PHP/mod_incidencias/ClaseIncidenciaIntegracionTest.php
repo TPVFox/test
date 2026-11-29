@@ -76,7 +76,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
             $estados[$codigo] = $this->fila($respuesta['id'])['estado'];
         }
 
-        self::assertSame(['0' => 'No resuelto', '1' => 'Resuelto', '2' => 'Pendiente', '9' => 'No resuelto'], $estados);
+        self::assertSame(['0' => 'Abierta', '1' => 'Resuelta', '2' => 'En espera', '9' => 'Abierta'], $estados);
     }
 
     /** @comportamiento Dos incidencias nuevas dadas de alta con la misma clase toman números seguidos. */
@@ -153,7 +153,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
         $deEstaPrueba = array_filter($listado['NItems'], static fn ($fila) => in_array((int) $fila['num_incidencia'], [$numero, $otro], true));
         self::assertCount(2, $deEstaPrueba);
         $deLaPrimera = array_values(array_filter($deEstaPrueba, static fn ($fila) => (int) $fila['num_incidencia'] === $numero));
-        self::assertSame(['Resuelta ya', 'Resuelto'], [$deLaPrimera[0]['mensaje'], $deLaPrimera[0]['estado']]);
+        self::assertSame(['Resuelta ya', 'Resuelta'], [$deLaPrimera[0]['mensaje'], $deLaPrimera[0]['estado']]);
         self::assertArrayHasKey('nombre', $deLaPrimera[0]);
     }
 

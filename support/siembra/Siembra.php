@@ -858,7 +858,7 @@ final class Siembra
     public function incidencia(string $dedonde, array $datos, string $mensaje, array $opciones = []): int
     {
         $numero = $this->siguienteNumero('modulo_incidencia', 'num_incidencia');
-        $estado = $opciones['estado'] ?? 'No resuelto';
+        $estado = $opciones['estado'] ?? 'Abierta';
         $fecha = $this->momento($opciones['fecha'] ?? '2026-01-01');
         // Como la deja el alta: el documento, si el identificador es un número mayor que cero, y el responsable,
         // en sus columnas; y la cabecera de la incidencia.

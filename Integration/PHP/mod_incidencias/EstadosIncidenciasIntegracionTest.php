@@ -41,7 +41,7 @@ final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -67,7 +67,7 @@ final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado BD/Update/install_update_v0.4.4.159.sql
      *
      * @group defecto
