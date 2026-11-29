@@ -99,7 +99,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:33-36
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:29-32
      *

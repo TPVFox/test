@@ -90,7 +90,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:118-119
      *
      * @group defecto
@@ -266,7 +266,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:11-13
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:118-123
      *
@@ -311,7 +311,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
      */
     public function test_unAltaQueLaBaseRechazaDevuelveElError(): void
     {
-        [$respuesta, $error] = self::capturando(fn () => $this->incidencias()->addIncidencia('mod_incidencia', '{}', str_repeat('a', 300), '0', 0));
+        [$respuesta, $error] = self::capturando(fn () => $this->incidencias()->addIncidencia('mod_incidencia', '{}', str_repeat('a', 2001), '0', 0));
 
         self::assertNull($error, 'El alta no puede terminar la petición.');
         self::assertArrayHasKey('error', $respuesta);
@@ -440,7 +440,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado BD/BDtpv/tpvfox_V_0_4-2.84.sql:1206-1210
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:124-125
      *
@@ -464,7 +464,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:218-221
      * @codigo-afectado BD/BDtpv/tpvfox_V_0_4-2.84.sql:1206
      *
@@ -596,7 +596,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:242
      *
      * @group defecto

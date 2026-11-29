@@ -42,7 +42,7 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -67,7 +67,7 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -97,7 +97,7 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -119,12 +119,13 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
 
         self::assertSame(['albaran', '31'], [$this->anotacion((int) $numero['id'])['vista'] ?? null, $this->anotacion((int) $numero['id'])['id_documento'] ?? null]);
         foreach ([$texto, $cero] as $alta) {
-            self::assertSame([null, null], [$this->anotacion((int) $alta['id'])['vista'] ?? 'no está', $this->anotacion((int) $alta['id'])['id_documento'] ?? 'no está']);
+            $anotacion = $this->anotacion((int) $alta['id']);
+            self::assertSame([true, null, true, null], [array_key_exists('vista', $anotacion), $anotacion['vista'] ?? null, array_key_exists('id_documento', $anotacion), $anotacion['id_documento'] ?? null]);
         }
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado BD/Update/install_update_v0.4.4.159.sql
      *
      * @group defecto
@@ -159,7 +160,7 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
         $segunda = [$this->cabecera($uno), $this->cabecera($dos), $this->columnas($uno), $this->columnas($dos)];
 
         self::assertSame(['Pendiente', (string) $u, (string) $u, '2026-01-01 10:00:00', 'mod_compras', '2026-01-03 10:00:00'], array_values(array_intersect_key($primera[0] ?? [], array_flip(['estado', 'id_responsable', 'id_usuario', 'fecha_creacion', 'origen', 'fecha_actividad']))), 'La cabecera de la de tres anotaciones');
-        self::assertSame(['Resuelto', null, 'mod_ventas'], [$primera[1]['estado'] ?? null, $primera[1]['id_responsable'] ?? 'no está', $primera[1]['origen'] ?? null], 'La de una anotación, con un asignado que no es un número');
+        self::assertSame(['Resuelto', true, null, 'mod_ventas'], [$primera[1]['estado'] ?? null, array_key_exists('id_responsable', $primera[1]), $primera[1]['id_responsable'] ?? null, $primera[1]['origen'] ?? null], 'La de una anotación, con un asignado que no es un número');
         self::assertSame([['albaran', '31', null], [null, null, (string) $u], [null, null, null]], $primera[2], 'Las columnas de la primera');
         self::assertSame([['pedido', '7', null]], $primera[3], 'El identificador como número');
         self::assertSame($primera, $segunda, 'Aplicarlo otra vez no cambia nada');
