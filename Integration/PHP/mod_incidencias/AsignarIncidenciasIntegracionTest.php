@@ -20,6 +20,9 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
 
     private string $marca;
 
+    /** La clave de la siguiente incidencia preparada, `:nN`: cada prueba empieza en 0. */
+    private int $siguiente = 0;
+
     /** @var array<string,mixed>|null */
     private ?array $sesionOriginal = null;
 
@@ -45,7 +48,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -66,7 +69,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php
      *
      * @group defecto
@@ -99,7 +102,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php
      *
      * @group defecto
@@ -126,7 +129,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php
      *
      * @group defecto
@@ -147,7 +150,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_menu/menu.php
      *
      * @group defecto
@@ -171,7 +174,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:254-269
      * @codigo-afectado modulos/mod_usuario/usuario.php
      *
@@ -188,6 +191,8 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
     public function test_laFichaDeUsuarioEnsenaSusAsignadasSinResolver(): void
     {
         $preparacion = [
+            // La ficha de usuario necesita su fila de índices
+            "INSERT INTO indices (idTienda, idUsuario, numticket, tempticket) SELECT 1, {$this->idUsuario}, 0, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM indices WHERE idUsuario = {$this->idUsuario})",
             ...$this->incidencia('asignada-abierta', 'Abierta', $this->idUsuario, $this->idOtro),
             ...$this->incidencia('creada-y-resuelta', 'Resuelta', $this->idOtro, $this->idUsuario, 0, 'Abierta'),
         ];
@@ -205,8 +210,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
      */
     private function incidencia(string $mensaje, string $estado, ?int $responsable, int $creador, int $dias = 0, ?string $estadoPrimera = null): array
     {
-        static $n = 0;
-        $clave = ':n' . $n++;
+        $clave = ':n' . $this->siguiente++;
         $fecha = "DATE_SUB(NOW(), INTERVAL $dias DAY)";
         $resp = $responsable === null ? 'NULL' : (string) $responsable;
 

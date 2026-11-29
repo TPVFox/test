@@ -178,11 +178,11 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
         self::assertSame('Por identificador', $this->incidencias()->datosIncidencia($id)['mensaje']);
     }
 
-    /** @comportamiento Las incidencias sin resolver de un usuario son las suyas en estado «No resuelto». */
+    /** @comportamiento Las incidencias sin resolver de un usuario son las que tiene asignadas y no están resueltas. */
     public function test_lasSinResolverSonLasDelUsuarioEnEseEstado(): void
     {
-        $this->siembra->incidencia('mod_incidencia', [], 'Sin resolver');
-        $this->siembra->incidencia('mod_incidencia', [], 'Resuelta', ['estado' => 'Resuelto']);
+        $this->siembra->incidencia('mod_incidencia', ['usuarioSelec' => (string) $this->idUsuario], 'Sin resolver');
+        $this->siembra->incidencia('mod_incidencia', ['usuarioSelec' => (string) $this->idUsuario], 'Resuelta', ['estado' => 'Resuelta']);
 
         $sinResolver = $this->incidencias()->incidenciasSinResolverUsuario($this->idUsuario);
 

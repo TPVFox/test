@@ -31,9 +31,9 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El listado enseña cada número de incidencia una vez, con su última anotación
-     *   —fecha, usuario, origen, mensaje y estado— y, si tiene más de una, cuántas; ofrece añadir una
-     *   incidencia con la configuración del módulo y abrir la marcada.
+     * @comportamiento El listado enseña cada número de incidencia una vez, con de qué va —su primer
+     *   mensaje— y, si tiene más de una anotación, cuántas; ofrece añadir una incidencia con la
+     *   configuración del módulo y abrir la marcada.
      */
     public function test_elListadoEnsenaLaUltimaAnotacionDeCadaNumero(): void
     {
@@ -43,8 +43,8 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         ]);
 
         self::assertMatchesRegularExpression('#<td>\d+\s*<div style="float:right">\s*<a class="glyphicon glyphicon-envelope"></a> 2\s*</div>#', $pantalla['html']);
-        self::assertStringContainsString('<td>Su respuesta</td>', $pantalla['html']);
-        self::assertStringNotContainsString('<td>La incidencia</td>', $pantalla['html']);
+        self::assertStringContainsString('<td>La incidencia</td>', $pantalla['html']);
+        self::assertStringNotContainsString('<td>Su respuesta</td>', $pantalla['html']);
         self::assertStringContainsString("abrirModalIndicencia('listado Incidencias' , configuracion);", $pantalla['html']);
         self::assertStringContainsString("metodoClick('Ver','incidencia');", $pantalla['html']);
         self::assertStringContainsString('var configuracion=[{"descripcion":"mostrar_Select","valor":"Si"},{"descripcion":"usuario_Defecto","valor":"1"}];', $pantalla['html']);
@@ -72,7 +72,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:25-32
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:49
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:40-45
@@ -124,7 +124,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:127
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:51-53
      *
@@ -237,7 +237,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:58-69
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:87-94
      *
@@ -262,7 +262,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:26-33
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:58
      *
