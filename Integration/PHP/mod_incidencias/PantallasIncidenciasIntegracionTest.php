@@ -283,7 +283,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:90
      * @codigo-afectado modulos/mod_incidencias/acces.xml:4
      *
@@ -305,7 +305,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:53
      * @codigo-afectado modulos/mod_incidencias/acces.xml:8
      *
@@ -362,7 +362,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:92
      * @codigo-afectado modulos/mod_incidencias/acces.xml:5
      *
@@ -384,7 +384,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado head.php:17-26
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:6-7
      *
@@ -406,7 +406,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado head.php:17-26
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:6-7
      *
