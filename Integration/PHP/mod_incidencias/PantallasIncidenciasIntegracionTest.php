@@ -147,7 +147,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:148-151
      *
      * @group defecto
@@ -169,7 +169,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:29-33
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:50-53
      *
@@ -192,7 +192,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:78-108
      *
      * @group defecto

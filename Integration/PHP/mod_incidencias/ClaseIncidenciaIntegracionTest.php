@@ -341,7 +341,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:224
      *
      * @group defecto
