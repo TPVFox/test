@@ -51,7 +51,7 @@ final class PuntoUnicoIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/tareas.php
      * @codigo-afectado modulos/mod_venta/tareas.php
      * @codigo-afectado modulos/mod_tpv/tareas.php
@@ -81,7 +81,7 @@ final class PuntoUnicoIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
@@ -101,7 +101,7 @@ final class PuntoUnicoIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/tareas.php
      * @codigo-afectado modulos/mod_venta/tareas.php
      * @codigo-afectado modulos/mod_tpv/tareas.php

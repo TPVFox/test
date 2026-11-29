@@ -54,9 +54,21 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
         parent::tearDown();
     }
 
-    private function despachar(array $post): mixed
+    private function despachar(array $post, array $variables = []): mixed
     {
-        return DespachoTareas::invocar(self::RUTA_TAREAS, $this->db, $post);
+        return DespachoTareas::invocar(self::RUTA_TAREAS, $this->db, $post, $variables);
+    }
+
+    /**
+     * Los permisos del usuario de la sesión, que abrir y guardar una incidencia consultan: sin ellos se rechaza.
+     *
+     * @return array{ClasePermisos:object}
+     */
+    private function conPermisos(): array
+    {
+        require_once RUTA_TPVFOX . '/clases/ClasePermisos.php';
+
+        return ['ClasePermisos' => new \ClasePermisos(['id' => $this->idUsuario, 'group_id' => 1], $this->db)];
     }
 
     public function test_buscarProductos_devuelveElListado(): void
@@ -199,7 +211,7 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
             'dedonde' => 'albaran',
             'usuario' => $this->idUsuario,
             'configuracion' => '{}',
-        ]);
+        ], $this->conPermisos());
 
         self::assertArrayHasKey('html', $r);
         self::assertArrayHasKey('datos', $r);
@@ -232,7 +244,7 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
             'datos' => json_encode(['vista' => 'albaran', 'idReal' => (string) $idAlbaran]),
             'estado' => '0',
             'mensaje' => 'una incidencia',
-        ]);
+        ], $this->conPermisos());
 
         self::assertArrayHasKey('id', $r);
         // El navegador solo lee `resultado.error` (ausente aqui, luego falsy) y, si lo hay, su
