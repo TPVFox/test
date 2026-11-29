@@ -146,7 +146,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
         $nombre = (string) $this->db->query("SELECT nombre FROM usuarios WHERE id = {$this->idOtro}")->fetch_row()[0];
         $html = $this->pintar('mod_incidencias', 'incidencia.php', ['id' => ':n0'], $this->incidencia('ficha', 'En espera', $this->idOtro, $this->idUsuario))['html'];
 
-        self::assertMatchesRegularExpression('#id="cabeceraIncidencia".*Estado:\s*</strong>\s*En espera.*Responsable:\s*</strong>\s*' . preg_quote(htmlspecialchars($nombre), '#') . '#s', $html);
+        self::assertMatchesRegularExpression('#id="cabeceraIncidencia".*Estado:</strong>.*value="En espera".*Responsable:</strong>.*value="' . preg_quote(htmlspecialchars($nombre), '#') . '"#s', $html);
     }
 
     /**
