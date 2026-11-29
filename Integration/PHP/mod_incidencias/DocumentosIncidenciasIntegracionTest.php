@@ -44,7 +44,7 @@ final class DocumentosIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -91,7 +91,7 @@ final class DocumentosIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
@@ -107,7 +107,7 @@ final class DocumentosIncidenciasIntegracionTest extends CasoIntegracion
      */
     public function test_lasAdjuntasEnsenanLaIncidenciaEntera(): void
     {
-        $numero = $this->incidencia('adjunta', '2', '{"vista":"albaran","idReal":"45"}');
+        $numero = $this->incidencia('adjunta', '2', '{"vista":"albaran","idReal":"45"}', 'mod_ventas');
         $nombre = (string) $this->db->query("SELECT nombre FROM usuarios WHERE id = {$this->idUsuario}")->fetch_row()[0];
 
         $adjuntas = CargaAislada::llamar(fn () => \incidenciasAdjuntas(45, 'mod_ventas', $this->db, 'albaran'));
@@ -119,7 +119,7 @@ final class DocumentosIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto

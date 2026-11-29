@@ -177,3 +177,33 @@ describe('abrir la incidencia marcada', () => {
     expect(varias.contexto.alert).toHaveBeenCalled();
   });
 });
+
+describe('añadir un documento a una incidencia', () => {
+  /** Un jQuery mínimo para la ventana: el desplegable elegido y lo que se escribe en cada campo. */
+  function ventanaConDesplegable(numero, estado) {
+    const escrito = {};
+    const $ = (elemento) => (typeof elemento === 'string'
+      ? { val: (valor) => { escrito[elemento.replace('#', '')] = valor; } }
+      : { val: () => numero, find: () => ({ data: () => estado }) });
+    const contexto = cargarScriptGlobal(FUNCIONES, { $, console: { log() {} } });
+
+    return { contexto, escrito };
+  }
+
+  /**
+   * @etiquetas estado-actual
+   *
+   * @comportamiento Elegir una incidencia abierta en «Añadir a» hace que la ventana guarde como respuesta a ella y con
+   *   su estado de ahora; elegir «Una nueva», que cree una abierta.
+   */
+  test('elegir una incidencia guarda como respuesta a ella, con su estado', () => {
+    const aUna = ventanaConDesplegable('12', 2);
+    const nueva = ventanaConDesplegable('0', '');
+
+    aUna.contexto.elegirIncidenciaParaAnadir({});
+    nueva.contexto.elegirIncidenciaParaAnadir({});
+
+    expect(aUna.escrito).toEqual({ numIncidencia: '12', inci_estado: 2 });
+    expect(nueva.escrito).toEqual({ numIncidencia: '0', inci_estado: 'Abierta' });
+  });
+});
