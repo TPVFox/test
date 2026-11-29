@@ -857,7 +857,8 @@ final class Siembra
     /** Una incidencia de un documento, tal como la deja `ClaseIncidencia::addIncidencia()`. */
     public function incidencia(string $dedonde, array $datos, string $mensaje, array $opciones = []): int
     {
-        $numero = $this->siguienteNumero('modulo_incidencia', 'num_incidencia');
+        // El número, como el alta: el siguiente al mayor de las cabeceras y de las anotaciones
+        $numero = (int) $this->db->query('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
         $estado = $opciones['estado'] ?? 'Abierta';
         $fecha = $this->momento($opciones['fecha'] ?? '2026-01-01');
         // Como la deja el alta: el documento, si el identificador es un número mayor que cero, y el responsable,

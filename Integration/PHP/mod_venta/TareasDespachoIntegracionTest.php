@@ -60,15 +60,19 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * Los permisos del usuario de la sesión, que abrir y guardar una incidencia consultan: sin ellos se rechaza.
+     * Un permiso que concede las acciones, el que abrir y guardar una incidencia consultan: sin él se rechaza. Solo
+     * tiene lo que se consulta; el de verdad explora las carpetas de los módulos al construirse.
      *
      * @return array{ClasePermisos:object}
      */
     private function conPermisos(): array
     {
-        require_once RUTA_TPVFOX . '/clases/ClasePermisos.php';
-
-        return ['ClasePermisos' => new \ClasePermisos(['id' => $this->idUsuario, 'group_id' => 1], $this->db)];
+        return ['ClasePermisos' => new class {
+            public function getAccion($accion, $vista = []): int
+            {
+                return 1;
+            }
+        }];
     }
 
     public function test_buscarProductos_devuelveElListado(): void
