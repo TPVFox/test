@@ -186,8 +186,8 @@ final class ComposicionHtmlTest extends TestCase
             ['fecha_creacion' => '2026-01-01', 'dedonde' => 'mod_ventas', 'estado' => 'No resuelto', 'id_usuario' => 3, 'datos' => '{}', 'mensaje' => 'hola'],
         ]);
 
-        self::assertStringContainsString('value="2026-01-01"', $html);
-        self::assertStringContainsString('value="No resuelto"', $html);
+        self::assertStringContainsString('<td>2026-01-01</td>', $html);
+        self::assertStringContainsString('<td>No resuelto</td>', $html);
         self::assertStringContainsString('hola', $html);
     }
 

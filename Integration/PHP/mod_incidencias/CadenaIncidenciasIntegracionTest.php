@@ -52,7 +52,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -80,7 +80,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php
      *
      * @group defecto
@@ -108,7 +108,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -130,7 +130,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php
      *
      * @group defecto
@@ -156,7 +156,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -187,7 +187,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_cliente/cliente.php
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      *
@@ -203,7 +203,9 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     public function test_lasFichasDeClienteYProveedorEnsenanSusIncidencias(): void
     {
         $idCliente = $this->siembra->clientePorDefecto();
-        $idProveedor = $this->siembra->proveedor('Proveedor con incidencias');
+        // Uno que ya está en la base: la pantalla se pinta en otro proceso, que no ve lo sembrado en esta transacción
+        $idProveedor = (int) $this->db->query('SELECT MIN(idProveedor) FROM proveedores')->fetch_row()[0];
+        self::assertGreaterThan(0, $idProveedor, 'Hace falta un proveedor en la base');
         $preparacion = [
             ...$this->incidencia('del-cliente', 'Abierta', $this->idUsuario, 0, '{"vista":"cliente","idReal":"' . $idCliente . '"}', 'mod_clientes', 'cliente', $idCliente),
             ...$this->incidencia('del-proveedor', 'Abierta', $this->idUsuario, 0, '{"vista":"proveedor","idReal":"' . $idProveedor . '"}', 'mod_proveedores', 'proveedor', $idProveedor),
@@ -218,7 +220,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -245,7 +247,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_menu/menu.php
      *
      * @group defecto
@@ -270,7 +272,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/acces.xml
      * @codigo-afectado BD/BDtpv/reiniciar_BD.sql
      *

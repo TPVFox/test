@@ -341,14 +341,14 @@ final class FuncionesComprasTest extends TestCase
         self::assertStringContainsString('<input name="id" type="hidden" value="12"><input name="dedonde" type="hidden" value="pedido"><input name="idTienda" type="hidden" value="55">', preg_replace('/>\s+</', '><', $formulario));
     }
 
-    /** @comportamiento Las incidencias adjuntas se pintan con su fecha, su origen, su estado, su usuario, sus datos y su mensaje. */
+    /** @comportamiento Las incidencias adjuntas se pintan, una fila por incidencia, con su fecha, su mensaje y su estado. */
     public function test_lasIncidenciasAdjuntasSePintan(): void
     {
         $html = \modalIncidenciasAdjuntas([['fecha_creacion' => '2026-02-03', 'dedonde' => 'albaran', 'estado' => 'No resuelto', 'id_usuario' => '83', 'datos' => '{"id":1}', 'mensaje' => 'Falta una caja']]);
 
-        self::assertStringContainsString('value="2026-02-03" readonly=""', $html);
-        self::assertStringContainsString('value="No resuelto" readonly=""', $html);
-        self::assertStringContainsString('<textarea rows="4" cols="20" readonly> Falta una caja</textarea>', $html);
+        self::assertStringContainsString('<td>2026-02-03</td>', $html);
+        self::assertStringContainsString('<td>Falta una caja</td>', $html);
+        self::assertStringContainsString('<td>No resuelto</td>', $html);
     }
 
     /**
