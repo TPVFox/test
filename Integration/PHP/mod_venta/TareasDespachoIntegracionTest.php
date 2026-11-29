@@ -235,10 +235,11 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
         ]);
 
         self::assertArrayHasKey('id', $r);
-        // El navegador solo lee `resultado.error` (ausente aqui, luego falsy) y, si lo hay,
-        // `resultado.mensaje`: no consume `id` ni `sql`, asi que el contrato de esta llamada es mas
-        // laxo que el de las demas -- se deja constancia igualmente de lo que hoy se emite.
-        self::assertSame(['id', 'sql'], array_keys($r), 'contrato: forma actual de la respuesta de nuevaIncidencia()');
+        // El navegador solo lee `resultado.error` (ausente aqui, luego falsy) y, si lo hay, su
+        // mensaje: no consume `id`, asi que el contrato de esta llamada es mas laxo que el de las
+        // demas -- se deja constancia igualmente de lo que se emite. La sentencia de la base ya no
+        // va en la respuesta: llega al navegador.
+        self::assertSame(['id'], array_keys($r), 'contrato: forma de la respuesta de nuevaIncidencia()');
     }
 
     public function test_datosImprimir_generaElPdfYDevuelveSuRuta(): void

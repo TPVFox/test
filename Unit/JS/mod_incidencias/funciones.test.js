@@ -95,7 +95,7 @@ describe('enviar una incidencia', () => {
 describe('enviar una incidencia que no se guarda', () => {
   /**
    * @etiquetas esperado guardado bajo
-   * @estado rojo
+   * @estado verde
    * @codigo-afectado modulos/mod_incidencias/funciones.js:28-30
    *
    * @que-ocurre-hoy Si el alta devuelve un error, el aviso sale vacío: enseña «undefined».
@@ -114,7 +114,7 @@ describe('enviar una incidencia que no se guarda', () => {
 
   /**
    * @etiquetas esperado guardado bajo
-   * @estado rojo
+   * @estado verde
    * @codigo-afectado modulos/mod_incidencias/funciones.js:18-39
    *
    * @que-ocurre-hoy Si la petición de alta falla —un error del servidor—, la ventana sigue abierta y
@@ -127,7 +127,8 @@ describe('enviar una incidencia que no se guarda', () => {
     const pagina = paginaDePrueba(VENTANA);
     pagina.contexto.enviarIncidencia();
 
-    expect(typeof pagina.peticion.error, 'La petición tiene que tratar su error').toBe('function');
+    // La petición tiene que tratar su error
+    expect(typeof pagina.peticion.error).toBe('function');
   });
 });
 
