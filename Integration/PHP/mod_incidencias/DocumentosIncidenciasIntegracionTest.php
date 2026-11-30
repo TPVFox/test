@@ -143,8 +143,9 @@ final class DocumentosIncidenciasIntegracionTest extends CasoIntegracion
         $documentos = $incidencias->documentosDe($numero);
 
         self::assertSame([
-            ['nombre' => 'Albarán de proveedor nº 31', 'enlace' => 'modulos/mod_compras/albaran.php?id=31'],
-            ['nombre' => 'Factura de cliente nº 8', 'enlace' => 'modulos/mod_venta/factura.php?id=8'],
+            // Dos documentos que no están en la base: se dice, sin enlace
+            ['nombre' => 'Albarán de proveedor que ya no está (id 31)', 'enlace' => null],
+            ['nombre' => 'Factura de cliente que ya no está (id 8)', 'enlace' => null],
             ['nombre' => 'cosa nº 3', 'enlace' => null],
         ], $documentos);
     }

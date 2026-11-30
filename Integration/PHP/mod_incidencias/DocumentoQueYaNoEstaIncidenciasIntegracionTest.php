@@ -24,7 +24,7 @@ final class DocumentoQueYaNoEstaIncidenciasIntegracionTest extends CasoIntegraci
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -49,7 +49,7 @@ final class DocumentoQueYaNoEstaIncidenciasIntegracionTest extends CasoIntegraci
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto

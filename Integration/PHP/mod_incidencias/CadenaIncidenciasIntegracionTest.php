@@ -103,7 +103,8 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('Paso 1', $html);
         self::assertStringContainsString('Paso 2', $html);
         self::assertMatchesRegularExpression('#Paso 1.*la tuvo 3 días#s', $html, 'Los días hasta el paso siguiente');
-        self::assertStringContainsString('modulos/mod_compras/albaran.php?id=31">Albarán de proveedor nº 31</a>', $html);
+        // El albarán 31 no está en la base: se dice, sin enlace
+        self::assertStringContainsString('Albarán de proveedor que ya no está (id 31)', $html);
         self::assertStringNotContainsString('<strong>Datos:</strong>', $html);
     }
 
@@ -124,7 +125,7 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
     {
         $html = (string) ((new \ClaseIncidencia($this->db))->abrirDesde('mod_compras', ['dedonde' => 'albaran', 'idReal' => '31'], $this->permisos())['html'] ?? '');
 
-        self::assertStringContainsString('Albarán de proveedor nº 31', $html);
+        self::assertStringContainsString('Albarán de proveedor que ya no está (id 31)', $html);
         self::assertStringContainsString('<input type="hidden" name="inci_datos" id="inci_datos"', $html);
         self::assertStringNotContainsString('<textarea  rows="4" cols="60" name="inci_datos"', $html);
     }
@@ -151,7 +152,8 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
         $html = $this->pintar('mod_incidencias', 'ListadoIncidencias.php', ['vista' => 'mias'], $preparacion)['html'];
 
         self::assertMatchesRegularExpression('#' . $this->marca . ' dias</td>.*?<td>5</td>\s*<td>2</td>#s', $html, 'Los días y los días con su responsable');
-        self::assertStringContainsString('modulos/mod_compras/albaran.php?id=31">Albarán de proveedor nº 31</a>', $html);
+        // El albarán 31 no está en la base: se dice, sin enlace
+        self::assertStringContainsString('Albarán de proveedor que ya no está (id 31)', $html);
         self::assertStringContainsString('<input type="hidden" name="vista" value="mias">', $html);
     }
 
