@@ -52,7 +52,7 @@ test.describe('Incidencias — la cadena de pasos', () => {
       form: { pulsado: 'nuevaIncidencia', datos: '{"vista":"incidencia"}', dedonde: 'incidencia', estado: '1', mensaje: `${mensaje} resuelta`, numIncidencia: numero },
     });
     await page.goto(`modulos/mod_incidencias/incidencia.php?id=${numero}`);
-    await expect(page.locator('#estadoIncidencia')).toHaveValue('Resuelta');
+    await expect(page.locator('#estadoIncidencia')).toHaveText('Resuelta');
     await expect(page.getByText('Paso 3:')).toBeVisible();
     await expect(page.getByText(/la pasa a/).first()).toBeVisible();
   });

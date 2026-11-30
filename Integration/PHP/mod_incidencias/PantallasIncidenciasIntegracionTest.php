@@ -64,11 +64,11 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
 
         self::assertMatchesRegularExpression('#Datos de la incidencia Nº (\d+)</h2>#', $pantalla['html']);
         self::assertMatchesRegularExpression("#abrirModalIndicencia\('incidencia' , configuracion, \d+\);#", $pantalla['html']);
-        self::assertStringContainsString('<textarea rows="4" cols="60" readonly>La incidencia</textarea>', $pantalla['html']);
-        self::assertStringContainsString('<textarea rows="4" cols="60" readonly>Su respuesta</textarea>', $pantalla['html']);
-        self::assertStringContainsString('id="Estado" name="Estado" value="Pendiente"', $pantalla['html']);
-        self::assertStringContainsString('id="usuarioAsig" name="usuarioAsig" value="pruebas"', $pantalla['html']);
-        self::assertSame(2, substr_count($pantalla['html'], 'id="usuario" name="usuario" value="pruebas"'));
+        self::assertStringContainsString('<div class="mensaje-incidencia">La incidencia</div>', $pantalla['html']);
+        self::assertStringContainsString('<div class="mensaje-incidencia">Su respuesta</div>', $pantalla['html']);
+        self::assertStringContainsString('<span class="label label-default pasoEstado">Pendiente</span>', $pantalla['html']);
+        self::assertStringContainsString('<span class="pasoAsignado">pruebas</span>', $pantalla['html']);
+        self::assertSame(2, substr_count($pantalla['html'], '<span class="pasoUsuario">pruebas</span>'));
     }
 
     /**
@@ -233,7 +233,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     {
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero'], [$this->alta('Con datos manipulados', '{"usuarioSelec":"-1 OR 1=1"}')]);
 
-        self::assertFalse(str_contains($pantalla['html'], 'id="usuarioAsig"'), 'Con un usuario que no existe no hay asignado');
+        self::assertFalse(str_contains($pantalla['html'], 'class="pasoAsignado"'), 'Con un usuario que no existe no hay asignado');
     }
 
     /**
@@ -258,7 +258,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
             $this->alta('Respuesta sin asignar'),
         ]);
 
-        self::assertSame(1, substr_count($pantalla['html'], 'id="usuarioAsig"'));
+        self::assertSame(1, substr_count($pantalla['html'], 'class="pasoAsignado"'));
     }
 
     /**
@@ -348,7 +348,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero']);
 
         self::assertMatchesRegularExpression('#Datos de la incidencia Nº \d+</h2>#', $pantalla['html']);
-        self::assertStringNotContainsString('id="Estado"', $pantalla['html']);
+        self::assertStringNotContainsString('class="paso-incidencia"', $pantalla['html']);
         self::assertStringNotContainsString('Warning', $pantalla['errores']);
     }
 
@@ -358,7 +358,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero'], [$this->alta('Asignada a nadie', '{"usuarioSelec":"-1"}')]);
 
         self::assertStringContainsString('Asignada a nadie', $pantalla['html']);
-        self::assertStringNotContainsString('id="usuarioAsig"', $pantalla['html']);
+        self::assertStringNotContainsString('class="pasoAsignado"', $pantalla['html']);
     }
 
     /**
