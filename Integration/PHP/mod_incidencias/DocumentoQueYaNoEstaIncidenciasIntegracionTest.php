@@ -40,11 +40,11 @@ final class DocumentoQueYaNoEstaIncidenciasIntegracionTest extends CasoIntegraci
      */
     public function test_unDocumentoQueYaNoEstaSeDiceYNoSeEnlaza(): void
     {
-        $noEsta = 1 + (int) $this->db->query('SELECT COALESCE(MAX(id), 0) FROM albprot')->fetch_row()[0];
         $albaran = $this->siembra->entradaProveedor($this->siembra->articulo('Kiwi ' . bin2hex(random_bytes(3))), 1, '2026-11-30');
+        $noEsta = 1000 + (int) $this->db->query('SELECT MAX(id) FROM albprot')->fetch_row()[0];
         $incidencias = new \ClaseIncidencia($this->db);
 
-        self::assertSame(['nombre' => 'Albarán de proveedor que ya no está (id ' . ($noEsta + 1) . ')', 'enlace' => null], $incidencias->nombreDocumento('mod_compras', 'albaran', $noEsta + 1));
+        self::assertSame(['nombre' => 'Albarán de proveedor que ya no está (id ' . $noEsta . ')', 'enlace' => null], $incidencias->nombreDocumento('mod_compras', 'albaran', $noEsta));
         self::assertSame('modulos/mod_compras/albaran.php?id=' . $albaran, $incidencias->nombreDocumento('mod_compras', 'albaran', $albaran)['enlace']);
     }
 
@@ -63,7 +63,7 @@ final class DocumentoQueYaNoEstaIncidenciasIntegracionTest extends CasoIntegraci
      */
     public function test_unaFichaQueYaNoEstaSeDiceYNoSeEnlaza(): void
     {
-        $noEsta = 1 + (int) $this->db->query('SELECT COALESCE(MAX(idProveedor), 0) FROM proveedores')->fetch_row()[0];
+        $noEsta = 1000 + (int) $this->db->query('SELECT COALESCE(MAX(idProveedor), 0) FROM proveedores')->fetch_row()[0];
 
         self::assertSame(['nombre' => 'Proveedor que ya no está (id ' . $noEsta . ')', 'enlace' => null], (new \ClaseIncidencia($this->db))->nombreDocumento('mod_proveedores', 'proveedor', $noEsta));
     }
