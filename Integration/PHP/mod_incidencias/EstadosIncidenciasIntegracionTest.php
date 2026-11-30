@@ -14,7 +14,7 @@ use TPVFox\Test\Siembra\Siembra;
 
 final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
 {
-    private const PARCHE = '/BD/Update/install_update_v0.4.4.159.sql';
+    private const PARCHE = '/BD/Update/install_update_v0.4.4.178.sql';
 
     private int $idUsuario;
 
@@ -68,7 +68,7 @@ final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
 
     /**
      * @estado verde
-     * @codigo-afectado BD/Update/install_update_v0.4.4.159.sql
+     * @codigo-afectado BD/Update/install_update_v0.4.4.178.sql
      *
      * @group defecto
      * @group estados
