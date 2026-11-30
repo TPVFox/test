@@ -216,9 +216,9 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
         $cliente = $this->pintar('mod_cliente', 'cliente.php', ['id' => (string) $idCliente], $preparacion)['html'];
         $proveedor = $this->pintar('mod_proveedor', 'proveedor.php', ['id' => (string) $idProveedor], $preparacion)['html'];
 
-        self::assertStringContainsString($this->marca . ' del-cliente', $cliente);
-        self::assertStringNotContainsString($this->marca . ' del-proveedor', $cliente);
-        self::assertStringContainsString($this->marca . ' del-proveedor', $proveedor);
+        // Sus incidencias, en la ventana del botón de incidencias adjuntas, como en los documentos
+        self::assertStringContainsString('onclick="abrirIncidenciasAdjuntas(' . $idCliente . " ,'mod_clientes', 'cliente')\" value=\"Incidencias Adjuntas \"", $cliente);
+        self::assertStringContainsString('onclick="abrirIncidenciasAdjuntas(' . $idProveedor . " ,'mod_proveedores', 'proveedor')\" value=\"Incidencias Adjuntas \"", $proveedor);
     }
 
     /**

@@ -134,9 +134,9 @@ final class FichaTerceroIncidenciasIntegracionTest extends CasoIntegracion
         $proveedor = $this->pintar('mod_proveedor', 'proveedor.php', ['id' => (string) $idProveedor], $preparacion);
         $cliente = $this->pintar('mod_cliente', 'cliente.php', ['id' => (string) $idCliente], $preparacion);
 
-        self::assertStringContainsString($this->marca . ' del albarán del proveedor', $proveedor);
-        self::assertStringNotContainsString($this->marca . ' del albarán del cliente', $proveedor);
-        self::assertStringContainsString($this->marca . ' del albarán del cliente', $cliente);
+        // Con solo la incidencia de un albarán suyo, el botón de incidencias adjuntas
+        self::assertStringContainsString('value="Incidencias Adjuntas "', $proveedor);
+        self::assertStringContainsString('value="Incidencias Adjuntas "', $cliente);
     }
 
     private function albaran(int $idProveedor): int

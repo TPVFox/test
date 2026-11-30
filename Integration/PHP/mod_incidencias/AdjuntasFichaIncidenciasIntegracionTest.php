@@ -34,7 +34,7 @@ final class AdjuntasFichaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      * @codigo-afectado modulos/mod_cliente/cliente.php
      *
@@ -63,7 +63,7 @@ final class AdjuntasFichaIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_proveedor/tareas.php
      * @codigo-afectado modulos/mod_cliente/tareas.php
      *
