@@ -60,7 +60,7 @@ final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
         $nueva = $incidencias->abrirDesde('mod_compras', ['dedonde' => 'albaran', 'idReal' => '31'], $this->permisos());
         $respuesta = $incidencias->abrirDesde('mod_incidencia', ['dedonde' => 'incidencia', 'numIncidencia' => '5'], $this->permisos());
 
-        self::assertStringContainsString('id="inci_estado" value="Abierta" readonly', (string) ($nueva['html'] ?? ''));
+        self::assertStringContainsString('<select name="inci_estado" id="inci_estado" disabled><option value=0 selected>Abierta</option>', (string) ($nueva['html'] ?? ''));
         foreach (['<option value=0 selected>Abierta</option>', '<option value=1>Resuelta</option>', '<option value=2>En espera</option>'] as $opcion) {
             self::assertStringContainsString($opcion, (string) ($respuesta['html'] ?? ''));
         }

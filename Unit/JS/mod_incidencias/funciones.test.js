@@ -183,7 +183,10 @@ describe('añadir un documento a una incidencia', () => {
   function ventanaConDesplegable(numero, estado) {
     const escrito = {};
     const $ = (elemento) => (typeof elemento === 'string'
-      ? { val: (valor) => { escrito[elemento.replace('#', '')] = valor; } }
+      ? {
+        val: (valor) => { escrito[elemento.replace('#', '')] = valor; },
+        prop: (nombre, valor) => { escrito[elemento.replace('#', '') + '.' + nombre] = valor; },
+      }
       : { val: () => numero, find: () => ({ data: () => estado }) });
     const contexto = cargarScriptGlobal(FUNCIONES, { $, console: { log() {} } });
 
@@ -193,8 +196,8 @@ describe('añadir un documento a una incidencia', () => {
   /**
    * @etiquetas estado-actual
    *
-   * @comportamiento Elegir una incidencia abierta en «Añadir a» hace que la ventana guarde como respuesta a ella y con
-   *   su estado de ahora; elegir «Una nueva», que cree una abierta.
+   * @comportamiento Elegir una incidencia abierta en «Añadir a» hace que la ventana guarde como respuesta a ella, con
+   *   su estado de ahora y el estado activo para cambiarlo; elegir «Una nueva», que cree una abierta, con el estado fijo.
    */
   test('elegir una incidencia guarda como respuesta a ella, con su estado', () => {
     const aUna = ventanaConDesplegable('12', 2);
@@ -203,7 +206,7 @@ describe('añadir un documento a una incidencia', () => {
     aUna.contexto.elegirIncidenciaParaAnadir({});
     nueva.contexto.elegirIncidenciaParaAnadir({});
 
-    expect(aUna.escrito).toEqual({ numIncidencia: '12', inci_estado: 2 });
-    expect(nueva.escrito).toEqual({ numIncidencia: '0', inci_estado: 'Abierta' });
+    expect(aUna.escrito).toEqual({ numIncidencia: '12', inci_estado: 2, 'inci_estado.disabled': false });
+    expect(nueva.escrito).toEqual({ numIncidencia: '0', inci_estado: 0, 'inci_estado.disabled': true });
   });
 });
