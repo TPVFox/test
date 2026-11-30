@@ -24,7 +24,7 @@ final class BotonIncidenciasFichaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -53,7 +53,7 @@ final class BotonIncidenciasFichaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      *
      * @group defecto
