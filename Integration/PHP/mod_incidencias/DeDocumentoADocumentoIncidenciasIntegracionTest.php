@@ -48,7 +48,7 @@ final class DeDocumentoADocumentoIncidenciasIntegracionTest extends CasoIntegrac
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -79,7 +79,7 @@ final class DeDocumentoADocumentoIncidenciasIntegracionTest extends CasoIntegrac
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -105,7 +105,7 @@ final class DeDocumentoADocumentoIncidenciasIntegracionTest extends CasoIntegrac
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.php
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
