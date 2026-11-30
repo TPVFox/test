@@ -50,7 +50,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/acces.xml
      *
      * @group defecto
@@ -71,7 +71,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php
      *
@@ -98,7 +98,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php
      *
      * @group defecto
@@ -148,7 +148,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php
      *
      * @group defecto
@@ -176,7 +176,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php
      *
      * @group defecto
@@ -205,7 +205,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto
@@ -235,7 +235,7 @@ final class VerLasSuyasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group defecto

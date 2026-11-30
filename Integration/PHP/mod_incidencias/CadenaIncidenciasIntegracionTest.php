@@ -357,6 +357,9 @@ final class CadenaIncidenciasIntegracionTest extends CasoIntegracion
             . ' require "./../../inicial.php";'
             . ' $BDTpv->begin_transaction();'
             . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo IN (\'mod_incidencias\', \'mod_cliente\', \'mod_proveedor\')");'
+            // El usuario de pruebas, como un encargado: ve todas
+            . ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_incidencias\' AND accion = \'VerTodas\'");'
+            . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_incidencias\', \'ListadoIncidencias.php\', \'VerTodas\', 1)");'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query($sql); }'
             . ' $_GET = ' . var_export($direccion, true) . ';'
             . ' foreach ($_GET as $k => $v) { if (preg_match("/^:n(\\\\d+)$/", $v, $m)) { $_GET[$k] = (string) $BDTpv->query("SELECT @n" . $m[1])->fetch_row()[0]; } }'

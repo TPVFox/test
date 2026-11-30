@@ -107,6 +107,9 @@ final class EstadosIncidenciasIntegracionTest extends CasoIntegracion
             $this->db->query("DELETE FROM permisos WHERE idUsuario = {$this->idUsuario} AND modulo = 'mod_incidencias' AND vista = '$vista' AND accion = '$accion'");
             $this->db->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES ({$this->idUsuario}, 'mod_incidencias', '$vista', '$accion', 1)");
         }
+        // Como un encargado: ve todas y escribe en cualquiera
+        $this->db->query("DELETE FROM permisos WHERE idUsuario = {$this->idUsuario} AND modulo = 'mod_incidencias' AND accion = 'VerTodas'");
+        $this->db->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES ({$this->idUsuario}, 'mod_incidencias', 'ListadoIncidencias.php', 'VerTodas', 1)");
 
         return new \ClasePermisos(['id' => $this->idUsuario, 'group_id' => 1], $this->db);
     }

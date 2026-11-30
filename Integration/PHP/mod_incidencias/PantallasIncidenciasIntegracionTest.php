@@ -456,6 +456,9 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
             . ' $BDTpv->begin_transaction();'
             . ' $sustituir = [":numero" => (string) $BDTpv->query("SELECT COALESCE(MAX(num_incidencia), 0) + 1 FROM modulo_incidencia")->fetch_row()[0], ":usuario" => "' . $this->idUsuario . '"];'
             . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_incidencias\'");'
+            // El usuario de pruebas, como un encargado: ve todas
+            . ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_incidencias\' AND accion = \'VerTodas\'");'
+            . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_incidencias\', \'ListadoIncidencias.php\', \'VerTodas\', 1)");'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $sustituir)); }'
             . ' $_GET = array_map(fn ($valor) => strtr($valor, $sustituir), ' . var_export($direccion, true) . ');'
             . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
