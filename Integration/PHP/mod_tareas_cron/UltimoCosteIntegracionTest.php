@@ -157,7 +157,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MUltimoPrecioCompra.php:17
      *
      * @group esperado
@@ -196,7 +196,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MUltimoPrecioCompra.php:15-21
      *
      * @group esperado
@@ -225,7 +225,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas/UltimoPrecioCompraTarea.php:40-50
      *
      * @group esperado
