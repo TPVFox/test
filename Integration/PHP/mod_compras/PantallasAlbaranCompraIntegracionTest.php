@@ -282,6 +282,60 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/albaran.php
+     * @codigo-afectado modulos/mod_compras/funciones.php
+     *
+     * @group mejora
+     * @group albaran
+     * @group bajo
+     *
+     * @que-ocurre-hoy El albarán no tiene flechas para pasar al anterior o al siguiente.
+     * @que-deberia-ocurrir En «ver», las flechas al anterior y al siguiente, de todos y del proveedor, por el número y
+     *   enlazadas con el identificador del albarán hallado.
+     * @por-que-ocurre Solo la factura las tiene.
+     * @como-deberia-funcionar Como las de la factura.
+     */
+    public function test_enVerLasFlechasLlevanAlSiguientePorSuNumero(): void
+    {
+        $preparacion = array_merge($this->albaranGuardado(), [
+            "INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total, FechaVencimiento) VALUES (902, 'A-8', '2026-02-04 10:00:00', :tienda, :usuario, :p1, 'Guardado', 10, 10.4, '0000-00-00')",
+        ]);
+
+        $pagina = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'ver'], $preparacion);
+
+        self::assertNotSame('902', (string) $pagina['ids'][':alb2'], 'El número del albarán no puede coincidir con su identificador');
+        self::assertStringContainsString('albaran.php?id=' . $pagina['ids'][':alb2'] . '&accion=ver" title="Albarán Siguiente"', $pagina['html']);
+        self::assertStringContainsString('albaran.php?id=' . $pagina['ids'][':alb2'] . '&accion=ver" title="Albarán Siguiente de este proveedor"', $pagina['html']);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/albaran.php
+     *
+     * @group mejora
+     * @group albaran
+     * @group bajo
+     *
+     * @que-ocurre-hoy El albarán no tiene flechas.
+     * @que-deberia-ocurrir Al editar, ninguna flecha: solo en «ver».
+     * @por-que-ocurre Solo la factura las tiene.
+     * @como-deberia-funcionar Como las de la factura, que no salen al editar.
+     */
+    public function test_alEditarNoHayFlechas(): void
+    {
+        $preparacion = array_merge($this->albaranGuardado(), [
+            "INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total, FechaVencimiento) VALUES (902, 'A-8', '2026-02-04 10:00:00', :tienda, :usuario, :p1, 'Guardado', 10, 10.4, '0000-00-00')",
+        ]);
+
+        $ver = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'ver'], $preparacion);
+        $editar = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], $preparacion);
+
+        self::assertStringContainsString('title="Albarán Siguiente"', $ver['html'], 'En «ver», sí');
+        self::assertStringNotContainsString('title="Albarán Siguiente', $editar['html'], 'Al editar, no');
+    }
+
+    /**
      * Un proveedor con un albarán guardado —el 901, con una línea de pera de 10 € al 4 %— y su desglose.
      *
      * @return list<string>
