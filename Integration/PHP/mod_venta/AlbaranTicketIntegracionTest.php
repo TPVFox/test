@@ -53,7 +53,7 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
@@ -86,7 +86,7 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group defecto
@@ -114,7 +114,7 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
@@ -142,7 +142,7 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/albaranesListado.php
      * @codigo-afectado modulos/mod_venta/albaran.php
      * @codigo-afectado modulos/mod_venta/acces.xml
@@ -243,6 +243,8 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
             . ' $idAlbaran = $BDTpv->insert_id; $BDTpv->query("UPDATE albclit SET Numalbcli = id WHERE id = " . $idAlbaran);'
             . ' register_shutdown_function(function () use ($idAlbaran) { echo "\n@@ID@@" . $idAlbaran; });'
             . ' new ClasePermisos($Usuario, $BDTpv);'
+            // La accion nueva, como la deja «Reorganizar permisos» al instalar: las de una vista que ya existe no se crean solas
+            . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) SELECT ' . $this->idUsuario . ', \'mod_venta\', \'albaranesListado.php\', \'ImprimirTicket\', 1 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_venta\' AND accion = \'ImprimirTicket\')");'
             . ' $BDTpv->query("UPDATE permisos SET permiso = IF(' . $quitar . ', 0, 1) WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_venta\'");'
             . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' $_GET = ' . var_export($fichero === 'albaran.php' ? ['id' => 'ALBARAN'] : [], true) . ';'
