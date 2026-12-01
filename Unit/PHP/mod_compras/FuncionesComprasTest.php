@@ -173,7 +173,7 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.php:322-392
      *
      * @group defecto
