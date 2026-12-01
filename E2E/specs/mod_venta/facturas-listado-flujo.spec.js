@@ -85,18 +85,10 @@ test.describe('Facturas — flujo del listado', () => {
   });
 
   /**
-   * El aviso de listado vacío dice «albaranes», no «facturas»: el fichero se escribió
-   * copiando el del albarán y ese texto no se cambió. Se llega a él buscando algo que no
-   * existe.
+   * El aviso de listado vacío habla de facturas. Se llega a él buscando algo que no existe.
    */
-  test('T5 el aviso de listado vacío habla de albaranes', {
-    tag: ['@estado-actual', '@defecto', '@factura', '@listado', '@bajo'],
-    annotation: [
-      { type: 'Qué ocurre hoy', description: 'Buscando algo que no existe, el listado de facturas avisa «No tienes albaranes guardados!».' },
-      { type: 'Qué debería ocurrir', description: 'Que el aviso hable de facturas.' },
-      { type: 'Por qué ocurre', description: 'La pantalla se escribió copiando la del albarán y ese texto no se adaptó.' },
-      { type: 'Cómo debería funcionar', description: 'Cambiar la palabra del aviso.' },
-    ],
+  test('T5 el aviso de listado vacío habla de facturas', {
+    tag: ['@estado-actual', '@factura', '@listado'],
   }, async ({ page }) => {
     await iniciarSesion(page, 'modulos/mod_venta/facturasListado.php');
 
@@ -106,7 +98,7 @@ test.describe('Facturas — flujo del listado', () => {
       page.locator('form[name="formBuscar"] input[type="submit"]').click(),
     ]);
 
-    await expect(page.locator('.alert-warning')).toContainText('No tienes albaranes guardados');
+    await expect(page.locator('.alert-warning')).toContainText('No tienes facturas guardadas');
   });
 
   /**
