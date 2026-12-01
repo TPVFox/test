@@ -18,7 +18,7 @@ use TPVFox\Test\Siembra\Siembra;
 final class FacturaVentaFlechasIntegracionTest extends CasoIntegracion
 {
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/factura.php:473-482
      *
      * @group defecto
