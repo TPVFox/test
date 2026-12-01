@@ -330,7 +330,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.js:252-261
      * @codigo-afectado modulos/mod_compras/tareas.php
      *
@@ -356,7 +356,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.js:252-261
      * @codigo-afectado modulos/mod_compras/tareas.php
      *
@@ -379,7 +379,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.js:252-261
      * @codigo-afectado modulos/mod_compras/tareas.php
      *
@@ -405,7 +405,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/funciones.js:252-261
      * @codigo-afectado modulos/mod_compras/tareas.php
      *
