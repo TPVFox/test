@@ -251,6 +251,33 @@ final class PantallasFacturaCompraIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('factura.php?id=902&', $pagina['html']);
     }
 
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/factura.php
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy En «ver», Enter en las cajas del proveedor lanza su búsqueda, que vuelve a enseñar la fila para
+     *   añadir productos y permite grabar un temporal.
+     * @que-deberia-ocurrir En «ver», las cajas del proveedor no llevan eventos de teclado; al editar, sí.
+     * @por-que-ocurre La caja se pinta de solo lectura, pero con su `onkeydown`.
+     * @como-deberia-funcionar Pintar el evento solo cuando no se está viendo.
+     */
+    public function test_enVerLasCajasDelProveedorNoLanzanLaBusqueda(): void
+    {
+        $ver = $this->pintar('factura.php', ['id' => ':fac1', 'accion' => 'ver'], $this->facturaGuardada());
+        $editar = $this->pintar('factura.php', ['id' => ':fac1', 'accion' => 'editar'], $this->facturaGuardada());
+
+        foreach (['id_proveedor', 'Proveedor'] as $caja) {
+            preg_match('/<input[^>]*id="' . $caja . '"[^>]*>/s', $ver['html'], $enVer);
+            preg_match('/<input[^>]*id="' . $caja . '"[^>]*>/s', $editar['html'], $alEditar);
+            self::assertStringNotContainsString('controlEventos', $enVer[0] ?? 'sin caja', $caja . ', en «ver»');
+            self::assertStringContainsString('controlEventos', $alEditar[0] ?? '', $caja . ', al editar');
+        }
+    }
+
     private function facturaGuardada(): array
     {
         return [
