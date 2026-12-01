@@ -57,7 +57,7 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/clases/pedidosVentas.php:80-83
      *
      * @group defecto
