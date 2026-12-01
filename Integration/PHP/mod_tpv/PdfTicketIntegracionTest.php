@@ -45,7 +45,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/tareas.php
      * @codigo-afectado modulos/mod_tpv/funciones.php
      *
@@ -73,19 +73,20 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
         exec('pdfinfo ' . escapeshellarg($fichero), $info);
         $info = implode("\n", $info);
         self::assertMatchesRegularExpression('#Pages:\s+1\n#', $info, 'Una sola pagina');
-        self::assertMatchesRegularExpression('#Page size:\s+226\.77 x [0-9.]+ pts#', $info, '80 mm de ancho');
-        preg_match('#Page size:\s+226\.77 x ([0-9.]+) pts#', $info, $alto);
+        self::assertMatchesRegularExpression('#Page size:\s+226\.77[0-9]* x [0-9.]+ pts#', $info, '80 mm de ancho');
+        preg_match('#Page size:\s+226\.77[0-9]* x ([0-9.]+) pts#', $info, $alto);
         self::assertGreaterThan(226.77, (float) ($alto[1] ?? 0), 'Mas alta que ancha, como un rollo');
 
         exec('pdftotext -layout ' . escapeshellarg($fichero) . ' -', $texto);
-        $texto = implode("\n", $texto);
-        foreach (['FACTURA  SIMPLIFICADA', 'Numero:' . $numero, substr($detalle, 0, 20), 'Total:', 'Forma pago:'] as $esperado) {
+        // La letra estirada de la cabecera la lee pdftotext con espacios de mas: se comparan normalizados
+        $texto = (string) preg_replace('/\s+/', ' ', implode("\n", $texto));
+        foreach (['FACTURA SIMPLIFICADA', 'Numero:' . $numero, substr($detalle, 0, 20), 'Total:', 'Forma pago:'] as $esperado) {
             self::assertStringContainsString($esperado, $texto);
         }
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/tareas.php
      *
      * @group defecto
@@ -111,7 +112,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/tareas.php
      *
      * @group defecto
@@ -132,7 +133,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/ListaTickets.php
      * @codigo-afectado modulos/mod_tpv/ticketCobrado.php
      *
