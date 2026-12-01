@@ -58,7 +58,7 @@ final class AlbaranesComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/clases/albaranesCompras.php
      *
      * @group mejora

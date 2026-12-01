@@ -282,7 +282,7 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/albaran.php
      * @codigo-afectado modulos/mod_compras/funciones.php
      *
@@ -310,7 +310,7 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/albaran.php
      *
      * @group mejora
