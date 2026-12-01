@@ -4,7 +4,8 @@
  * Las flechas de avanzar y retroceder del albarán de cliente: la búsqueda del anterior y el siguiente, por el número y
  * con el identificador del hallado, y las flechas de la pantalla, solo en «ver».
  *
- * La pantalla se pinta en un PHP aparte, que siembra sus dos albaranes en su propia transacción, sin confirmarla.
+ * La pantalla se pinta en un PHP aparte, que siembra sus dos albaranes —del cliente por defecto, porque la ficha del
+ * cliente se lee por otra conexión— en su propia transacción, sin confirmarla.
  */
 
 declare(strict_types=1);
@@ -17,7 +18,7 @@ use TPVFox\Test\Siembra\Siembra;
 final class AlbaranVentaFlechasIntegracionTest extends CasoIntegracion
 {
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/clases/albaranesVentas.php
      *
      * @group mejora
@@ -49,7 +50,7 @@ final class AlbaranVentaFlechasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/albaran.php
      *
      * @group mejora
@@ -87,9 +88,9 @@ final class AlbaranVentaFlechasIntegracionTest extends CasoIntegracion
             . ' require ' . var_export(RUTA_TPVFOX . '/inicial.php', true) . ';'
             . ' $BDTpv->begin_transaction();'
             . ' require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
-            . ' $s = new \\TPVFox\\Test\\Siembra\\Siembra($BDTpv); $a = $s->articulo("Articulo de las flechas"); $c = $s->cliente("Cliente de las flechas");'
-            . ' $primero = $s->ventaAlbaranCliente($a, 1.0, "2026-02-03", ["idCliente" => $c]);'
-            . ' $segundo = $s->ventaAlbaranCliente($a, 1.0, "2026-02-04", ["idCliente" => $c]);'
+            . ' $s = new \\TPVFox\\Test\\Siembra\\Siembra($BDTpv); $a = $s->articulo("Articulo de las flechas");'
+            . ' $primero = $s->ventaAlbaranCliente($a, 1.0, "2026-02-03");'
+            . ' $segundo = $s->ventaAlbaranCliente($a, 1.0, "2026-02-04");'
             . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE modulo = \'mod_venta\'");'
             . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
             . ' register_shutdown_function(function () use (&$segundo) { echo "\n@@ID@@" . $segundo; });'
