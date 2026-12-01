@@ -28,4 +28,13 @@ describe('cambiar la descripción de una línea del pedido', () => {
     expect(contexto.productos.map((p) => p.cdetalle)).toEqual(['Pan', 'Leche sin lactosa']);
     expect(grabados).toEqual(['pedido']);
   });
+
+  /** @comportamiento Antes de la acción, la caja de la descripción saca su fila del identificador, como las de unidades y precio. */
+  test('la caja sabe su fila', () => {
+    const contexto = cargarScriptGlobal(ACCIONES, { console: { log() {} }, productos: [{}, {}, {}] });
+
+    const caja = contexto.before_constructor({ id_input: 'Descripcion_Fila_3', parametros: {} });
+
+    expect(caja.fila).toBe('3');
+  });
 });
