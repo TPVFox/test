@@ -40,7 +40,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
@@ -66,7 +66,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
@@ -100,7 +100,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
@@ -126,7 +126,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
@@ -150,7 +150,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
