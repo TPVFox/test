@@ -2,8 +2,8 @@
 
 /**
  * «Cambiar estado» de los listados de pedidos, albaranes y facturas de clientes: la ventana con el nuevo estado y la
- * orden que lo cambia en los documentos marcados, con su permiso, solo a Guardado o Procesado, y preguntando antes
- * si alguno tiene un temporal abierto.
+ * orden que lo cambia en los documentos marcados, con su permiso, a cualquiera de sus estados —es la herramienta para
+ * reparar un estado que quedó mal—, y preguntando antes si alguno tiene un temporal abierto.
  *
  * Las órdenes se despachan en el proceso, con un permiso de pega.
  */
@@ -50,18 +50,18 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
      * @group critico
      *
      * @que-ocurre-hoy «Cambiar estado» no pide nada al servidor: no hay ventana ni orden.
-     * @que-deberia-ocurrir La ventana ofrece Guardado y Procesado, no Sin Guardar.
+     * @que-deberia-ocurrir La ventana ofrece los tres estados del documento: Guardado, Sin Guardar y Procesado.
      * @por-que-ocurre La ventana nunca se escribió.
      * @como-deberia-funcionar Como la de compras: un desplegable con el nuevo estado y el botón «Cambiar».
      */
-    public function test_laVentanaOfreceGuardadoYProcesado(): void
+    public function test_laVentanaOfreceLosTresEstados(): void
     {
         $respuesta = $this->despachar(['pulsado' => 'modalCambioEstado', 'dedonde' => 'albaran'], true);
 
         $html = (string) ($respuesta['html'] ?? '');
         self::assertStringContainsString('<option value="Guardado">', $html);
         self::assertStringContainsString('<option value="Procesado">', $html);
-        self::assertStringNotContainsString('Sin Guardar', $html);
+        self::assertStringContainsString('<option value="Sin Guardar">', $html);
         self::assertStringContainsString("cambiarEstadoDocumentos('albaran')", $html, 'El botón Cambiar');
     }
 
@@ -135,7 +135,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
      * @group critico
      *
      * @que-ocurre-hoy No hay orden.
-     * @que-deberia-ocurrir Un estado que no es Guardado ni Procesado se rechaza y no se cambia nada.
+     * @que-deberia-ocurrir Un estado que no es del documento se rechaza y no se cambia nada.
      * @por-que-ocurre No existe la orden.
      * @como-deberia-funcionar Aceptar solo los estados de la ventana.
      */
@@ -143,7 +143,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
     {
         $idAlbaran = $this->siembra->ventaAlbaranCliente($this->idArticulo, 1.0, '2026-11-30');
 
-        $respuesta = $this->cambiar('albaran', [$idAlbaran], 'Sin Guardar');
+        $respuesta = $this->cambiar('albaran', [$idAlbaran], 'Inventado');
 
         self::assertSame('El estado no es válido.', $respuesta['error'] ?? null);
         self::assertSame('Guardado', $this->estado('albclit', $idAlbaran));
