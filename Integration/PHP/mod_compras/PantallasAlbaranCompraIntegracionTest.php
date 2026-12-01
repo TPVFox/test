@@ -336,7 +336,7 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/albaran.php
      *
      * @group defecto

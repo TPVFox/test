@@ -254,7 +254,7 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/pedido.php
      *
      * @group defecto
