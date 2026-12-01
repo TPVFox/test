@@ -56,6 +56,35 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         self::assertCount(2, $this->pedidos->ProductosPedido($this->idDelUltimoPedido()));
     }
 
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_venta/clases/pedidosVentas.php:80-83
+     *
+     * @group defecto
+     * @group guardado
+     * @group alto
+     *
+     * @que-ocurre-hoy Una descripción con una comilla doble rompe la sentencia de la línea y el pedido no se guarda.
+     * @que-deberia-ocurrir Que la línea se guarde con la descripción tal cual.
+     * @por-que-ocurre La descripción se escribe entre comillas dobles sin escapar.
+     * @como-deberia-funcionar Escaparla antes de la sentencia.
+     */
+    public function test_addPedidoGuardado_unaDescripcionConComillasSeGuarda(): void
+    {
+        $idArticulo = $this->siembra->articulo('Articulo con descripcion cambiada');
+
+        $error = null;
+        try {
+            $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([$this->linea($idArticulo, ['cdetalle' => 'Pan "de leña" sin sal'])]), 0);
+        } catch (\mysqli_sql_exception $e) {
+            $error = $e->getMessage();
+        }
+
+        self::assertNull($error, 'Sin error de la base');
+        $lineas = $this->pedidos->ProductosPedido($this->idDelUltimoPedido());
+        self::assertSame('Pan "de leña" sin sal', $lineas[0]['cdetalle'] ?? null);
+    }
+
     public function test_addPedidoGuardado_noEscribeLasLineasQueNoEstanActivas(): void
     {
         $activo = $this->siembra->articulo('Producto activo del pedido');
