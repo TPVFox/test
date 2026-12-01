@@ -252,4 +252,95 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
 
         self::assertSame([$peticion['ids'][':usuario'], $peticion['ids'][':tienda']], [(string) $peticion['temporales'][0]['idUsuario'], (string) $peticion['temporales'][0]['idTienda']]);
     }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     * @codigo-afectado modulos/mod_compras/funciones.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Un temporal «Nuevo» del mismo proveedor, con el producto y las unidades de cada línea y el
+     *   coste vigente del proveedor, a nombre de la sesión; el pedido original, intacto.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar Tomar el producto y las unidades y buscarlo como al añadirlo a mano.
+     */
+    public function test_repetirUnPedidoCreaSuTemporalConElCosteVigente(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir());
+
+        self::assertCount(1, $peticion['temporales'], 'Un temporal, ningún pedido nuevo');
+        self::assertSame((string) $peticion['temporales'][0]['id'], (string) ($peticion['respuesta']['id'] ?? ''));
+        $temporal = $peticion['temporales'][0];
+        self::assertSame(['Nuevo', null, date('Y-m-d') . ' 00:00:00'], [$temporal['estadoPedPro'], $temporal['idPedpro'], $temporal['Fecha']]);
+        self::assertSame([$peticion['ids'][':usuario'], $peticion['ids'][':tienda']], [(string) $temporal['idUsuario'], (string) $temporal['idTienda']]);
+        $linea = json_decode((string) $temporal['Productos'], true)[0];
+        self::assertSame([$peticion['ids'][':a1'], 5.0, 3.0, 'Activo', 15.0], [(string) $linea['idArticulo'], (float) $linea['nunidades'], (float) $linea['ultimoCoste'], $linea['estado'], (float) $linea['importe']], 'Las unidades del pedido y el coste vigente, no el del pedido');
+        self::assertSame(15.6, (float) $temporal['total']);
+        self::assertSame([['id' => $peticion['ids'][':ped1'], 'estado' => 'Guardado']], $peticion['pedidos'], 'El pedido original, igual');
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     * @codigo-afectado modulos/mod_compras/funciones.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Un producto dado de baja se copia eliminado, sin contar, y la respuesta lo nombra para avisar.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar La línea del producto de baja, con el estado «Eliminado».
+     */
+    public function test_unProductoDeBajaSeCopiaEliminadoYSeAvisa(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir());
+
+        $lineas = json_decode((string) ($peticion['temporales'][0]['Productos'] ?? '[]'), true);
+        self::assertCount(2, $lineas);
+        self::assertSame([$peticion['ids'][':a2'], 'Eliminado'], [(string) $lineas[1]['idArticulo'], $lineas[1]['estado']]);
+        self::assertSame(['Ciruela de baja'], $peticion['respuesta']['bajas'] ?? null);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group permisos
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Sin el permiso de crear pedidos, la orden se rechaza y no crea nada.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar Consultar el permiso Crear del listado de pedidos.
+     */
+    public function test_sinElPermisoDeCrearNoSeRepite(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir(), ['Crear']);
+
+        self::assertSame('No tiene permiso para crear pedidos.', $peticion['respuesta']['error'] ?? null);
+        self::assertSame([], $peticion['temporales']);
+    }
+
+    /**
+     * Un pedido guardado con dos líneas: una pera con coste de proveedor 3 —en el pedido, a 2— y una ciruela de baja.
+     *
+     * @return list<string>
+     */
+    private function pedidoParaRepetir(): array
+    {
+        return array_merge($this->pedidoGuardado(), [
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Ciruela de baja', 'Baja', NOW(), 1, 'unidad')",
+            "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (:a1, :p1, 'PER-1', 3, NOW(), 'Activo')",
+            "INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, cref, ref_prov, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea) VALUES (:ped1, 901, :a1, '', 'PER-1', '', 'Pera de compra', 5, 5, 2, 4, 1, 'Activo')",
+            "INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, cref, ref_prov, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea) VALUES (:ped1, 901, :a2, '', '', '', 'Ciruela de baja', 2, 2, 1, 4, 2, 'Activo')",
+        ]);
+    }
 }
