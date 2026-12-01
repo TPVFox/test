@@ -195,7 +195,7 @@ final class ClaseTicketsIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/clases/ClaseTickets.php:166-173,268-291; modulos/mod_tpv/funciones.php:678-690
      *
      * @group defecto
