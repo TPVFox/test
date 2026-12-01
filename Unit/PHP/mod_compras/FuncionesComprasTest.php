@@ -172,6 +172,32 @@ final class FuncionesComprasTest extends TestCase
         self::assertStringContainsString('<td class="codbarras">8400000000017</td>', $pedido['html']);
     }
 
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/funciones.php:322-392
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy En «ver», las cajas de la línea son de solo lectura pero llevan sus eventos de teclado: entrar y
+     *   salir de una lanza su acción, que puede grabar un temporal.
+     * @que-deberia-ocurrir En solo lectura, ninguna caja de la línea lanza acciones, en el pedido, el albarán y la
+     *   factura; editable, sí.
+     * @por-que-ocurre Los eventos se pintan siempre; solo lectura solo añade `readonly`.
+     * @como-deberia-funcionar Pintar los eventos solo cuando la línea se puede editar.
+     */
+    public function test_enSoloLecturaLasCajasDeLaLineaNoLanzanAcciones(): void
+    {
+        foreach (['pedido', 'albaran', 'factura'] as $dedonde) {
+            $lectura = \htmlLineaProducto($this->linea(['ref_prov' => 'PER-1']), $dedonde, 'readonly');
+            $editable = \htmlLineaProducto($this->linea(['ref_prov' => 'PER-1']), $dedonde);
+
+            self::assertStringNotContainsString('controlEventos', $lectura['html'], $dedonde . ', en solo lectura');
+            self::assertStringContainsString('controlEventos', $editable['html'], $dedonde . ', editable');
+        }
+    }
+
     /** @comportamiento Una línea eliminada se pinta tachada, bloqueada y con la orden de recuperarla; en solo lectura, sin ninguna orden; la referencia del proveedor, con su botón de cambiarla. */
     public function test_laLineaEliminadaEnSoloLecturaYConReferenciaDelProveedor(): void
     {
