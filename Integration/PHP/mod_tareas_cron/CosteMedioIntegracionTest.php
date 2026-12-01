@@ -213,7 +213,7 @@ final class CosteMedioIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas/AcumuladoComprasTarea.php:55-71
      *
      * @group esperado
@@ -239,7 +239,7 @@ final class CosteMedioIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas/AcumuladoComprasTarea.php:40-44
      *
      * @group esperado
@@ -274,7 +274,7 @@ final class CosteMedioIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas/AcumuladoComprasTarea.php:48-72
      *
      * @group esperado
