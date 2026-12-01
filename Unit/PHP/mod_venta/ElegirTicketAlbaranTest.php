@@ -15,7 +15,7 @@ use TPVFox\Test\CargaAislada;
 final class ElegirTicketAlbaranTest extends TestCase
 {
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group mejora
