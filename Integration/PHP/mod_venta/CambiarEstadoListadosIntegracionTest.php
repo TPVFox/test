@@ -50,7 +50,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
      * @group critico
      *
      * @que-ocurre-hoy «Cambiar estado» no pide nada al servidor: no hay ventana ni orden.
-     * @que-deberia-ocurrir La ventana ofrece los tres estados del documento: Guardado, Sin Guardar y Procesado.
+     * @que-deberia-ocurrir La ventana ofrece los tres estados del documento: Guardado, Sin guardar y Procesado.
      * @por-que-ocurre La ventana nunca se escribió.
      * @como-deberia-funcionar Como la de compras: un desplegable con el nuevo estado y el botón «Cambiar».
      */
@@ -61,7 +61,8 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
         $html = (string) ($respuesta['html'] ?? '');
         self::assertStringContainsString('<option value="Guardado">', $html);
         self::assertStringContainsString('<option value="Procesado">', $html);
-        self::assertStringContainsString('<option value="Sin Guardar">', $html);
+        // La grafía que escribe la pantalla al editar y que comprueban el pedido, el albarán y la factura (C-37)
+        self::assertStringContainsString('<option value="Sin guardar">', $html);
         self::assertStringContainsString("cambiarEstadoDocumentos('albaran')", $html, 'El botón Cambiar');
     }
 
