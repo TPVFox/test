@@ -70,54 +70,95 @@ final class MontarHtmlImprimirIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * Una direccion de cliente larga hace que la cabecera se monte sobre las lineas del impreso.
-     *
-     * La cabecera se pinta en la cabecera de pagina de TCPDF desde 3 mm, con el alto que le de
-     * su contenido. El cuerpo empieza siempre a 56 mm, un margen fijo (`tareas.php:169`) que no
-     * mira cuanto ha ocupado la cabecera. Una direccion que ocupa varias lineas la alarga por debajo de esos
-     * 56 mm, y las primeras lineas del documento se escriben encima. Lo describe el issue
-     * TPVFox #116, punto 5, para los tres documentos.
-     *
-     * Medido: una direccion de 85 caracteres lleva el final de la cabecera a 59,9 mm, y con nombre,
-     * razon social y direccion a su longitud maxima llega a 74,5 mm. La cabecera es la misma para
-     * pedido, albaran y factura, de modo que el caso se mide sobre un pedido.
+     * @estado rojo
+     * @codigo-afectado modulos/mod_venta/funciones.php
+     * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group defecto
      * @group pedido
      * @group impreso
      * @group medio
      *
-     * @que-ocurre-hoy Si la direccion del cliente es larga, la cabecera del impreso se monta sobre
-     *   las primeras lineas del documento.
+     * @que-ocurre-hoy Si la direccion del cliente es larga, la cabecera del impreso se monta sobre las primeras
+     *   lineas del documento (issue TPVFox #116, punto 5): una de 85 caracteres la lleva a 59,9 mm.
      * @que-deberia-ocurrir Que el cuerpo empiece siempre debajo de la cabecera, ocupe lo que ocupe.
-     * @por-que-ocurre El cuerpo empieza a un margen fijo de 56 mm, y la cabecera tiene el alto que
-     *   le dan sus datos.
-     * @como-deberia-funcionar Calcular el margen superior a partir del alto real de la cabecera, o
-     *   acotar el alto de la cabecera para que nunca pase de ese margen.
-     *
-     * @codigo-afectado modulos/mod_venta/funciones.php:754-782
+     * @por-que-ocurre El cuerpo empieza a un margen fijo de 56 mm, y la cabecera tiene el alto que le dan sus datos.
+     * @como-deberia-funcionar Medir la cabecera y empezar el cuerpo debajo de ella.
      */
-    public function test_defecto_conUnaDireccionLargaLaCabeceraSeMontaSobreElCuerpo(): void
+    public function test_conUnaDireccionLargaElCuerpoEmpiezaDebajoDeLaCabecera(): void
     {
         // 85 caracteres: cabe de sobra en la columna, que admite 100.
         $cabecera = $this->cabeceraDeUnPedidoConDireccion(
             'Poligono Industrial A Granxa, Parcela 47, Nave 12, Calle Transportistas s/n, Porrino'
         );
+        $finDeLaCabecera = $this->finDeLaCabeceraMm($cabecera);
 
-        self::assertGreaterThan(
-            self::INICIO_DEL_CUERPO_MM,
-            $this->finDeLaCabeceraMm($cabecera),
-            'La cabecera termina por debajo de donde empieza el cuerpo'
-        );
+        self::assertGreaterThan(self::INICIO_DEL_CUERPO_MM, $finDeLaCabecera, 'La cabecera pasa del margen de siempre');
+        self::assertGreaterThan($finDeLaCabecera, $this->margenDelCuerpo($cabecera), 'El cuerpo, debajo de la cabecera');
     }
 
-    /** La cabecera impresa de un pedido cuyo cliente tiene esa direccion. */
-    private function cabeceraDeUnPedidoConDireccion(string $direccion): string
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_venta/funciones.php
+     *
+     * @group defecto
+     * @group pedido
+     * @group impreso
+     * @group medio
+     *
+     * @que-ocurre-hoy Con el nombre y la direccion del cliente al maximo de su columna, la cabecera llega mas abajo
+     *   todavia, y el cuerpo sigue a 56 mm.
+     * @que-deberia-ocurrir Que el cuerpo empiece debajo de la cabecera.
+     * @por-que-ocurre El margen fijo.
+     * @como-deberia-funcionar Medir la cabecera y empezar el cuerpo debajo de ella.
+     */
+    public function test_conLosDatosDelClienteAlMaximoElCuerpoEmpiezaDebajoDeLaCabecera(): void
+    {
+        $cabecera = $this->cabeceraDeUnPedidoConDireccion(str_repeat('Calle muy larga 12 ', 5), str_repeat('Nombre largo ', 7));
+        $finDeLaCabecera = $this->finDeLaCabeceraMm($cabecera);
+
+        self::assertGreaterThan(self::INICIO_DEL_CUERPO_MM, $finDeLaCabecera, 'La cabecera pasa del margen de siempre');
+        self::assertGreaterThan($finDeLaCabecera, $this->margenDelCuerpo($cabecera), 'El cuerpo, debajo de la cabecera');
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_venta/funciones.php
+     *
+     * @group control
+     * @group pedido
+     * @group impreso
+     *
+     * @para-que-sirve Acompana a los dos anteriores: con datos normales el cuerpo sigue donde estaba, a 56 mm.
+     */
+    public function test_conUnaDireccionNormalElCuerpoSigueEnSuMargenDeSiempre(): void
+    {
+        $cabecera = $this->cabeceraDeUnPedidoConDireccion('Calle Mayor 1');
+
+        self::assertEquals(self::INICIO_DEL_CUERPO_MM, $this->margenDelCuerpo($cabecera));
+    }
+
+    /** Donde empieza el cuerpo de un impreso con esa cabecera, en milimetros: lo que decide el producto. */
+    private function margenDelCuerpo(string $cabecera): float
+    {
+        self::assertTrue(function_exists('margenCuerpoImpreso'), 'El producto mide la cabecera');
+        require_once RUTA_TPVFOX . '/lib/tcpdf/tcpdf.php';
+
+        return (float) \margenCuerpoImpreso($cabecera);
+    }
+
+    /** La cabecera impresa de un pedido cuyo cliente tiene esa direccion y, si se da, ese nombre y esa razon social. */
+    private function cabeceraDeUnPedidoConDireccion(string $direccion, string $nombre = ''): string
     {
         $idCliente = $this->siembra->cliente('Cliente de impreso con direccion');
         $sentencia = $this->db->prepare('UPDATE clientes SET direccion = ? WHERE idClientes = ?');
         $sentencia->bind_param('si', $direccion, $idCliente);
         $sentencia->execute();
+        if ($nombre !== '') {
+            $sentencia = $this->db->prepare('UPDATE clientes SET Nombre = ?, razonsocial = ? WHERE idClientes = ?');
+            $sentencia->bind_param('ssi', $nombre, $nombre, $idCliente);
+            $sentencia->execute();
+        }
 
         $idArticulo = $this->siembra->articulo('Articulo de impreso con direccion');
         $idPedido = $this->siembra->pedidoVentaCliente($idArticulo, 1.0, '2026-01-10', ['idCliente' => $idCliente]);
