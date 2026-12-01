@@ -2,7 +2,7 @@
 
 /**
  * El ticket cobrado en PDF, con la forma del ticket de papel: la orden que lo escribe y los botones de la lista de
- * tickets y del ticket cobrado que lo piden.
+ * tickets y del ticket cobrado que lo piden. Y la orden que lo reimprime, con el mismo permiso.
  *
  * La orden y las pantallas se ejecutan en un PHP aparte, con la sesión del usuario de pruebas y en una transacción
  * que no se confirma; antes de leer los permisos se quitan los que el caso diga. El PDF se escribe en la carpeta de
@@ -160,6 +160,31 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString("metodoClick('pdfTicket')", $listaSin);
         self::assertStringContainsString("pdfTicketCerrado(" . $id . ", 'ticketCobrado.php')", $ticket);
         self::assertStringNotContainsString('pdfTicketCerrado(', $ticketSin);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tpv/tareas.php
+     *
+     * @group defecto
+     * @group permisos
+     * @group medio
+     *
+     * @que-ocurre-hoy La orden que reimprime un ticket lo manda a la impresora sin consultar el permiso de imprimir.
+     * @que-deberia-ocurrir Sin el permiso de imprimir de la lista ni del ticket cobrado, la orden responde el error y
+     *   no imprime.
+     * @por-que-ocurre La orden no consulta permisos (DEV-20).
+     * @como-deberia-funcionar Consultar el permiso de imprimir de las dos pantallas que la piden.
+     */
+    public function test_sinElPermisoDeImprimirNoSeReimprime(): void
+    {
+        [$id] = $this->ticketCerrado();
+
+        $salida = $this->ejecutar('tareas.php', [], ['pulsado' => 'ImprimirTicketCerrados', 'idTicketst' => (string) $id], ['imprimir']);
+        $respuesta = json_decode(trim($salida), true) ?? [];
+
+        self::assertSame('No tiene permiso para imprimir tickets.', $respuesta['error'] ?? null);
+        self::assertArrayNotHasKey('datosImpresion', $respuesta, 'No se prepara para imprimir');
     }
 
     /** @return array{0: int, 1: string, 2: string} Un ticket cerrado de la tienda, con lineas y desglose: su numero interno, su numero y el detalle de su primera linea. */
