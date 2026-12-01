@@ -6,7 +6,8 @@
  *
  * Los listados se ejecutan en un PHP aparte, con los permisos de ventas a 1 salvo los que se quitan y la acción nueva
  * como la deja «Reorganizar permisos», en una transacción que no se confirma. El caso no escribe nada en la suya: el
- * proceso aparte cambia los correos de los clientes y se bloquearía con una fila sin confirmar.
+ * proceso aparte cambia los correos de los clientes y se bloquearía con una fila sin confirmar. Los documentos de los
+ * listados los siembra el proceso aparte, en su transacción: la base de pruebas solo trae el esquema.
  */
 
 declare(strict_types=1);
@@ -82,6 +83,12 @@ final class CorreoListadosIntegracionTest extends CasoIntegracion
             . ' chdir(' . var_export(RUTA_TPVFOX . '/modulos/mod_venta', true) . ');'
             . ' require ' . var_export(RUTA_TPVFOX . '/inicial.php', true) . ';'
             . ' $BDTpv->begin_transaction();'
+            // Un pedido, un albarán y una factura propios: la base de pruebas solo trae el esquema
+            . ' require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . ' $siembra = new \\TPVFox\\Test\\Siembra\\Siembra($BDTpv); $idArticulo = $siembra->articulo("Articulo del sobre");'
+            . ' $siembra->pedidoVentaCliente($idArticulo, 1.0, date("Y-m-d"));'
+            . ' $siembra->facturarAlbaranCliente($siembra->ventaAlbaranCliente($idArticulo, 1.0, date("Y-m-d")));'
+            . ' $siembra->ventaAlbaranCliente($idArticulo, 1.0, date("Y-m-d"));'
             . ' $BDTpv->query("UPDATE clientes SET email = ' . ($conCorreo ? '\'cliente@example.com\'' : '\'\'') . '");'
             . ' new ClasePermisos($Usuario, $BDTpv);'
             . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) SELECT ' . $this->idUsuario . ', \'mod_venta\', \'' . $vista . '\', \'EnviarEmail\', 1 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_venta\' AND vista = \'' . $vista . '\' AND accion = \'EnviarEmail\')");'
