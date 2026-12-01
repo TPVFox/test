@@ -21,7 +21,7 @@ final class FacturaPantallaLineasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      * @codigo-afectado modulos/mod_venta/factura.php
      *
@@ -58,7 +58,7 @@ final class FacturaPantallaLineasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group defecto
