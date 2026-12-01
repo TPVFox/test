@@ -254,7 +254,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/tareas.php
      * @codigo-afectado modulos/mod_compras/funciones.php
      *
@@ -284,7 +284,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/tareas.php
      * @codigo-afectado modulos/mod_compras/funciones.php
      *
@@ -308,7 +308,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/tareas.php
      *
      * @group mejora
