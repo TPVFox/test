@@ -19,7 +19,7 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
     private const NO_EXISTE = 987654321;
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/pedido.php:91-144
      * @codigo-afectado modulos/mod_venta/albaran.php
      *
