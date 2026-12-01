@@ -163,7 +163,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/tareas.php
      *
      * @group defecto
