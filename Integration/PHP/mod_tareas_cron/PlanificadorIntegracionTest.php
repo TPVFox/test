@@ -358,7 +358,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/DiarioCron.php:12
      *
      * @group esperado
