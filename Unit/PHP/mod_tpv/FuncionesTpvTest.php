@@ -412,7 +412,7 @@ final class FuncionesTpvTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/funciones.php:724-746
      *
      * @group defecto
