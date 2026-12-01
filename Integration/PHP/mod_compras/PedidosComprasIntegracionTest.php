@@ -325,7 +325,7 @@ final class PedidosComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/clases/pedidosCompras.php:716-806
      *
      * @group defecto
