@@ -201,10 +201,9 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
      * al entrar y deshacerla ante cualquier fallo antes de responder al llamador.
      * Evidencia: este test, que fija el estado a medias que hoy queda en la base.
      *
-     * El fallo se provoca con una descripcion que lleva una comilla doble, que es tambien
-     * un defecto por si mismo: la sentencia se arma concatenando el texto entre comillas
-     * dobles sin escaparlo, asi que un producto llamado `Cable 1" macho` rompe la insercion
-     * de su linea.
+     * El fallo se provoca con una linea de un articulo que no existe: la clave ajena de
+     * `pedclilinea` rechaza su insercion. Hasta el 2026-12-01 se provocaba con una comilla doble
+     * en la descripcion, que ya se escapa al guardar.
      *
      * Corregido donde el operador lo sufria: `pedido.php` envuelve ahora el guardado entero en una
      * transaccion, que deshace lo escrito si algo falla. Este caso llama a los metodos de la
@@ -220,7 +219,7 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         try {
             $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([
                 $this->linea($primero),
-                $this->linea($segundo, ['cdetalle' => 'Cable 1" macho']),
+                $this->linea(999999999),
             ]), 0);
         } catch (\mysqli_sql_exception $e) {
             $lanzada = $e;
@@ -271,7 +270,7 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         $lanzada = null;
         try {
             $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([
-                $this->linea($idArticulo, ['cdetalle' => 'Rotulo 2" ancho']),
+                $this->linea(999999999),
             ]), $idPedido);
         } catch (\mysqli_sql_exception $e) {
             $lanzada = $e;
