@@ -90,7 +90,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:17-25
      *
      * @group esperado
@@ -141,7 +141,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:23
      *
      * @group esperado
@@ -176,7 +176,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:18-21
      *
      * @group esperado
@@ -208,7 +208,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:15-18
      *
      * @group esperado
