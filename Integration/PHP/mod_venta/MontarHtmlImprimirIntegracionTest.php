@@ -70,7 +70,7 @@ final class MontarHtmlImprimirIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
@@ -98,7 +98,7 @@ final class MontarHtmlImprimirIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group defecto
@@ -122,7 +122,7 @@ final class MontarHtmlImprimirIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group control
