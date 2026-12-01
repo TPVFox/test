@@ -25,7 +25,7 @@ final class DescripcionEditableTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group mejora
@@ -48,7 +48,7 @@ final class DescripcionEditableTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group mejora
