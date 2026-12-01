@@ -281,6 +281,14 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $_POST = ['tareaid' => $identificador];
         // La pantalla pide la ejecución con la sesión iniciada; sin ella, tareas.php corta la petición.
         $_SESSION['estadoTpv'] = 'Correcto';
+        // Y la pide un usuario con el permiso del módulo; sin él, tareas.php responde 403. tareas.php
+        // se incluye aquí dentro, así que lee los permisos de esta variable.
+        $ClasePermisos = new class {
+            public function getAccion($accion, $mod_vista = array())
+            {
+                return ($mod_vista['modulo'] ?? '') === 'mod_tareas_cron' ? 1 : '';
+            }
+        };
         ob_start();
         try {
             require RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas.php';

@@ -28,7 +28,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
     { numero: 2, nombre: 'la ficha', ruta: FICHA, titulo: 'Crear Tarea' },
   ]) {
     test(`T${pantalla.numero} quien no es administrador y escribe la dirección de ${pantalla.nombre} vuelve al inicio`, {
-      tag: ['@esperado', '@tareas', '@permisos', '@directo', '@alto'],
+      tag: ['@estado-actual', '@tareas', '@permisos'],
       annotation: [
         { type: 'Qué ocurre hoy', description: `Un usuario sin permiso sobre las tareas no ve la entrada en el menú, pero escribiendo la dirección de ${pantalla.nombre} se le sirve entera: puede dar de alta, modificar, borrar y ejecutar tareas.` },
         { type: 'Qué debería ocurrir', description: 'Que la pantalla compruebe el permiso del módulo y devuelva al inicio a quien no lo tiene, sin enseñar nada.' },
@@ -49,7 +49,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   }
 
   test('T3 sin sesión, pedir el borrado de una tarea por su dirección no la borra', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@critico'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Quien no ha iniciado sesión borra cualquier tarea pidiendo la dirección del borrado con su identificador. La respuesta es el formulario de acceso, pero la tarea ya no está.' },
       { type: 'Qué debería ocurrir', description: 'Que sin sesión no se borre nada.' },
@@ -67,7 +67,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   });
 
   test('T4 sin sesión, enviar la ficha no da de alta la tarea', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@critico'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Quien no ha iniciado sesión da de alta una tarea enviando la ficha, con la clase que quiera: también una ruta a otro fichero, que la ejecución incluiría después.' },
       { type: 'Qué debería ocurrir', description: 'Que sin sesión no se guarde nada.' },
@@ -90,7 +90,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
     { numero: 6, quien: 'quien no es administrador', conUsuarioSinPermiso: true, gravedad: '@alto' },
   ]) {
     test(`T${caso.numero} tareas.php no atiende la petición de ejecutar una tarea de ${caso.quien}`, {
-      tag: ['@esperado', '@tareas', '@permisos', '@directo', caso.gravedad],
+      tag: ['@estado-actual', '@tareas', '@permisos'],
       annotation: [
         { type: 'Qué ocurre hoy', description: `La petición de ejecutar una tarea de ${caso.quien} se atiende: tareas.php busca la tarea y, si existe, la lanza. Una tarea de coste recalcula en esa petición el coste de todos los artículos con compras.` },
         { type: 'Qué debería ocurrir', description: 'Que la petición se rechace sin buscar ni lanzar nada.' },
@@ -116,7 +116,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   }
 
   test('T7 quien no es administrador no borra una tarea pidiendo su dirección', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@alto'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Un usuario con sesión pero sin permiso sobre las tareas borra cualquier tarea pidiendo la dirección del borrado con su identificador.' },
       { type: 'Qué debería ocurrir', description: 'Que sin el permiso del módulo no se borre nada.' },
@@ -138,7 +138,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   });
 
   test('T8 quien no es administrador no da de alta una tarea enviando la ficha', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@alto'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Un usuario con sesión pero sin permiso sobre las tareas da de alta una tarea enviando la ficha, con la clase que quiera.' },
       { type: 'Qué debería ocurrir', description: 'Que sin el permiso del módulo no se guarde nada.' },
@@ -180,7 +180,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   });
 
   test('T10 con la sesión abierta, abrir la dirección del borrado sin pasar por la lista no borra la tarea', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@medio'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Con la sesión del administrador abierta, abrir la dirección del borrado de una tarea la borra, sin confirmación: basta un enlace o una imagen en cualquier página que el administrador visite.' },
       { type: 'Qué debería ocurrir', description: 'Que una simple dirección no borre nada: el borrado tiene que llegar desde la lista.' },
