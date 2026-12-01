@@ -9,7 +9,7 @@ const { LISTA, EJECUCION, PREFIJO, filaDeTarea, leerTarea } = require('../../../
 
 test.describe('Tareas programadas — la lista', () => {
   test('T1 el nombre de una tarea se muestra como texto, no como parte de la página', {
-    tag: ['@esperado', '@tareas', '@listado', '@directo', '@alto'],
+    tag: ['@estado-actual', '@tareas', '@listado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Un nombre de tarea con marcas de HTML se pinta como HTML: la lista lo convierte en parte de la página, y un nombre con código JavaScript se ejecutaría en el navegador de quien abra la lista. La ficha admite ese nombre.' },
       { type: 'Qué debería ocurrir', description: 'Que la lista muestre el nombre tal cual, como texto.' },
@@ -25,7 +25,7 @@ test.describe('Tareas programadas — la lista', () => {
   });
 
   test('T2 si la ejecución pedida desde la lista no se puede hacer, la pantalla lo dice', {
-    tag: ['@esperado', '@tareas', '@listado', '@directo', '@medio'],
+    tag: ['@estado-actual', '@tareas', '@listado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Al pulsar «Ejecutar», la lista escribe la respuesta en la consola del navegador y no enseña nada: si la tarea no se pudo ejecutar, quien la pidió no se entera.' },
       { type: 'Qué debería ocurrir', description: 'Que la lista diga si la tarea se ejecutó o por qué no.' },

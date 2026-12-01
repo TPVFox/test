@@ -11,7 +11,7 @@ const { LISTA, PREFIJO, abrirFicha, leerTarea } = require('../../../fixtures/tar
 
 test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
   test('T1 guardar una tarea sin cambios vuelve a la lista', {
-    tag: ['@esperado', '@tareas', '@guardado', '@directo', '@bajo'],
+    tag: ['@estado-actual', '@tareas', '@guardado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Guardar la ficha de una tarea sin cambiar nada deja en la ficha el aviso «Por favor complete correctamente el formulario», aunque no hay ningún campo mal.' },
       { type: 'Qué debería ocurrir', description: 'Que vuelva a la lista, como cuando se guarda con cambios.' },
