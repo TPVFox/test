@@ -276,7 +276,7 @@ final class PantallasTpvIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/ticketCobrado.php:174-181,242-246
      *
      * @group defecto
