@@ -53,6 +53,13 @@ function traza(documento, idCliente) {
   return JSON.parse(execFileSync('php', [guion, documento, String(idCliente)], { encoding: 'utf-8' }));
 }
 
+/** En el pedido en curso del cliente, la línea del artículo con comilla pasa a un artículo que no existe. */
+function forzarLineaInexistente(idCliente) {
+  const guion = path.resolve(__dirname, '../../../../support/forzar-linea-inexistente.php');
+
+  execFileSync('php', [guion, String(idCliente), String(ID_ARTICULO_CON_COMILLA)], { encoding: 'utf-8' });
+}
+
 /** Compone un documento con el artículo que no se puede escribir y pulsa Guardar. */
 async function guardarElDocumentoQueFalla(page, caso, idCliente) {
   await iniciarSesion(page, `modulos/mod_venta/${caso.pantalla}`);
@@ -68,6 +75,10 @@ async function guardarElDocumentoQueFalla(page, caso, idCliente) {
   ]);
 
   await expect(page.locator('#Guardar')).toBeVisible({ timeout: 10000 });
+  if (caso.documento === 'pedido') {
+    // La comilla ya se guarda en el pedido: la línea pasa a un artículo que no existe, y el guardado falla igual
+    forzarLineaInexistente(idCliente);
+  }
   const [respuesta] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(caso.pantalla) && r.request().method() === 'POST'),
     page.locator('#Guardar').click(),
