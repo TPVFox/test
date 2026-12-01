@@ -65,7 +65,7 @@ final class RepetirPedidoVentaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
@@ -95,7 +95,7 @@ final class RepetirPedidoVentaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php
      *
      * @group mejora
@@ -119,7 +119,7 @@ final class RepetirPedidoVentaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/tareas.php
      *
      * @group mejora
