@@ -31,7 +31,7 @@ final class BotonesFichasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      * @codigo-afectado modulos/mod_cliente/cliente.php
      *
@@ -65,7 +65,7 @@ final class BotonesFichasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_proveedor/proveedor.php
      *
      * @group defecto
