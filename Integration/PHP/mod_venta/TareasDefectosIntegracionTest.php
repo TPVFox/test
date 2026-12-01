@@ -101,7 +101,7 @@ final class TareasDefectosIntegracionTest extends CasoIntegracion
      * si la funcionalidad ya no hace falta, o restaurar el fichero si sí. Evidencia: este
      * test, en rojo mientras el defecto siga sin corregirse por CC.
      *
-     * @estado rojo
+     * @estado verde
           *
      * @group defecto
      * @group pedido
@@ -128,7 +128,7 @@ final class TareasDefectosIntegracionTest extends CasoIntegracion
      * Mismo defecto que `anhadirPedidoTemp`, mismo commit de origen: `tareas.php:77`
      * incluye `tareas/BuscarPedido.php`, también borrado en `0f486fa7`.
      *
-     * @estado rojo
+     * @estado verde
           *
      * @group defecto
      * @group pedido
