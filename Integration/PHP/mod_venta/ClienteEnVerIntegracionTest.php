@@ -18,7 +18,7 @@ use TPVFox\Test\Siembra\Siembra;
 final class ClienteEnVerIntegracionTest extends CasoIntegracion
 {
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/pedido.php
      * @codigo-afectado modulos/mod_venta/albaran.php
      * @codigo-afectado modulos/mod_venta/factura.php
