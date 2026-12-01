@@ -50,7 +50,7 @@ final class CancelarDocumentosIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/funciones.php:126
      *
      * @group defecto
