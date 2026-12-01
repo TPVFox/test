@@ -539,7 +539,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:48-49
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:81
      *
