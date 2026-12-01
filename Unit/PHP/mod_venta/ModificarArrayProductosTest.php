@@ -78,7 +78,7 @@ final class ModificarArrayProductosTest extends TestCase
      * principio de cada vuelta del `foreach`. Evidencia: este test, en rojo mientras el
      * defecto siga sin corregirse por CC.
      *
-     * @estado rojo
+     * @estado verde
           *
      * @group defecto
      * @group entrada
