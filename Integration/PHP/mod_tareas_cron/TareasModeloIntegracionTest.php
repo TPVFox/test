@@ -247,7 +247,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MTareasCron.php:140-141
      *
      * @group esperado
@@ -281,7 +281,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:41
      *
      * @group esperado
