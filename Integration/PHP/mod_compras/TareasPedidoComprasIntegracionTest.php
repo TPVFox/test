@@ -330,6 +330,118 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir La ventana ofrece los tres estados del pedido: Guardado, Sin Guardar y Facturado.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_laVentanaDeCambiarEstadoOfreceLosTresEstadosDelPedido(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'modalPedidosCambioEstado'], $this->pedidoGuardado());
+
+        $html = (string) ($peticion['respuesta']['html'] ?? '');
+        foreach (['Guardado', 'Sin Guardar', 'Facturado'] as $estado) {
+            self::assertStringContainsString('<option value="' . $estado . '">', $html);
+        }
+        self::assertStringContainsString('cambiarEstadoVariosPedidos()', $html, 'El botón Cambiar');
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Los pedidos marcados pasan al estado elegido.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoCambiaLosPedidosMarcados(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Sin Guardar', 'confirmado' => '0'], $this->dosPedidosGuardados());
+
+        self::assertArrayNotHasKey('error', (array) $peticion['respuesta']);
+        self::assertSame(['Sin Guardar', 'Sin Guardar'], array_column($peticion['pedidos'], 'estado'));
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group permisos
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Sin el permiso CambiarEstado, o con un estado que no es del pedido, se rechaza y no cambia nada.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoSinPermisoOConOtroEstadoSeRechaza(): void
+    {
+        $sinPermiso = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Facturado', 'confirmado' => '0'], $this->pedidoGuardado(), ['CambiarEstado']);
+        $otroEstado = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Inventado', 'confirmado' => '0'], $this->pedidoGuardado());
+
+        self::assertSame('No tiene permiso para cambiar el estado.', $sinPermiso['respuesta']['error'] ?? null);
+        self::assertSame('El estado no es válido.', $otroEstado['respuesta']['error'] ?? null);
+        self::assertSame(['Guardado'], array_column($sinPermiso['pedidos'], 'estado'));
+        self::assertSame(['Guardado'], array_column($otroEstado['pedidos'], 'estado'));
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Con un pedido marcado con temporal abierto, no cambia nada y dice cuál; confirmado, cambia los dos.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoConUnTemporalPreguntaAntes(): void
+    {
+        $preparacion = array_merge($this->dosPedidosGuardados(), [
+            "INSERT INTO pedprotemporales (estadoPedPro, idTienda, idUsuario, Fecha, fechaInicio, idProveedor, total, Productos, idPedpro) VALUES ('Sin Guardar', :tienda, :usuario, '2026-02-04', NOW(), :p1, 10.4, '[]', :ped2)",
+        ]);
+
+        $sinConfirmar = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Facturado', 'confirmado' => '0'], $preparacion);
+        $confirmado = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Facturado', 'confirmado' => '1'], $preparacion);
+
+        self::assertSame([$sinConfirmar['ids'][':ped2']], array_map('strval', $sinConfirmar['respuesta']['temporales'] ?? []), 'Dice cuál tiene temporal');
+        self::assertSame(['Guardado', 'Guardado'], array_column($sinConfirmar['pedidos'], 'estado'), 'Sin confirmar no cambia ninguno');
+        self::assertSame(['Facturado', 'Facturado'], array_column($confirmado['pedidos'], 'estado'));
+    }
+
+    /** @return list<string> */
+    private function dosPedidosGuardados(): array
+    {
+        return array_merge($this->pedidoGuardado(), [
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (902, 0, '2026-02-03', :tienda, :usuario, :p1, 'Guardado', 10, 10.4)",
+        ]);
+    }
+
+    /**
      * Un pedido guardado con dos líneas: una pera con coste de proveedor 3 —en el pedido, a 2— y una ciruela de baja.
      *
      * @return list<string>
