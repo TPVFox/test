@@ -251,6 +251,86 @@ final class AvisosPorFechaIntegracionTest extends CasoIntegracion
         );
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/AvisosPorFechaTarea.php
+     *
+     * @group esperado
+     * @group avisos
+     * @group alto
+     *
+     * @que-ocurre-hoy Si a un pedido ya avisado le cambian la fecha, la incidencia no lo dice.
+     * @que-deberia-ocurrir Que, cuando llega el nuevo momento, la misma incidencia reciba un paso con la
+     *   fecha de antes y la nueva, sin crear otra ni cambiar su responsable.
+     * @por-que-ocurre La tarea salta el documento que ya tiene una incidencia suya.
+     * @como-deberia-funcionar Comparar la fecha avisada con la de ahora y, si cambió, añadir el paso.
+     */
+    public function test_T9_laFechaQueCambiaDespuesDeAvisarSeAnotaEnLaMismaIncidencia(): void
+    {
+        [$pedido, $id] = $this->avisadoYCambiado();
+
+        $this->ejecutar($id);
+
+        $incidencias = $this->incidenciasDe($pedido);
+        self::assertCount(2, $incidencias, 'El paso que crea y el que anota el cambio, adjuntos al pedido');
+        self::assertSame($incidencias[0]['id'], $incidencias[1]['id'], 'En la misma incidencia');
+        self::assertSame($this->responsable, (int) $incidencias[1]['id_responsable']);
+        $ultimo = $this->ultimoPaso((int) $incidencias[1]['id']);
+        $esperado = 'La fecha del pedido ha cambiado del ' . date('d-m-Y', strtotime('-5 days')) . ' al ' . date('d-m-Y', strtotime('-2 days'));
+        self::assertSame($esperado, $ultimo['mensaje']);
+        self::assertSame($this->dia('-2 days'), json_decode($ultimo['datos'], true)['fechaDocumento']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/AvisosPorFechaTarea.php
+     *
+     * @group esperado
+     * @group avisos
+     * @group medio
+     *
+     * @que-ocurre-hoy Si a un pedido ya avisado le cambian la fecha, la incidencia no lo dice.
+     * @que-deberia-ocurrir Que una incidencia resuelta reciba el paso del cambio y siga resuelta.
+     * @por-que-ocurre La tarea salta el documento que ya tiene una incidencia suya.
+     * @como-deberia-funcionar Añadir el paso con el estado que tiene la incidencia.
+     */
+    public function test_T10_unaIncidenciaResueltaRecibeElCambioYSigueResuelta(): void
+    {
+        [$pedido, $id] = $this->avisadoYCambiado();
+        $num = (int) $this->incidenciasDe($pedido)[0]['id'];
+        $this->db->query("UPDATE modulo_incidenciat SET estado = 'Resuelta' WHERE id = " . $num);
+
+        $this->ejecutar($id);
+
+        self::assertCount(2, $this->incidenciasDe($pedido));
+        $estado = $this->db->query('SELECT estado FROM modulo_incidenciat WHERE id = ' . $num)->fetch_row()[0];
+        self::assertSame('Resuelta', $estado);
+    }
+
+    /**
+     * Un pedido avisado hace días, al que después se le cambia la fecha a una cuyo momento cae en la
+     * ventana siguiente.
+     *
+     * @return array{0:int,1:int} El pedido y la tarea.
+     */
+    private function avisadoYCambiado(): array
+    {
+        $pedido = $this->pedido($this->dia('-5 days'), $this->momento('-15 days'));
+        $id = $this->aviso(0, ['ultima' => $this->momento('-10 days')]);
+        $this->ejecutar($id);
+        self::assertCount(1, $this->incidenciasDe($pedido), 'Precondición: el pedido está avisado');
+        $this->db->query("UPDATE pedclit SET Fecha = '" . $this->dia('-2 days') . "' WHERE id = " . $pedido);
+        $this->db->query("UPDATE tareas_cron SET ultima_ejecucion = '" . $this->momento('-3 days') . "' WHERE id = " . $id);
+
+        return [$pedido, $id];
+    }
+
+    /** El último paso de una incidencia. */
+    private function ultimoPaso(int $num): array
+    {
+        return $this->db->query('SELECT mensaje, datos FROM modulo_incidencia WHERE num_incidencia = ' . $num . ' ORDER BY id DESC LIMIT 1')->fetch_assoc();
+    }
+
     /** Un pedido de cliente con su fecha y cuándo se creó. */
     private function pedido(string $fecha, string $creado, string $estado = 'Guardado'): int
     {
