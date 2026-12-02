@@ -96,7 +96,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->pedirDireccion();
 
-        self::assertSame(['ok' => true], $respuesta);
+        self::assertSame(['datos' => ['lanzada' => true]], $respuesta);
         self::assertSame([RUTA_TPVFOX . '/app/executeWithCron.php'], $this->llamadas());
         self::assertSame(['Disparo por dirección'], $this->diario());
     }

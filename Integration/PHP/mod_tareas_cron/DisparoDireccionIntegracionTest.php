@@ -108,7 +108,7 @@ final class DisparoDireccionIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->pedir(self::CLAVE);
 
-        self::assertSame(['ok' => true], $respuesta);
+        self::assertSame(['datos' => ['lanzada' => true]], $respuesta);
         $entradas = array_column($this->siembra->diarioDesde($this->diarioPrevio), 'descripcion');
         self::assertSame(['Disparo por dirección'], $entradas, 'La pasada no corre en la petición');
         $limite = microtime(true) + 3;
