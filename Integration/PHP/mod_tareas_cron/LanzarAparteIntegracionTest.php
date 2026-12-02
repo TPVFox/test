@@ -259,6 +259,9 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
         $directorio = (string) getcwd();
         chdir(RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron');
         $_POST = ['tareaid' => $identificador];
+        // El testigo que pone la lista, como lo envía Ejecutar
+        $this->incluirTPVFox('/clases/ClaseTestigo.php');
+        $_SERVER['HTTP_X_TESTIGO'] = (new \ClaseTestigo())->crear('tareas_lista');
         $_SESSION['estadoTpv'] = 'Correcto';
         $ClasePermisos = new class {
             public function getAccion($accion, $mod_vista = array())
@@ -272,6 +275,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
         } finally {
             $salida = (string) ob_get_clean();
             $_POST = [];
+            unset($_SERVER['HTTP_X_TESTIGO']);
             unset($_SESSION['estadoTpv']);
             chdir($directorio);
         }

@@ -299,6 +299,39 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas.php
+     *
+     * @group esperado
+     * @group testigo
+     * @group alto
+     *
+     * @que-ocurre-hoy Con la sesión abierta, una petición de ejecución hecha sin pasar por la lista
+     *   lanza la tarea.
+     * @que-deberia-ocurrir Que sin el testigo de la lista se rechace y no se lance nada.
+     * @por-que-ocurre `tareas.php` no comprueba de dónde viene la petición.
+     * @como-deberia-funcionar Gastar el testigo de la lista antes de lanzar la tarea.
+     */
+    public function test_T12_sinTestigoNoSeLanzaNada(): void
+    {
+        // El intérprete de prueba: si la tarea llegara a lanzarse, no correría de verdad
+        $salida = (string) tempnam(sys_get_temp_dir(), 'interprete-');
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA=' . $salida);
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_tareas_cron'");
+        (new \ConfiguracionTareas())->guardar(['interprete' => (string) realpath(__DIR__ . '/../../../support/interprete-de-prueba.sh')]);
+        $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
+
+        $respuesta = $this->pedirEjecucion((string) $id, null, false);
+        usleep(300000);
+
+        self::assertSame(['error' => 'Petición no válida'], $respuesta);
+        self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
+        @unlink($salida);
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
+    }
+
+    /**
      * Ejecutar desde la lista con el permiso del módulo y sin la acción Ejecutar.
      *
      * @return array<string,mixed>|null
@@ -310,6 +343,9 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $directorio = (string) getcwd();
         chdir(RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron');
         $_POST = ['tareaid' => $identificador];
+        // El testigo que pone la lista, como lo envía Ejecutar
+        $this->incluirTPVFox('/clases/ClaseTestigo.php');
+        $_SERVER['HTTP_X_TESTIGO'] = (new \ClaseTestigo())->crear('tareas_lista');
         $_SESSION['estadoTpv'] = 'Correcto';
         $ClasePermisos = new class {
             public function getAccion($accion, $mod_vista = array())
@@ -327,6 +363,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         } finally {
             $salida = (string) ob_get_clean();
             $_POST = [];
+            unset($_SERVER['HTTP_X_TESTIGO']);
             unset($_SESSION['estadoTpv']);
             chdir($directorio);
         }
@@ -356,7 +393,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
      *
      * @return array<string,mixed>|null
      */
-    private function pedirEjecucion(string $identificador, ?string $raiz = null): ?array
+    private function pedirEjecucion(string $identificador, ?string $raiz = null, bool $conTestigo = true): ?array
     {
         // tareas.php incluye sus clases con $URLCom, como variable global.
         global $URLCom;
@@ -364,6 +401,11 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $directorio = (string) getcwd();
         chdir(($raiz ?? RegistroDeTareas::raiz()) . '/modulos/mod_tareas_cron');
         $_POST = ['tareaid' => $identificador];
+        // El testigo que pone la lista, como lo envía Ejecutar
+        if ($conTestigo) {
+            $this->incluirTPVFox('/clases/ClaseTestigo.php');
+            $_SERVER['HTTP_X_TESTIGO'] = (new \ClaseTestigo())->crear('tareas_lista');
+        }
         // La pantalla pide la ejecución con la sesión iniciada; sin ella, tareas.php corta la petición.
         $_SESSION['estadoTpv'] = 'Correcto';
         // Y la pide un usuario con el permiso del módulo; sin él, tareas.php responde 403. tareas.php
@@ -380,6 +422,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         } finally {
             $salida = (string) ob_get_clean();
             $_POST = [];
+            unset($_SERVER['HTTP_X_TESTIGO']);
             unset($_SESSION['estadoTpv']);
             chdir($directorio);
         }
