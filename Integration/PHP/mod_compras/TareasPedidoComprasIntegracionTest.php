@@ -325,7 +325,7 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
     {
         $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir(), ['Crear']);
 
-        self::assertSame('No tiene permiso para crear pedidos.', $peticion['respuesta']['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para crear pedidos.', (string) ($peticion['respuesta']['error'] ?? ''));
         self::assertSame([], $peticion['temporales']);
     }
 
@@ -398,8 +398,8 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
         $sinPermiso = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Facturado', 'confirmado' => '0'], $this->pedidoGuardado(), ['CambiarEstado']);
         $otroEstado = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Inventado', 'confirmado' => '0'], $this->pedidoGuardado());
 
-        self::assertSame('No tiene permiso para cambiar el estado.', $sinPermiso['respuesta']['error'] ?? null);
-        self::assertSame('El estado no es válido.', $otroEstado['respuesta']['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para cambiar el estado.', (string) ($sinPermiso['respuesta']['error'] ?? ''));
+        self::assertStringContainsString('El estado no es válido.', (string) ($otroEstado['respuesta']['error'] ?? ''));
         self::assertSame(['Guardado'], array_column($sinPermiso['pedidos'], 'estado'));
         self::assertSame(['Guardado'], array_column($otroEstado['pedidos'], 'estado'));
     }

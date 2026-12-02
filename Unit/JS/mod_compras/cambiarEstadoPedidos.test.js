@@ -48,7 +48,7 @@ describe('cambiar el estado de los pedidos de proveedor marcados', () => {
 
     expect(bien.peticiones[0].data).toEqual({ pulsado: 'modalPedidosCambioEstado' });
     expect(bien.modales).toEqual([['Cambiar estado de pedidos', '<select id="Nuevo_estado_pedidos"></select>']]);
-    expect(mal.avisos).toEqual(['No tiene permiso para cambiar el estado.']);
+    expect(mal.modales).toEqual([['Cambiar estado de pedidos', 'No tiene permiso para cambiar el estado.']]);
   });
 
   /** @comportamiento «Cambiar» manda los marcados; con temporales pregunta y, aceptado, repite confirmado y recarga. */
@@ -56,11 +56,14 @@ describe('cambiar el estado de los pedidos de proveedor marcados', () => {
     const pagina = paginaDePrueba(['3', '5']);
 
     pagina.contexto.cambiarEstadoVariosPedidos();
-    pagina.peticiones[0].success(JSON.stringify({ temporales: ['5'] }));
+    pagina.peticiones[0].success(JSON.stringify({ temporales: ['5'], pregunta: 'Se están editando: 5. <button>Cambiar igualmente</button>' }));
+    // El botón «Cambiar igualmente» de la pregunta
+    pagina.contexto.cambiarEstadoVariosPedidos(1);
     pagina.peticiones[1].success(JSON.stringify({}));
 
     expect(pagina.peticiones[0].data).toEqual({ pulsado: 'cambiarEstadoVariosPedidos', ids: ['3', '5'], estado: 'Facturado', confirmado: 0 });
-    expect(pagina.preguntas[0]).toContain('5');
+    expect(pagina.modales[0]).toEqual(['Cambiar estado de pedidos', 'Se están editando: 5. <button>Cambiar igualmente</button>']);
+    expect(pagina.peticiones[1].data.estado).toBe('Facturado');
     expect(pagina.peticiones[1].data.confirmado).toBe(1);
     expect(pagina.recargas).toBe(1);
   });
@@ -71,13 +74,13 @@ describe('cambiar el estado de los pedidos de proveedor marcados', () => {
     const error = paginaDePrueba(['7']);
 
     rechaza.contexto.cambiarEstadoVariosPedidos();
-    rechaza.peticiones[0].success(JSON.stringify({ temporales: ['7'] }));
+    rechaza.peticiones[0].success(JSON.stringify({ temporales: ['7'], pregunta: 'Se están editando: 7.' }));
     error.contexto.cambiarEstadoVariosPedidos();
     error.peticiones[0].success(JSON.stringify({ error: 'El estado no es válido.' }));
 
     expect(rechaza.peticiones).toHaveLength(1);
     expect(rechaza.recargas).toBe(0);
-    expect(error.avisos).toEqual(['El estado no es válido.']);
+    expect(error.modales).toEqual([['Cambiar estado de pedidos', 'El estado no es válido.']]);
     expect(error.recargas).toBe(0);
   });
 });
