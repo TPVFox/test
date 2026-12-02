@@ -46,7 +46,7 @@ test.describe('Tareas programadas — pantallas', () => {
     await page.fill('#periodo', '3');
     await page.selectOption('#select_tipo_periodo', '2');
     await page.fill('#fecha_inicio', '2030-01-15T00:00');
-    await page.fill('#nombre_clase', 'UltimoPrecioCompraTarea');
+    await page.selectOption('#nombre_clase', 'UltimoPrecioCompraTarea');
     await page.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page).toHaveURL(/ListaTareasCron\.php$/);
