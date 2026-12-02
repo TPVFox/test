@@ -28,6 +28,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
 
     private int $diarioPrevio;
 
+    private int $incidenciaPrevia;
+
     private string $ficheroDeAvisos;
 
     private string $ficheroDeAvisosPrevio;
@@ -42,6 +44,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $this->siembra = new EscenarioTareasCron($this->db);
         $this->siembra->soloLasDelCaso();
         $this->diarioPrevio = $this->siembra->ultimaEntradaDelDiario();
+        $this->incidenciaPrevia = (int) $this->db->query('SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat')->fetch_row()[0];
 
         // El planificador avisa con error_log de la tarea que no encuentra o no carga: los avisos van
         // a un fichero del caso, que se lee después y no ensucia la consola.
@@ -690,6 +693,138 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($vencida));
         self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($enPlazo));
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group alto
+     *
+     * @que-ocurre-hoy Una tarea que falla pasa a error y lo anota en el diario, pero nadie se entera
+     *   si no abre la lista.
+     * @que-deberia-ocurrir Que deje una incidencia para el responsable de las tareas, firmada por quien la
+     *   activó, con el nombre de la tarea y el error.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Al pasar una tarea a error, crear una incidencia con origen `mod_tareas_cron`.
+     */
+    public function test_T29_unaTareaQueFallaDejaUnaIncidenciaParaElResponsable(): void
+    {
+        [$responsable, $activador] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Tarea que falla']);
+        $this->activadaPor($id, $activador);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias, 'Una incidencia por el fallo');
+        self::assertSame([(string) $responsable, (string) $activador], [$incidencias[0]['id_responsable'], $incidencias[0]['id_usuario']]);
+        self::assertStringContainsString('La tarea Tarea que falla ha fallado', $incidencias[0]['mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea colgada pasa a error sin que nadie se entere.
+     * @que-deberia-ocurrir Que deje su incidencia, que dice que se quedó colgada.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Crear la incidencia también al dar una tarea por colgada.
+     */
+    public function test_T30_unaTareaColgadaDejaSuIncidencia(): void
+    {
+        [$responsable, $activador] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueAnota', ['nombre' => 'Tarea colgada', 'estado' => \MTareasCron::ESTADO_EN_PROCESO]);
+        $this->activadaPor($id, $activador);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias);
+        self::assertStringContainsString('La tarea Tarea colgada se ha quedado colgada', $incidencias[0]['mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy El planificador no crea incidencias.
+     * @que-deberia-ocurrir Que la incidencia de una tarea cuyo activador ya no está activo la firme el
+     *   administrador, el usuario 1.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Firmar con quien activó la tarea solo si sigue activo; si no, con el usuario 1.
+     */
+    public function test_T31_conQuienLaActivoDeBajaFirmaElAdministrador(): void
+    {
+        [$responsable] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('tareas_de_baja', 'sin-uso', '2020-01-01', 1, 'inactivo', 'De baja')");
+        $deBaja = (int) $this->db->insert_id;
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Activada por uno de baja']);
+        $this->activadaPor($id, $deBaja);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias);
+        self::assertSame('1', $incidencias[0]['id_usuario'], 'Firma el administrador');
+    }
+
+    /** Dos usuarios activos distintos de la base: el responsable y quien activa la tarea. */
+    private function dosUsuariosActivos(): array
+    {
+        $ids = [];
+        $consulta = $this->db->query("SELECT id FROM usuarios WHERE estado = 'activo' AND id <> 1 ORDER BY id LIMIT 2");
+        while ($fila = $consulta->fetch_row()) {
+            $ids[] = (int) $fila[0];
+        }
+        self::assertCount(2, $ids, 'Precondición: dos usuarios activos en la base');
+
+        return $ids;
+    }
+
+    /** El responsable de las tareas en la configuración de la instalación, dentro del caso. */
+    private function responsableDeLasTareas(int $idUsuario): void
+    {
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        (new \ConfiguracionTareas())->guardar(['responsable' => (string) $idUsuario]);
+    }
+
+    /** Quién activó la tarea. */
+    private function activadaPor(int $idTarea, int $idUsuario): void
+    {
+        $this->db->query('UPDATE tareas_cron SET id_usuario_activa = ' . $idUsuario . ' WHERE id = ' . $idTarea);
+    }
+
+    /**
+     * Las incidencias que las tareas han creado en el caso, con su responsable, su autor y el mensaje.
+     *
+     * @return list<array<string,string>>
+     */
+    private function incidenciasDeLasTareas(): array
+    {
+        $filas = [];
+        $consulta = $this->db->query(
+            "SELECT c.id_responsable, c.id_usuario, a.mensaje FROM modulo_incidenciat c JOIN modulo_incidencia a ON a.num_incidencia = c.id"
+            . " WHERE c.origen = 'mod_tareas_cron' AND c.id > " . $this->incidenciaPrevia . ' ORDER BY c.id'
+        );
+        while ($fila = $consulta->fetch_assoc()) {
+            $filas[] = $fila;
+        }
+
+        return $filas;
     }
 
     /** Una pasada del planificador sobre la raíz de pruebas, como la lanza el cron. */
