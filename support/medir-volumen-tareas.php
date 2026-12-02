@@ -136,7 +136,11 @@ foreach ($filas as [$nombre, $segundos, $estado, $latencias]) {
 }
 echo "Estado de la tarea al terminar: 1 activa, 4 error.\n\n";
 
-// 2. Los avisos por fecha
+// 2. Los avisos por fecha. Una conexión nueva: la del principio ha estado parada mientras se medía la caja, y
+// el servidor cierra las que pasan su wait_timeout sin uso
+$db->close();
+$db = conectar($base);
+ModeloP::usarConexion($db);
 require_once RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas/AvisosPorFechaTarea.php';
 $tareas = new EscenarioTareasCron($db);
 $responsable = (int) ($db->query("SELECT id FROM usuarios WHERE estado = 'activo' ORDER BY id LIMIT 1")->fetch_row()[0] ?? 0);
