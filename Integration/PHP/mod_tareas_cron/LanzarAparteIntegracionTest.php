@@ -51,7 +51,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php
      *
      * @group esperado
@@ -78,7 +78,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado app/cron.php
      *
      * @group esperado
@@ -102,7 +102,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/lazy.php
      *
      * @group esperado
@@ -126,7 +126,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
@@ -155,7 +155,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
@@ -179,7 +179,7 @@ final class LanzarAparteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/ConfiguracionTareas.php
      *
      * @group esperado
