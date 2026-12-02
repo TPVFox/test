@@ -161,7 +161,7 @@ test.describe('Tareas programadas — lo que el acceso deja pasar', () => {
   });
 
   test('T9 con la sesión abierta, un guardado que no sale de la ficha no da de alta la tarea', {
-    tag: ['@esperado', '@tareas', '@permisos', '@directo', '@medio'],
+    tag: ['@estado-actual', '@tareas', '@permisos'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Con la sesión del administrador abierta, una petición de guardado hecha sin pasar por la ficha da de alta la tarea: nada en la petición prueba que venga de la pantalla del módulo, y cualquier página que el administrador visite puede enviarla.' },
       { type: 'Qué debería ocurrir', description: 'Que solo se acepte el guardado que llega desde la ficha.' },
