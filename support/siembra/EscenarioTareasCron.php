@@ -71,7 +71,8 @@ final class EscenarioTareasCron
      */
     public function soloLasDelCaso(): void
     {
-        $this->db->query('UPDATE tareas_cron SET estado = 0 WHERE estado = 1');
+        // Las activas y las que estén en proceso: una en proceso la daría por colgada cada pasada
+        $this->db->query('UPDATE tareas_cron SET estado = 0 WHERE estado IN (1, 2)');
     }
 
     /** El identificador de la ultima entrada del diario, o 0 si esta vacio. */
