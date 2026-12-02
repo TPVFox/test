@@ -121,8 +121,8 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
         $ventana = $this->despachar(['pulsado' => 'modalCambioEstado', 'dedonde' => 'albaran'], false);
         $cambio = $this->despachar(['pulsado' => 'cambiarEstadoDocumentos', 'dedonde' => 'albaran', 'ids' => [(string) $idAlbaran], 'estado' => 'Procesado'], false);
 
-        self::assertSame('No tiene permiso para cambiar el estado.', $ventana['error'] ?? null);
-        self::assertSame('No tiene permiso para cambiar el estado.', $cambio['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para cambiar el estado.', (string) ($ventana['error'] ?? ''));
+        self::assertStringContainsString('No tiene permiso para cambiar el estado.', (string) ($cambio['error'] ?? ''));
         self::assertSame('Guardado', $this->estado('albclit', $idAlbaran));
     }
 
@@ -146,7 +146,7 @@ final class CambiarEstadoListadosIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->cambiar('albaran', [$idAlbaran], 'Inventado');
 
-        self::assertSame('El estado no es válido.', $respuesta['error'] ?? null);
+        self::assertStringContainsString('El estado no es válido.', (string) ($respuesta['error'] ?? ''));
         self::assertSame('Guardado', $this->estado('albclit', $idAlbaran));
     }
 

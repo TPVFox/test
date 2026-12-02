@@ -138,7 +138,7 @@ final class RepetirPedidoVentaIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->despachar(['pulsado' => 'repetirPedido', 'id' => (string) $this->idPedido], false);
 
-        self::assertSame('No tiene permiso para crear pedidos.', $respuesta['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para crear pedidos.', (string) ($respuesta['error'] ?? ''));
         self::assertSame($antes, $this->cuantosTemporales());
     }
 

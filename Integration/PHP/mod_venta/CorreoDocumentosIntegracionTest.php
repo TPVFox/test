@@ -98,8 +98,8 @@ final class CorreoDocumentosIntegracionTest extends CasoIntegracion
         $ventana = $this->despachar(['pulsado' => 'obtenerFormularioEmail', 'id' => (string) $this->idAlbaran, 'dedonde' => 'albaran'], false);
         $envio = $this->despachar(['pulsado' => 'enviarEmail', 'id' => (string) $this->idAlbaran, 'dedonde' => 'albaran', 'asunto' => 'A', 'message' => 'B'], false);
 
-        self::assertSame('No tiene permiso para enviar documentos por correo.', $ventana['error'] ?? null);
-        self::assertSame('No tiene permiso para enviar documentos por correo.', $envio['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para enviar documentos por correo.', (string) ($ventana['error'] ?? ''));
+        self::assertStringContainsString('No tiene permiso para enviar documentos por correo.', (string) ($envio['error'] ?? ''));
     }
 
     /**

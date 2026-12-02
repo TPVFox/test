@@ -46,7 +46,7 @@ describe('el albarán por la impresora de tickets', () => {
 
     expect(uno.peticiones[0].data).toEqual({ pulsado: 'abrirImprimirTicket', id: '7' });
     expect(uno.modales).toEqual([['Imprimir ticket', '<button>Como ticket</button>']]);
-    expect(dos.avisos).toHaveLength(1);
+    expect(dos.modales).toHaveLength(1);
     expect(dos.peticiones).toHaveLength(0);
   });
 
@@ -59,6 +59,6 @@ describe('el albarán por la impresora de tickets', () => {
 
     expect(pagina.peticiones[0].data).toEqual({ pulsado: 'imprimirTicketAlbaran', id: 7, modelo: 'entrega' });
     expect(pagina.cerradas).toBe(1);
-    expect(pagina.avisos).toEqual(['No se encuentra la impresora de tickets.']);
+    expect(pagina.modales).toEqual([['Imprimir ticket', 'No se encuentra la impresora de tickets.']]);
   });
 });

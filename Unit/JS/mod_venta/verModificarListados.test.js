@@ -13,7 +13,7 @@ const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal')
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_venta/funciones.js');
 
 function paginaDePrueba(marcados) {
-  const pagina = { avisos: [], window: { location: { href: '' } } };
+  const pagina = { avisos: [], modales: [], window: { location: { href: '' } } };
   const $ = () => ({ val: () => '' });
   pagina.contexto = cargarScriptGlobal(FUNCIONES, {
     $,
@@ -22,6 +22,7 @@ function paginaDePrueba(marcados) {
     console: { log() {} },
     window: pagina.window,
     leerChecked: () => marcados.map((value) => ({ value })),
+    abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
   });
 
   return pagina;
@@ -52,8 +53,8 @@ describe('ver y modificar desde los listados de ventas', () => {
     ninguno.contexto.metodoClick('Ver', 'pedido');
     dos.contexto.metodoClick('Modificar', 'factura');
 
-    expect(ninguno.avisos[0]).toContain('Solo puedes tener uno seleccionado');
-    expect(dos.avisos[0]).toContain('Solo puedes tener uno seleccionado');
+    expect(ninguno.modales[0][1]).toContain('Solo puedes tener uno seleccionado');
+    expect(dos.modales[0][1]).toContain('Solo puedes tener uno seleccionado');
     expect([ninguno.window.location.href, dos.window.location.href]).toEqual(['', '']);
   });
 });

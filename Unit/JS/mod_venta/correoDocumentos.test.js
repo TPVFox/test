@@ -45,7 +45,7 @@ describe('enviar un documento de cliente por correo', () => {
 
     expect(bien.peticiones[0].data).toEqual({ pulsado: 'obtenerFormularioEmail', dedonde: 'albaran', id: 7 });
     expect(bien.modales).toEqual([['Enviar por email el albaran', '<form id="FormEmail"></form>']]);
-    expect(mal.avisos).toEqual(['El cliente no tiene correo en su ficha.']);
+    expect(mal.modales).toEqual([['Enviar por email el factura', 'El cliente no tiene correo en su ficha.']]);
   });
 
   /** @comportamiento Enviar cierra la ventana, manda el formulario y dice si se envió o qué falló. */

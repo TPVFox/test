@@ -45,7 +45,7 @@ describe('cambiar el estado de los documentos marcados del listado', () => {
 
     expect(bien.peticiones[0].data).toEqual({ pulsado: 'modalCambioEstado', dedonde: 'pedido' });
     expect(bien.modales).toEqual([['Cambiar estado', '<select id="Nuevo_estado_documentos"></select>']]);
-    expect(mal.avisos).toEqual(['No tiene permiso para cambiar el estado.']);
+    expect(mal.modales).toEqual([['Cambiar estado', 'No tiene permiso para cambiar el estado.']]);
   });
 
   /** @comportamiento «Cambiar» manda los marcados; con temporales pregunta y, aceptado, repite confirmado y recarga. */
@@ -54,11 +54,14 @@ describe('cambiar el estado de los documentos marcados del listado', () => {
 
     pagina.contexto.cambioEstadoSeleccionDocumentos('albaran', [{ value: '3' }, { value: '5' }]);
     pagina.contexto.cambiarEstadoDocumentos('albaran');
-    pagina.peticiones[1].success(JSON.stringify({ temporales: ['5'] }));
+    pagina.peticiones[1].success(JSON.stringify({ temporales: ['5'], pregunta: 'Se están editando: 5. <button>Cambiar igualmente</button>' }));
+    // El botón «Cambiar igualmente» de la pregunta
+    pagina.contexto.cambiarEstadoDocumentos('albaran', 1);
     pagina.peticiones[2].success(JSON.stringify({}));
 
     expect(pagina.peticiones[1].data).toEqual({ pulsado: 'cambiarEstadoDocumentos', dedonde: 'albaran', ids: ['3', '5'], estado: 'Procesado', confirmado: 0 });
-    expect(pagina.preguntas[0]).toContain('5');
+    expect(pagina.modales[0]).toEqual(['Cambiar estado', 'Se están editando: 5. <button>Cambiar igualmente</button>']);
+    expect(pagina.peticiones[2].data.estado).toBe('Procesado');
     expect(pagina.peticiones[2].data.confirmado).toBe(1);
     expect(pagina.recargas).toBe(1);
   });
@@ -70,14 +73,14 @@ describe('cambiar el estado de los documentos marcados del listado', () => {
 
     rechaza.contexto.cambioEstadoSeleccionDocumentos('factura', [{ value: '7' }]);
     rechaza.contexto.cambiarEstadoDocumentos('factura');
-    rechaza.peticiones[1].success(JSON.stringify({ temporales: ['7'] }));
+    rechaza.peticiones[1].success(JSON.stringify({ temporales: ['7'], pregunta: 'Se están editando: 7.' }));
     error.contexto.cambioEstadoSeleccionDocumentos('factura', [{ value: '7' }]);
     error.contexto.cambiarEstadoDocumentos('factura');
     error.peticiones[1].success(JSON.stringify({ error: 'El estado no es válido.' }));
 
     expect(rechaza.peticiones).toHaveLength(2);
     expect(rechaza.recargas).toBe(0);
-    expect(error.avisos).toEqual(['El estado no es válido.']);
+    expect(error.modales[0]).toEqual(['Cambiar estado', 'El estado no es válido.']);
     expect(error.recargas).toBe(0);
   });
 });

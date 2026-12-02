@@ -13,7 +13,7 @@ const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal')
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_venta/funciones.js');
 
 function paginaDePrueba(marcados) {
-  const pagina = { peticiones: [], avisos: [], window: { location: { href: '' } } };
+  const pagina = { peticiones: [], avisos: [], modales: [], window: { location: { href: '' } } };
   const $ = () => ({ val: () => '' });
   $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
   $.parseJSON = JSON.parse;
@@ -24,6 +24,7 @@ function paginaDePrueba(marcados) {
     console: { log() {} },
     window: pagina.window,
     leerChecked: () => marcados.map((value) => ({ value })),
+    abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
   });
 
   return pagina;
@@ -35,11 +36,15 @@ describe('repetir un pedido de cliente', () => {
     const pagina = paginaDePrueba(['12']);
 
     pagina.contexto.metodoClick('Repetir', 'pedido');
-    pagina.peticiones[0].success(JSON.stringify({ id: 40, bajas: ['Galleta de baja'] }));
+    pagina.peticiones[0].success(JSON.stringify({ id: 40, bajas: ['Galleta de baja'], avisoBajas: 'Galleta de baja <a href="./pedido.php?tActual=40">Abrir el pedido</a>' }));
+    const sinBajas = paginaDePrueba(['12']);
+    sinBajas.contexto.metodoClick('Repetir', 'pedido');
+    sinBajas.peticiones[0].success(JSON.stringify({ id: 41, bajas: [] }));
 
     expect(pagina.peticiones[0].data).toEqual({ pulsado: 'repetirPedido', id: '12' });
-    expect(pagina.avisos).toEqual(['Estos productos están dados de baja y se han copiado desactivados:\nGalleta de baja']);
-    expect(pagina.window.location.href).toBe('./pedido.php?tActual=40');
+    // Con productos de baja, el aviso y su botón para abrir el pedido; sin ellos, se abre
+    expect(pagina.modales).toEqual([['Repetir pedido', 'Galleta de baja <a href="./pedido.php?tActual=40">Abrir el pedido</a>']]);
+    expect(sinBajas.window.location.href).toBe('./pedido.php?tActual=41');
   });
 
   /** @comportamiento Sin un solo pedido marcado avisa y no pide nada; un error de la orden se avisa y no se sale. */
@@ -52,8 +57,8 @@ describe('repetir un pedido de cliente', () => {
     error.peticiones[0].success(JSON.stringify({ error: 'No tiene permiso para crear pedidos.' }));
 
     expect(ninguno.peticiones).toHaveLength(0);
-    expect(ninguno.avisos[0]).toContain('Solo puedes tener uno seleccionado');
-    expect(error.avisos).toEqual(['No tiene permiso para crear pedidos.']);
+    expect(ninguno.modales[0][1]).toContain('Solo puedes tener uno seleccionado');
+    expect(error.modales).toEqual([['Repetir pedido', 'No tiene permiso para crear pedidos.']]);
     expect(error.window.location.href).toBe('');
   });
 });

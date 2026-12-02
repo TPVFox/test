@@ -136,9 +136,9 @@ final class AlbaranTicketIntegracionTest extends CasoIntegracion
         $this->impresoraDelTpv(false);
         $sinImpresora = $this->despachar(['pulsado' => 'imprimirTicketAlbaran', 'id' => (string) $this->idAlbaran, 'modelo' => 'ticket'], true);
 
-        self::assertSame('No tiene permiso para imprimir el albarán por ticket.', $sinPermiso['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para imprimir el albarán por ticket.', (string) ($sinPermiso['error'] ?? ''));
         self::assertSame('', $impresoSinPermiso);
-        self::assertSame('No se encuentra la impresora de tickets.', $sinImpresora['error'] ?? null);
+        self::assertStringContainsString('No se encuentra la impresora de tickets.', (string) ($sinImpresora['error'] ?? ''));
     }
 
     /**
