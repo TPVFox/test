@@ -16,7 +16,7 @@
  * la suite: se vacia y se carga con el esquema y los parches.
  *
  * Copia de una tienda (`--copia`): usa la base tal como esta, sin sembrar ni vaciar, y aplica los
- * parches de las tareas, que se pueden aplicar mas de una vez. Escribe en ella: costes,
+ * parches de las incidencias y de las tareas, que se pueden aplicar mas de una vez. Escribe en ella: costes,
  * acumulados, una tarea de aviso y sus incidencias. Pide `--escribir-en-la-copia` para confirmarlo.
  * Sus resultados no van a la evidencia: solo los tiempos, sin datos.
  *
@@ -68,8 +68,10 @@ $db = conectar($base);
 printf("Tareas con muchos datos sobre «%s» (%s). PHP %s.\n\n", $base, $copia ? 'copia de una tienda' : 'volumen sintetico', PHP_VERSION);
 
 if ($copia) {
-    echo "Aplicando los parches de las tareas...\n";
-    foreach (PARCHES_DE_LAS_TAREAS as $parche) {
+    // Las incidencias (la cabecera de .178), que usan los avisos, y los de las tareas: todos se pueden aplicar mas de
+    // una vez
+    echo "Aplicando los parches de las incidencias y de las tareas...\n";
+    foreach (array_merge(['/BD/Update/install_update_v0.4.4.178.sql'], PARCHES_DE_LAS_TAREAS) as $parche) {
         cargarSql($db, (string) file_get_contents(RUTA_TPVFOX . $parche));
     }
 } else {
@@ -204,8 +206,9 @@ function medirCajaDurante(mysqli $caja, array $idsArticulos, int $tienda, $proce
         $caja->begin_transaction();
         $caja->query('SELECT * FROM articulos WHERE idArticulo = ' . $id);
         $caja->query('UPDATE articulosStocks SET stockOn = stockOn WHERE idArticulo = ' . $id . ' AND idTienda = ' . $tienda);
+        // Se borra por su numero: en una tienda el diario es grande y su descripcion no tiene indice
         $caja->query("INSERT INTO diario_cron (descripcion, tarea_id) VALUES ('Volumen: operacion de caja', NULL)");
-        $caja->query("DELETE FROM diario_cron WHERE descripcion = 'Volumen: operacion de caja'");
+        $caja->query('DELETE FROM diario_cron WHERE id = ' . (int) $caja->insert_id);
         $caja->commit();
         $latencias[] = microtime(true) - $arranque;
         usleep((int) (CADA_CUANTO_LA_CAJA * 1000000));
