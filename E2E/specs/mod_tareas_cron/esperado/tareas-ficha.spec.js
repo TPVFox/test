@@ -7,7 +7,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { iniciarSesion } = require('../../../fixtures/autenticacion');
-const { LISTA, PREFIJO, abrirFicha, leerTarea } = require('../../../fixtures/tareasCron');
+const { LISTA, PREFIJO, abrirFicha, leerTarea, marcarTarea } = require('../../../fixtures/tareasCron');
 
 test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
   test('T1 guardar una tarea sin cambios vuelve a la lista', {
@@ -83,5 +83,25 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
     await expect(page).toHaveURL(/ListaTareasCron\.php$/);
 
     expect(leerTarea(nombre).estado, 'El estado no puede cambiar').toBe(2);
+  });
+
+  test('T5 «Ver» enseña la tarea como texto, sin formulario', {
+    tag: ['@estado-actual', '@tareas', '@ver'],
+    annotation: [
+      { type: 'Qué ocurre hoy', description: 'No hay «Ver»: la tarea solo se abre en su ficha, con todas sus cajas.' },
+      { type: 'Qué debería ocurrir', description: 'Que «Ver» enseñe la tarea como texto, sin formulario ni Guardar, con un enlace para modificarla.' },
+      { type: 'Por qué ocurre', description: 'La ficha no tiene ese modo.' },
+      { type: 'Cómo debería funcionar', description: 'Pintar la tarea como texto cuando se pide verla.' },
+    ],
+  }, async ({ page }) => {
+    await iniciarSesion(page, LISTA);
+    await marcarTarea(page, PREFIJO + 'Para listar');
+    await page.getByRole('button', { name: 'Ver' }).click();
+
+    await expect(page.locator('h2')).toHaveText('Ver Tarea');
+    await expect(page.locator('#verTarea')).toContainText(PREFIJO + 'Para listar');
+    await expect(page.locator('form')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Modificar' })).toHaveCount(1);
   });
 });
