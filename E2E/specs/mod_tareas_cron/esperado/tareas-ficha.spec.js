@@ -22,10 +22,6 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
     const nombre = PREFIJO + 'Guardada sin cambios';
     await iniciarSesion(page, LISTA);
     await abrirFicha(page, nombre);
-    // La ficha propone la fecha del día en que se pinta, y la siembra guardó la del día en que
-    // sembró: se escribe la guardada para que el formulario envíe lo que hay también si la pasada
-    // cruza la medianoche.
-    await page.locator('#fecha_inicio').fill(leerTarea(nombre).inicio_ejecucion);
 
     await page.getByRole('button', { name: 'Guardar' }).click();
 
@@ -33,7 +29,7 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
   });
 
   test('T2 guardar una tarea sin tocar la fecha conserva su fecha de inicio', {
-    tag: ['@esperado', '@tareas', '@guardado', '@directo', '@alto'],
+    tag: ['@estado-actual', '@tareas', '@guardado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'La ficha propone siempre como fecha de inicio la de hoy, no la guardada, y al guardar sin tocarla la tarea pasa a empezar hoy. Si ya se había ejecutado antes de hoy, el planificador deja de lanzarla: compara la fecha de inicio con la última ejecución, que queda antes.' },
       { type: 'Qué debería ocurrir', description: 'Que la ficha proponga la fecha guardada y la tarea la conserve.' },
@@ -48,11 +44,11 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page).toHaveURL(/ListaTareasCron\.php$/);
 
-    expect(leerTarea(nombre).inicio_ejecucion, 'La fecha de inicio no puede cambiar').toBe('2020-01-01');
+    expect(leerTarea(nombre).inicio_ejecucion, 'La fecha de inicio no puede cambiar').toBe('2020-01-01 00:00:00');
   });
 
   test('T3 guardar una tarea sin tocar el período conserva su tipo de período', {
-    tag: ['@esperado', '@tareas', '@guardado', '@directo', '@alto'],
+    tag: ['@estado-actual', '@tareas', '@guardado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'La ficha no marca el tipo de período guardado y propone el primero, minutos. Al guardar sin tocarlo, una tarea de cada dos horas pasa a ser de cada dos minutos.' },
       { type: 'Qué debería ocurrir', description: 'Que la ficha marque el tipo de período guardado y la tarea lo conserve.' },
@@ -71,7 +67,7 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
   });
 
   test('T4 guardar una tarea en proceso sin tocar el estado conserva su estado', {
-    tag: ['@esperado', '@tareas', '@guardado', '@directo', '@bajo'],
+    tag: ['@estado-actual', '@tareas', '@guardado'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'La ficha de una tarea que no está activa ni de baja no marca ningún estado, y al guardarla sin tocarlo la tarea pasa a activa. Una tarea en proceso puede volver a lanzarse mientras corre.' },
       { type: 'Qué debería ocurrir', description: 'Que la tarea conserve su estado.' },
@@ -82,7 +78,6 @@ test.describe('Tareas programadas — guardar la ficha sin tocarla', () => {
     const nombre = PREFIJO + 'En proceso';
     await iniciarSesion(page, LISTA);
     await abrirFicha(page, nombre);
-    await page.locator('#fecha_inicio').fill(leerTarea(nombre).inicio_ejecucion);
 
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page).toHaveURL(/ListaTareasCron\.php$/);
