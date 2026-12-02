@@ -59,4 +59,19 @@ test.describe('Tareas programadas — la configuración', () => {
     await expect(page).toHaveURL(/index\.php$/);
     await expect(page.getByRole('heading', { name: 'Configuración de las tareas' })).toHaveCount(0);
   });
+
+  test('T3 la configuración tiene la forma de las fichas: «Volver atrás» y Guardar arriba', {
+    tag: ['@estado-actual', '@tareas', '@configuracion'],
+    annotation: [
+      { type: 'Qué ocurre hoy', description: 'La configuración tiene Guardar y un botón «Volver» al pie, distinta de las fichas de TPVFox.' },
+      { type: 'Qué debería ocurrir', description: 'Que tenga la forma de la ficha de usuarios: arriba, el enlace «Volver atrás» a la lista y Guardar.' },
+      { type: 'Por qué ocurre', description: 'Se hizo con su propio formato.' },
+      { type: 'Cómo debería funcionar', description: 'La vista con la forma de usuarios.' },
+    ],
+  }, async ({ page }) => {
+    await iniciarSesion(page, CONFIGURACION);
+
+    await expect(page.getByRole('link', { name: 'Volver Atrás' })).toHaveAttribute('href', /ListaTareasCron\.php$/);
+    await expect(page.getByRole('button', { name: 'Volver' })).toHaveCount(0);
+  });
 });
