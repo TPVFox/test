@@ -182,6 +182,33 @@ final class CabeceraIncidenciasIntegracionTest extends CasoIntegracion
         }
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
+     *
+     * @group esperado
+     * @group guardado
+     * @group medio
+     *
+     * @que-ocurre-hoy El alta toma siempre el autor de la sesión: sin sesión, como cuando la crea una tarea
+     *   programada, no se puede firmar.
+     * @que-deberia-ocurrir Que quien la crea sin sesión diga quién firma, y la cabecera y el paso queden con ese
+     *   autor.
+     * @por-que-ocurre `addIncidencia()` lee el usuario de la sesión, sin otra forma de indicarlo.
+     * @como-deberia-funcionar Un último parámetro opcional con el autor; sin él, el de la sesión.
+     */
+    public function test_conAutorSinSesionFirmaEseAutor(): void
+    {
+        unset($_SESSION['usuarioTpv']);
+
+        $alta = (new \ClaseIncidencia($this->db))->addIncidencia('mod_tareas_cron', '{"usuarioSelec":"' . $this->idUsuario . '"}', 'La tarea ha fallado', '0', 0, false, $this->idUsuario);
+
+        $anotacion = $this->anotacion((int) ($alta['id'] ?? 0));
+        self::assertSame((string) $this->idUsuario, $anotacion['id_usuario'] ?? null, 'El paso, firmado por el autor');
+        $cabecera = $this->cabecera((int) $anotacion['num_incidencia']);
+        self::assertSame([(string) $this->idUsuario, 'mod_tareas_cron'], [$cabecera['id_usuario'] ?? null, $cabecera['origen'] ?? null], 'La cabecera, firmada por el autor');
+    }
+
     /** @return array<string,?string> */
     private function anotacion(int $id): array
     {
