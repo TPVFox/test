@@ -379,8 +379,8 @@ describe('el listado de tickets y un ticket cobrado', () => {
     expect(marcado.peticiones[0].data).toEqual({ pulsado: 'pdfTicketCerrado', idTicketst: '7', vista: 'ListaTickets.php' });
     expect(abiertas).toEqual(['/datos/tmp/ticket7.pdf']);
     expect(conError.peticiones[0].data).toEqual({ pulsado: 'pdfTicketCerrado', idTicketst: 9, vista: 'ticketCobrado.php' });
-    expect(conError.avisos).toEqual(['No tiene permiso para imprimir tickets.']);
-    expect(dos.avisos).toHaveLength(1);
+    expect(conError.modales).toEqual([['PDF del ticket', 'No tiene permiso para imprimir tickets.']]);
+    expect(dos.modales).toHaveLength(1);
     expect(dos.peticiones).toHaveLength(0);
   });
 

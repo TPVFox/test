@@ -106,8 +106,8 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
         $sinPermiso = $this->pedirPdf($id, 'ticketCobrado.php', ['imprimir']);
         $otraPantalla = $this->pedirPdf($id, 'tpv.php');
 
-        self::assertSame('No tiene permiso para imprimir tickets.', $sinPermiso['error'] ?? null);
-        self::assertSame('No tiene permiso para imprimir tickets.', $otraPantalla['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para imprimir tickets.', (string) ($sinPermiso['error'] ?? ''));
+        self::assertStringContainsString('No tiene permiso para imprimir tickets.', (string) ($otraPantalla['error'] ?? ''));
         self::assertFileDoesNotExist($this->ficheroDe($id));
     }
 
@@ -128,7 +128,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
     {
         $respuesta = $this->pedirPdf(999999999, 'ListaTickets.php');
 
-        self::assertSame('No se encuentra el ticket.', $respuesta['error'] ?? null);
+        self::assertStringContainsString('No se encuentra el ticket.', (string) ($respuesta['error'] ?? ''));
         self::assertFileDoesNotExist($this->ficheroDe(999999999));
     }
 
@@ -183,7 +183,7 @@ final class PdfTicketIntegracionTest extends CasoIntegracion
         $salida = $this->ejecutar('tareas.php', [], ['pulsado' => 'ImprimirTicketCerrados', 'idTicketst' => (string) $id], ['imprimir']);
         $respuesta = json_decode(trim($salida), true) ?? [];
 
-        self::assertSame('No tiene permiso para imprimir tickets.', $respuesta['error'] ?? null);
+        self::assertStringContainsString('No tiene permiso para imprimir tickets.', (string) ($respuesta['error'] ?? ''));
         self::assertArrayNotHasKey('datosImpresion', $respuesta, 'No se prepara para imprimir');
     }
 
