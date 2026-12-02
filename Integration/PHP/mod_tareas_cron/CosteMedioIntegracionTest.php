@@ -326,6 +326,42 @@ final class CosteMedioIntegracionTest extends CasoIntegracion
         self::assertEqualsWithDelta(8.0, $this->tareas->costeMedio($articulo), 0.000001);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/AcumuladoComprasTarea.php
+     *
+     * @group esperado
+     * @group lotes
+     * @group alto
+     *
+     * @que-ocurre-hoy La tarea escribe fila a fila, cada una confirmada por separado.
+     * @que-deberia-ocurrir Que, escribiendo por lotes, el acumulado y el coste medio sean los mismos.
+     * @por-que-ocurre No hay escritura por lotes.
+     * @como-deberia-funcionar Escribir el acumulado y el coste medio con la escritura por lotes.
+     */
+    public function test_T14_porLotesElResultadoEsElMismo(): void
+    {
+        $ano = $this->ano();
+        $a = $this->compras->articulo('Por lotes A');
+        $this->compras->entradaProveedor($a, 10, "$ano-01-10", ['coste' => 2.0]);
+        $this->compras->entradaProveedor($a, 30, "$ano-01-20", ['coste' => 3.0]);
+        $b = $this->compras->articulo('Por lotes B');
+        $this->compras->entradaProveedor($b, 10, "$ano-01-10", ['coste' => 4.0]);
+        $this->compras->entradaProveedor($b, 10, "$ano-02-10", ['coste' => 6.0]);
+        $c = $this->compras->articulo('Por lotes C');
+        $this->compras->entradaProveedor($c, 5, "$ano-03-10", ['coste' => 1.0]);
+
+        $tarea = new \AcumuladoComprasTarea($this->idTarea);
+        $tarea->setLotes(2, 0);
+        $tarea->execute();
+
+        self::assertEqualsWithDelta(2.75, $this->tareas->costeMedio($a), 0.000001);
+        self::assertEqualsWithDelta(5.0, $this->tareas->costeMedio($b), 0.000001);
+        self::assertEqualsWithDelta(1.0, $this->tareas->costeMedio($c), 0.000001);
+        self::assertCount(2, $this->tareas->acumuladoDe($b));
+        self::assertSame(\MTareasCron::ESTADO_ACTIVO, (int) $this->tareas->filaDeTarea($this->idTarea)['estado']);
+    }
+
     /** Una ejecución de la tarea, como la lanza el planificador. */
     private function ejecutar(): void
     {

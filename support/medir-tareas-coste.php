@@ -6,9 +6,10 @@
  * peticion web, y cualquier disparo por uso haria lo mismo. Por eso no busca el tamano de ninguna
  * tienda concreta, sino a partir de que tamano cada tarea pasa del tiempo de una peticion.
  *
- * Mide el tiempo de reloj y el de CPU. El limite de PHP, `max_execution_time`, cuenta en Linux el
- * tiempo de CPU del proceso, no la espera a la base; los limites del servidor web cuentan tiempo de
- * reloj.
+ * Mide el tiempo de reloj y el de CPU, con la escritura por lotes de las tareas: sin pausa y con la
+ * pausa entre lotes. Dentro de la transaccion de la medida, los lotes son puntos de guardado. El
+ * limite de PHP, `max_execution_time`, cuenta en Linux el tiempo de CPU del proceso, no la espera a
+ * la base; los limites del servidor web cuentan tiempo de reloj.
  *
  * El volumen es inventado y lo fija este guion, en una escalera de tres tamanos con la misma forma:
  * doce meses de compras, cada articulo compra en seis de ellos, y cada articulo y mes lleva tres
@@ -33,6 +34,9 @@ const MESES = 12;
 const MESES_CON_COMPRA_POR_ARTICULO = 6;
 const LINEAS_POR_ARTICULO_Y_MES = 3;
 const TAMANOS = ['pequeno' => 1000, 'mediano' => 5000, 'grande' => 20000];
+// La pausa entre lotes de las tareas, en segundos; los lotes, del tamano de la tarea
+const PAUSA_ENTRE_LOTES = 0.2;
+const ESCRITURAS_POR_LOTE = 1000;
 
 $tamanos = tamanosPedidos($argv);
 
@@ -78,24 +82,29 @@ foreach ($tamanos as $tamano) {
         printf("  sembrado en %s: %d lineas. Midiendo el coste medio...\n", duracion($siembra), $volumen['lineas']);
 
         $tareas = new EscenarioTareasCron($db);
-        $costeMedio = medir(new AcumuladoComprasTarea($tareas->tarea('Medida: coste medio', 'AcumuladoComprasTarea')));
-        printf("  coste medio en %s, %s de CPU. Midiendo el ultimo coste...\n", duracion($costeMedio['segundos']), duracion($costeMedio['cpu']));
-        $ultimoCoste = medir(new UltimoPrecioCompraTarea($tareas->tarea('Medida: ultimo coste', 'UltimoPrecioCompraTarea')));
-        printf("  ultimo coste en %s, %s de CPU. Deshaciendo la transaccion...\n", duracion($ultimoCoste['segundos']), duracion($ultimoCoste['cpu']));
+        // Cada tarea, dos veces: con sus lotes sin pausa y con la pausa de la tarea entre lotes
+        $costeMedio = medir(conLotes(new AcumuladoComprasTarea($tareas->tarea('Medida: coste medio', 'AcumuladoComprasTarea')), 0));
+        printf("  coste medio en %s, %s de CPU. Con la pausa entre lotes...\n", duracion($costeMedio['segundos']), duracion($costeMedio['cpu']));
+        $costeMedioPausa = medir(conLotes(new AcumuladoComprasTarea($tareas->tarea('Medida: coste medio con pausa', 'AcumuladoComprasTarea')), PAUSA_ENTRE_LOTES));
+        printf("  coste medio con pausa en %s. Midiendo el ultimo coste...\n", duracion($costeMedioPausa['segundos']));
+        $ultimoCoste = medir(conLotes(new UltimoPrecioCompraTarea($tareas->tarea('Medida: ultimo coste', 'UltimoPrecioCompraTarea')), 0));
+        printf("  ultimo coste en %s, %s de CPU. Con la pausa entre lotes...\n", duracion($ultimoCoste['segundos']), duracion($ultimoCoste['cpu']));
+        $ultimoCostePausa = medir(conLotes(new UltimoPrecioCompraTarea($tareas->tarea('Medida: ultimo coste con pausa', 'UltimoPrecioCompraTarea')), PAUSA_ENTRE_LOTES));
+        printf("  ultimo coste con pausa en %s. Deshaciendo la transaccion...\n", duracion($ultimoCostePausa['segundos']));
     } finally {
         ModeloP::usarConexion(null);
         $db->rollback();
         $db->close();
     }
 
-    $filas[] = [$tamano, $volumen, $costeMedio, $ultimoCoste];
+    $filas[] = [$tamano, $volumen, $costeMedio, $ultimoCoste, $costeMedioPausa, $ultimoCostePausa];
 }
 
 echo "\n";
-$formato = "%-8s %9s %9s %6s %10s %12s %12s %12s %12s %10s\n";
-printf($formato, 'Tamano', 'Lineas', 'Articulos', 'Meses', 'Art.-mes', 'Coste medio', '(CPU)', 'Ultimo coste', '(CPU)', 'Memoria');
-printf($formato, ...array_map(static fn (int $ancho): string => str_repeat('-', $ancho), [8, 9, 9, 6, 10, 12, 12, 12, 12, 10]));
-foreach ($filas as [$tamano, $volumen, $costeMedio, $ultimoCoste]) {
+$formato = "%-8s %9s %9s %6s %10s %12s %12s %12s %12s %10s %14s %14s\n";
+printf($formato, 'Tamano', 'Lineas', 'Articulos', 'Meses', 'Art.-mes', 'Coste medio', '(CPU)', 'Ultimo coste', '(CPU)', 'Memoria', 'C. medio pausa', 'U. coste pausa');
+printf($formato, ...array_map(static fn (int $ancho): string => str_repeat('-', $ancho), [8, 9, 9, 6, 10, 12, 12, 12, 12, 10, 14, 14]));
+foreach ($filas as [$tamano, $volumen, $costeMedio, $ultimoCoste, $costeMedioPausa, $ultimoCostePausa]) {
     printf(
         $formato,
         $tamano,
@@ -107,11 +116,21 @@ foreach ($filas as [$tamano, $volumen, $costeMedio, $ultimoCoste]) {
         duracion($costeMedio['cpu']),
         duracion($ultimoCoste['segundos']),
         duracion($ultimoCoste['cpu']),
-        memoria(max($costeMedio['bytes'], $ultimoCoste['bytes']))
+        memoria(max($costeMedio['bytes'], $ultimoCoste['bytes'])),
+        duracion($costeMedioPausa['segundos']),
+        duracion($ultimoCostePausa['segundos'])
     );
 }
 echo "\nEl volumen incluye las compras que ya tuviera la base. Las transacciones se han deshecho: la base queda como estaba.\n";
 echo "Terminado.\n";
+
+/** La tarea con sus lotes y la pausa indicada entre uno y otro. */
+function conLotes(object $tarea, float $pausa): object
+{
+    $tarea->setLotes(ESCRITURAS_POR_LOTE, $pausa);
+
+    return $tarea;
+}
 
 /**
  * Siembra un tamano de la escalera: los articulos, un albaran por mes y las lineas de cada
