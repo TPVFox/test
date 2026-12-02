@@ -25,11 +25,17 @@ function leerTarea(nombre) {
   return JSON.parse(execFileSync('php', [guion, nombre], { encoding: 'utf-8' })).tarea;
 }
 
-/** Abre la ficha de la tarea desde su botón «Edit» de la lista. */
+/** Marca la casilla de la tarea en la lista, para las «Opciones generales». */
+async function marcarTarea(page, nombre) {
+  await filaDeTarea(page, nombre).locator('input.Check').check();
+}
+
+/** Abre la ficha de la tarea: se marca en la lista y se pulsa «Modificar». */
 async function abrirFicha(page, nombre) {
   await page.goto(LISTA);
-  await filaDeTarea(page, nombre).getByRole('link', { name: 'Edit' }).click();
+  await marcarTarea(page, nombre);
+  await page.getByRole('button', { name: 'Modificar' }).click();
   await page.waitForLoadState('domcontentloaded');
 }
 
-module.exports = { LISTA, FICHA, EJECUCION, PREFIJO, filaDeTarea, leerTarea, abrirFicha };
+module.exports = { LISTA, FICHA, EJECUCION, PREFIJO, filaDeTarea, leerTarea, marcarTarea, abrirFicha };

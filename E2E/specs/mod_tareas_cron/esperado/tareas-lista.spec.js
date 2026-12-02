@@ -5,7 +5,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { iniciarSesion } = require('../../../fixtures/autenticacion');
-const { LISTA, EJECUCION, PREFIJO, filaDeTarea, leerTarea } = require('../../../fixtures/tareasCron');
+const { LISTA, EJECUCION, PREFIJO, filaDeTarea, leerTarea, marcarTarea } = require('../../../fixtures/tareasCron');
 
 test.describe('Tareas programadas — la lista', () => {
   test('T1 el nombre de una tarea se muestra como texto, no como parte de la página', {
@@ -46,12 +46,28 @@ test.describe('Tareas programadas — la lista', () => {
       });
     });
     await iniciarSesion(page, LISTA);
-    const boton = filaDeTarea(page, PREFIJO + 'Para listar').getByRole('button', { name: 'Ejecutar' });
-    const id = await boton.getAttribute('data-tareaid');
+    await marcarTarea(page, PREFIJO + 'Para listar');
+    const id = await filaDeTarea(page, PREFIJO + 'Para listar').locator('input.Check').getAttribute('value');
 
-    await boton.click();
+    await page.getByRole('button', { name: 'Ejecutar' }).click();
 
     await expect.poll(() => enviadas, { message: 'La lista pide la ejecución de esa tarea' }).toEqual([`tareaid=${id}`]);
     await expect(page.getByText('NO ejecutable'), 'La lista tiene que enseñar que la tarea no se ejecutó').toBeVisible();
+  });
+
+  test('T3 la lista enseña aparte las tareas que requieren atención', {
+    tag: ['@estado-actual', '@tareas', '@listado'],
+    annotation: [
+      { type: 'Qué ocurre hoy', description: 'Una tarea en proceso, en error o sin fichero solo se distingue por la columna del estado.' },
+      { type: 'Qué debería ocurrir', description: 'Que bajo las opciones generales salgan las tareas que requieren atención, como los albaranes abiertos.' },
+      { type: 'Por qué ocurre', description: 'La lista no tiene ese recuadro.' },
+      { type: 'Cómo debería funcionar', description: 'Un recuadro con las tareas en proceso, en error o sin fichero.' },
+    ],
+  }, async ({ page }) => {
+    await iniciarSesion(page, LISTA);
+
+    const atencion = page.locator('#tareasAtencion');
+    await expect(atencion.getByRole('link', { name: PREFIJO + 'En proceso', exact: true })).toHaveCount(1);
+    await expect(atencion.getByRole('link', { name: PREFIJO + 'Para listar', exact: true })).toHaveCount(0);
   });
 });
