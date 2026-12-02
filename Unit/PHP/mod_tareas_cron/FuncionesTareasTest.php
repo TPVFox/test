@@ -27,7 +27,7 @@ final class FuncionesTareasTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/funciones.php
      *
      * @group esperado
@@ -48,7 +48,7 @@ final class FuncionesTareasTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/funciones.php
      *
      * @group esperado
@@ -68,7 +68,7 @@ final class FuncionesTareasTest extends TestCase
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/funciones.php
      *
      * @group esperado
