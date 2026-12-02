@@ -69,13 +69,13 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Con un periodo de 60 minutos, una tarea que se ejecutó hace 61 se lanza, y una
-     *   que se ejecutó hace 59 espera.
+     * @comportamiento Con un periodo de 60 minutos, a una tarea le toca a su hora de inicio y cada 60
+     *   minutos desde ella. Ejecutada a su hora de inicio, hace 61 minutos, se lanza; hace 59, espera.
      */
     public function test_T2_unaTareaSeLanzaCuandoHaPasadoSuPeriodoEnMinutos(): void
     {
-        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'ultima' => self::hace(61)]);
-        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'ultima' => self::hace(59)]);
+        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60] + self::ejecutadaEnSuInicio(61));
+        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60] + self::ejecutadaEnSuInicio(59));
 
         $this->pasada();
 
@@ -84,17 +84,17 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El periodo en horas y en días se pasa a minutos: cada 2 horas son 120 minutos,
-     *   y cada día, 1.440.
+     * @comportamiento El periodo en horas y en días cuenta desde la hora de inicio: cada 2 horas son
+     *   120 minutos, y cada día, 1.440.
      */
     public function test_T3_elPeriodoEnHorasYEnDiasSeMideEnSusMinutos(): void
     {
         $horas = ['cantidad' => 2, 'tipo' => \MTareasCron::PERIODO_HORAS];
         $dias = ['cantidad' => 1, 'tipo' => \MTareasCron::PERIODO_DIAS];
-        $horasVencida = $this->tarea('TareaQueAnota', $horas + ['ultima' => self::hace(121)]);
-        $horasEnPlazo = $this->tarea('TareaQueAnota', $horas + ['ultima' => self::hace(119)]);
-        $diasVencida = $this->tarea('TareaQueAnota', $dias + ['ultima' => self::hace(1441)]);
-        $diasEnPlazo = $this->tarea('TareaQueAnota', $dias + ['ultima' => self::hace(1439)]);
+        $horasVencida = $this->tarea('TareaQueAnota', $horas + self::ejecutadaEnSuInicio(121));
+        $horasEnPlazo = $this->tarea('TareaQueAnota', $horas + self::ejecutadaEnSuInicio(119));
+        $diasVencida = $this->tarea('TareaQueAnota', $dias + self::ejecutadaEnSuInicio(1441));
+        $diasEnPlazo = $this->tarea('TareaQueAnota', $dias + self::ejecutadaEnSuInicio(1439));
 
         $this->pasada();
 
@@ -105,7 +105,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:26-31
      *
      * @group esperado
@@ -114,8 +114,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
      *
      * @que-ocurre-hoy Una tarea mensual se lanza en cada pasada: su periodo se cuenta como minutos, y
      *   un minuto ya ha pasado siempre.
-     * @que-deberia-ocurrir Que una tarea mensual que se ejecutó hace dos días espere a que pase el
-     *   mes.
+     * @que-deberia-ocurrir Que una tarea mensual que empezó y se ejecutó hace dos días espere a que
+     *   llegue ese día del mes siguiente.
      * @por-que-ocurre La conversión a minutos tiene dos casos para el tipo 3, días, y ninguno para el
      *   4, meses: el segundo no se alcanza nunca, y el mes se queda en la cantidad sin convertir.
      * @como-deberia-funcionar Convertir el tipo 4, meses, en sus minutos.
@@ -125,8 +125,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $id = $this->tarea('TareaQueAnota', [
             'cantidad' => 1,
             'tipo' => \MTareasCron::PERIODO_MESES,
-            'ultima' => self::hace(2 * 1440),
-        ]);
+        ] + self::ejecutadaEnSuInicio(2 * 1440));
 
         $this->pasada();
 
@@ -134,7 +133,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:73-75
      *
      * @group esperado
@@ -159,7 +158,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:52-54
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:70-71
      *
@@ -214,7 +213,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:82-83
      *
      * @group esperado
@@ -241,7 +240,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento Cada pasada empieza el diario con dos entradas sin tarea. Antes de lanzar una
-     *   tarea escribe tres más, atadas a ella: que la ejecuta, la ruta de su fichero y su nombre.
+     *   tarea escribe tres más, atadas a ella: que la ejecuta, la ruta de su fichero y su nombre; al
+     *   terminar, una con cómo acabó.
      */
     public function test_T10_elDiarioAnunciaLaPasadaYCadaTareaQueLanza(): void
     {
@@ -255,11 +255,12 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
             ['descripcion' => 'ejecutar', 'tarea_id' => $id],
             ['descripcion' => 'estoy:' . RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron/tareas/TareaQueAnota.php', 'tarea_id' => $id],
             ['descripcion' => 'Ejecuta tarea Tarea que anota', 'tarea_id' => $id],
+            ['descripcion' => 'Termina tarea Tarea que anota: ok', 'tarea_id' => $id],
         ], $this->siembra->diarioDesde($this->diarioPrevio));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:87-88
      *
      * @group esperado
@@ -285,10 +286,11 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El planificador no anota la ejecución de la tarea: lo deja a la propia tarea.
-     *   Una que no la anota sigue sin última ejecución y se lanza en cada pasada.
+     * @comportamiento El planificador anota la ejecución al terminar, aunque la tarea no lo haga: la
+     *   tarea vuelve a activa con su última ejecución, y la pasada siguiente no la relanza hasta su
+     *   próxima hora.
      */
-    public function test_T12_elPlanificadorDejaAnotarLaEjecucionALaTarea(): void
+    public function test_T12_elPlanificadorAnotaLaEjecucionAlTerminar(): void
     {
         $id = $this->tarea('TareaQueAnota');
 
@@ -296,13 +298,13 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $this->pasada();
 
         $fila = $this->siembra->filaDeTarea($id);
-        self::assertNull($fila['ultima_ejecucion']);
+        self::assertNotNull($fila['ultima_ejecucion']);
         self::assertSame(\MTareasCron::ESTADO_ACTIVO, (int) $fila['estado']);
-        self::assertSame(2, RegistroDeTareas::vecesQueSeEjecuto($id));
+        self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:87-88
      *
      * @group esperado
@@ -332,7 +334,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:43-47
      *
      * @group esperado
@@ -444,7 +446,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/TareaCron.php:89
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:52-54
      *
@@ -511,7 +513,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:43-47
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:44-70
      *
@@ -567,7 +569,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:59
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:63
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:68
@@ -578,22 +580,24 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
      *
      * @que-ocurre-hoy Cuando a una tarea no le toca, el diario anota los minutos de su periodo, los
      *   transcurridos y el motivo de no lanzarla, pero sin la tarea: con varias tareas, no se sabe de
-     *   cuál habla cada entrada.
+     *   cuál habla cada entrada. Con la hora fija, lo que cuenta es la hora a la que le toca.
      * @que-deberia-ocurrir Que toda entrada que trata de una tarea lleve la tarea.
      * @por-que-ocurre Esas tres entradas se escriben sin pasar el identificador de la tarea.
      * @como-deberia-funcionar Pasar el identificador de la tarea en todas las entradas que tratan de
-     *   ella.
+     *   ella, con la hora a la que le toca.
      */
     public function test_T23_lasEntradasDelDiarioDeUnaTareaQueNoTocaLlevanLaTarea(): void
     {
-        $id = $this->tarea('TareaQueAnota', ['nombre' => 'En plazo', 'cantidad' => 60, 'ultima' => self::hace(10)]);
+        $enPlazo = self::ejecutadaEnSuInicio(10);
+        $id = $this->tarea('TareaQueAnota', ['nombre' => 'En plazo', 'cantidad' => 60] + $enPlazo);
 
         $this->pasada();
 
         $entradas = $this->siembra->diarioDesde($this->diarioPrevio);
         $deLaTarea = array_slice($entradas, 2);
-        self::assertSame(['minutos periodo-->60', 'minutos-->10', 'No ejecuta tarea En plazo:No ha pasado periodo de 60 minutos'], array_column($deLaTarea, 'descripcion'));
-        self::assertSame([$id, $id, $id], array_column($deLaTarea, 'tarea_id'), 'Cada entrada sobre la tarea tiene que llevarla.');
+        $siguiente = date('d-m-Y H:i', strtotime($enPlazo['inicio']) + 3600);
+        self::assertSame(['No le toca hasta el ' . $siguiente], array_column($deLaTarea, 'descripcion'));
+        self::assertSame([$id], array_column($deLaTarea, 'tarea_id'), 'Cada entrada sobre la tarea tiene que llevarla.');
     }
 
     /**
@@ -655,7 +659,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $fila = $this->db->query(
             'SELECT COUNT(*) AS n, MAX(ABS(TIMESTAMPDIFF(SECOND, ejecucion, NOW()))) AS desfase FROM diario_cron WHERE id > ' . $this->diarioPrevio
         )->fetch_assoc();
-        self::assertSame(5, (int) $fila['n']);
+        self::assertSame(6, (int) $fila['n']);
         self::assertLessThanOrEqual(60, (int) $fila['desfase']);
     }
 
@@ -674,14 +678,13 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un tipo de periodo que no es ninguno de los cuatro queda sin convertir, y el
-     *   periodo se cuenta como minutos. Es lo que hace la pasada con una tarea que llega a la base con
+     * @comportamiento Un tipo de periodo que no es ninguno de los cuatro se cuenta como minutos. Es lo que hace la pasada con una tarea que llega a la base con
      *   ese tipo; la ficha no debería admitirlo.
      */
     public function test_T28_unTipoDePeriodoQueNoExisteSeCuentaComoMinutos(): void
     {
-        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9, 'ultima' => self::hace(61)]);
-        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9, 'ultima' => self::hace(59)]);
+        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9] + self::ejecutadaEnSuInicio(61));
+        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9] + self::ejecutadaEnSuInicio(59));
 
         $this->pasada();
 
@@ -729,6 +732,17 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     private function avisos(): string
     {
         return (string) file_get_contents($this->ficheroDeAvisos);
+    }
+
+    /**
+     * Una tarea que empezó hace esos minutos y se ejecutó entonces, a su hora de inicio: la fecha de
+     * inicio y la última ejecución, las dos en ese momento.
+     *
+     * @return array{inicio:string,ultima:string}
+     */
+    private static function ejecutadaEnSuInicio(int $minutos): array
+    {
+        return ['inicio' => self::hace($minutos), 'ultima' => self::hace($minutos)];
     }
 
     /** La fecha y hora de hace esos minutos, como la anota una tarea al ejecutarse. */

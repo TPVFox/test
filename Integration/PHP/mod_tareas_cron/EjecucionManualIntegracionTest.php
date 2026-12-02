@@ -116,7 +116,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:14-20
      *
      * @group esperado
@@ -237,7 +237,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:14-20
      *
      * @group esperado
