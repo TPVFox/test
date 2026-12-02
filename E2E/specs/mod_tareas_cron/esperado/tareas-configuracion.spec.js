@@ -34,6 +34,10 @@ test.describe('Tareas programadas — la configuración', () => {
     await expect(page.locator('#disparo_direccion')).toBeChecked();
     await expect(page.locator('#clave')).toHaveValue(clave);
     await expect(page.locator('#clave')).toHaveValue(/^[0-9a-f]{32}$/);
+
+    // Se deja la dirección inactiva, como viene: la configuración es de toda la instalación
+    await page.locator('#disparo_direccion').uncheck();
+    await page.getByRole('button', { name: 'Guardar' }).click();
   });
 
   test('T2 quien no es administrador y escribe la dirección de la configuración vuelve al inicio', {

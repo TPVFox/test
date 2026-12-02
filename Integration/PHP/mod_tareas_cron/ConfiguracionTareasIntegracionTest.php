@@ -32,7 +32,7 @@ final class ConfiguracionTareasIntegracionTest extends CasoIntegracion
      *
      * @que-ocurre-hoy El módulo no tiene configuración.
      * @que-deberia-ocurrir Que, sin nada guardado, la configuración sean los valores por defecto del
-     *   módulo: el disparo al iniciar sesión activo, la dirección inactiva y sin clave, y el
+     *   módulo: los dos disparos inactivos, sin clave, y el
      *   administrador como responsable.
      * @por-que-ocurre No existe.
      * @como-deberia-funcionar Leer los valores por defecto de `parametros.xml`.
@@ -42,7 +42,7 @@ final class ConfiguracionTareasIntegracionTest extends CasoIntegracion
         $configuracion = (new \ConfiguracionTareas())->leer();
 
         self::assertSame(
-            ['disparo_sesion' => 'Si', 'disparo_direccion' => 'No', 'clave' => '', 'responsable' => '1'],
+            ['disparo_sesion' => 'No', 'disparo_direccion' => 'No', 'clave' => '', 'responsable' => '1'],
             $configuracion
         );
     }
