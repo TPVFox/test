@@ -41,7 +41,7 @@ final class EscrituraPorLotesIntegracionTest extends CasoIntegracion
      */
     public function test_T1_conLotesDeDosEscribeTodasLasFilas(): void
     {
-        $escrito = (new \EscrituraPorLotes(2, 0))->escribir(range(1, 5), fn (int $fila): bool => $this->insertar($fila));
+        $escrito = $this->escribirPorLotes(range(1, 5), 0);
 
         self::assertTrue($escrito);
         self::assertSame([1, 2, 3, 4, 5], $this->filas());
@@ -63,7 +63,7 @@ final class EscrituraPorLotesIntegracionTest extends CasoIntegracion
      */
     public function test_T2_siFallaUnaEscrituraSeDeshaceSuLoteYQuedanLosAnteriores(): void
     {
-        $escrito = (new \EscrituraPorLotes(2, 0))->escribir(range(1, 6), fn (int $fila): bool => $fila === 5 ? false : $this->insertar($fila));
+        $escrito = $this->escribirPorLotes(range(1, 6), 5);
 
         self::assertFalse($escrito);
         self::assertSame([1, 2, 3, 4], $this->filas());
@@ -84,9 +84,31 @@ final class EscrituraPorLotesIntegracionTest extends CasoIntegracion
      */
     public function test_T3_dentroDeUnaTransaccionAbiertaNoLaConfirma(): void
     {
-        (new \EscrituraPorLotes(2, 0))->escribir(range(1, 5), fn (int $fila): bool => $this->insertar($fila));
+        $this->escribirPorLotes(range(1, 5), 0);
 
         self::assertSame('1', (string) $this->db->query('SELECT @@in_transaction')->fetch_row()[0]);
+    }
+
+    /**
+     * Escribe las filas con lotes de dos, como lo hacen las tareas; la fila indicada falla.
+     */
+    private function escribirPorLotes(array $filas, int $falla): bool
+    {
+        $lotes = new \EscrituraPorLotes(2, 0);
+        $bien = true;
+        $lotes->empezar();
+        foreach ($filas as $fila) {
+            if ($bien) {
+                $lotes->antesDeEscribir();
+                $bien = $fila !== $falla && $this->insertar($fila);
+                if ($bien) {
+                    $lotes->escrita();
+                }
+            }
+        }
+        $lotes->terminar($bien);
+
+        return $bien;
     }
 
     private function insertar(int $fila): bool

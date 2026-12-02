@@ -73,12 +73,14 @@ test.describe('Tareas programadas — pantallas', () => {
     });
     await iniciarSesion(page, LISTA);
 
-    const avisos = [];
-    page.on('dialog', (dialogo) => { avisos.push(dialogo.message()); dialogo.accept(); });
     await marcarTarea(page, PREFIJO + 'De baja');
     await page.getByRole('button', { name: 'Ejecutar' }).click();
-    await expect.poll(() => avisos).toEqual(['Solo se pueden ejecutar las tareas activas.']);
+    // El aviso, en la ventana de avisos de TPVFox
+    const ventana = page.locator('#ventanaModal');
+    await expect(ventana.getByText('Solo se pueden ejecutar las tareas activas.')).toBeVisible();
     expect(pedidas).toEqual([]);
+    await ventana.locator('.close, [data-dismiss="modal"]').first().click();
+    await expect(ventana).toBeHidden();
 
     await filaDeTarea(page, PREFIJO + 'De baja').locator('input.Check').uncheck();
     await marcarTarea(page, PREFIJO + 'Para listar');
@@ -93,9 +95,10 @@ test.describe('Tareas programadas — pantallas', () => {
     expect(leerTarea(nombre), 'La siembra tiene que dejar la tarea').not.toBeNull();
     await iniciarSesion(page, LISTA);
 
-    page.once('dialog', (dialogo) => dialogo.accept());
     await marcarTarea(page, nombre);
     await page.getByRole('button', { name: 'Eliminar' }).click();
+    // La confirmación, en la ventana de avisos de TPVFox
+    await page.locator('#ventanaModal').getByRole('button', { name: 'Eliminar' }).click();
 
     await expect(filaDeTarea(page, nombre)).toHaveCount(0);
     expect(leerTarea(nombre)).toBeNull();

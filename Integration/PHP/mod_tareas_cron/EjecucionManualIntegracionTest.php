@@ -52,8 +52,10 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
      */
     public function test_T2_unaTareaQueNoExisteRespondeConElError2(): void
     {
-        self::assertSame(['data' => null, 'error' => 2], $this->pedirEjecucion('999999'));
-        self::assertSame(['data' => null, 'error' => 2], $this->pedirEjecucion('ninguna'));
+        foreach (['999999', 'ninguna'] as $identificador) {
+            $respuesta = $this->pedirEjecucion($identificador);
+            self::assertSame([2, 'No se encontró la tarea.'], [$respuesta['error'], $respuesta['mensaje']]);
+        }
     }
 
     /**
@@ -164,7 +166,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->pedirEjecucion((string) $sinFichero);
 
-        self::assertSame(['mensaje' => 'NO ejecutable --->./tareas/TareaQueNoExiste.php', 'error' => 1], $respuesta);
+        self::assertSame([1, 'NO ejecutable --->./tareas/TareaQueNoExiste.php'], [$respuesta['error'], $respuesta['mensaje']]);
         self::assertSame(
             [$sinFichero => \MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $otra => \MTareasCron::ESTADO_ACTIVO],
             [
@@ -291,7 +293,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $respuesta = $this->pedirEjecucionSinEjecutar((string) $id);
         usleep(300000);
 
-        self::assertSame(['error' => 'Sin permiso'], $respuesta);
+        self::assertSame(7, $respuesta['error'], 'Sin permiso');
         self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
         self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($id));
         @unlink($salida);
@@ -325,7 +327,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $respuesta = $this->pedirEjecucion((string) $id, null, false);
         usleep(300000);
 
-        self::assertSame(['error' => 'Petición no válida'], $respuesta);
+        self::assertSame(8, $respuesta['error'], 'Petición no válida');
         self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
         @unlink($salida);
         putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
