@@ -265,6 +265,76 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas.php
+     *
+     * @group esperado
+     * @group permisos
+     * @group alto
+     *
+     * @que-ocurre-hoy Quien entra al módulo de tareas ejecuta cualquier tarea: no hay permiso de
+     *   Ejecutar.
+     * @que-deberia-ocurrir Que sin el permiso de Ejecutar la petición se rechace y no se lance nada.
+     * @por-que-ocurre `tareas.php` solo comprueba el permiso del módulo.
+     * @como-deberia-funcionar Comprobar la acción Ejecutar antes de lanzar la tarea.
+     */
+    public function test_T11_sinElPermisoDeEjecutarNoSeLanzaNada(): void
+    {
+        // El intérprete de prueba: si la tarea llegara a lanzarse, no correría de verdad
+        $salida = (string) tempnam(sys_get_temp_dir(), 'interprete-');
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA=' . $salida);
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_tareas_cron'");
+        (new \ConfiguracionTareas())->guardar(['interprete' => (string) realpath(__DIR__ . '/../../../support/interprete-de-prueba.sh')]);
+        $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
+
+        $respuesta = $this->pedirEjecucionSinEjecutar((string) $id);
+        usleep(300000);
+
+        self::assertSame(['error' => 'Sin permiso'], $respuesta);
+        self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
+        self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($id));
+        @unlink($salida);
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
+    }
+
+    /**
+     * Ejecutar desde la lista con el permiso del módulo y sin la acción Ejecutar.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function pedirEjecucionSinEjecutar(string $identificador): ?array
+    {
+        global $URLCom;
+
+        $directorio = (string) getcwd();
+        chdir(RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron');
+        $_POST = ['tareaid' => $identificador];
+        $_SESSION['estadoTpv'] = 'Correcto';
+        $ClasePermisos = new class {
+            public function getAccion($accion, $mod_vista = array())
+            {
+                if (($mod_vista['modulo'] ?? '') !== 'mod_tareas_cron') {
+                    return '';
+                }
+
+                return $accion === 'Ejecutar' ? 0 : 1;
+            }
+        };
+        ob_start();
+        try {
+            require RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas.php';
+        } finally {
+            $salida = (string) ob_get_clean();
+            $_POST = [];
+            unset($_SESSION['estadoTpv']);
+            chdir($directorio);
+        }
+
+        return json_decode(trim($salida), true);
+    }
+
+    /**
      * Lo que corre el proceso aparte que lanza Ejecutar (`executeWithCron.php --tarea=N`): la tarea
      * pedida, sobre esa raíz. Devuelve su resultado.
      *
