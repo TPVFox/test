@@ -101,13 +101,23 @@ final class DisparoDireccionIntegracionTest extends CasoIntegracion
      */
     public function test_T3_conLaClaveCorrectaHayPasada(): void
     {
-        $this->configurar('Si', self::CLAVE);
+        // La pasada corre aparte: aquí, con el intérprete de prueba, que anota cómo se le llamó
+        $salida = (string) tempnam(sys_get_temp_dir(), 'interprete-');
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA=' . $salida);
+        (new \ConfiguracionTareas())->guardar(['disparo_direccion' => 'Si', 'clave' => self::CLAVE, 'interprete' => (string) realpath(__DIR__ . '/../../../support/interprete-de-prueba.sh')]);
 
         $respuesta = $this->pedir(self::CLAVE);
 
         self::assertSame(['ok' => true], $respuesta);
         $entradas = array_column($this->siembra->diarioDesde($this->diarioPrevio), 'descripcion');
-        self::assertSame(['Disparo por dirección', 'Empezamos'], array_slice($entradas, 0, 2));
+        self::assertSame(['Disparo por dirección'], $entradas, 'La pasada no corre en la petición');
+        $limite = microtime(true) + 3;
+        while ((string) @file_get_contents($salida) === '' && microtime(true) < $limite) {
+            usleep(50000);
+        }
+        self::assertSame(RUTA_TPVFOX . '/app/executeWithCron.php', trim((string) file_get_contents($salida)), 'Lanza la pasada aparte');
+        @unlink($salida);
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
     }
 
     private function configurar(string $direccion, string $clave): void

@@ -42,7 +42,7 @@ final class ConfiguracionTareasIntegracionTest extends CasoIntegracion
         $configuracion = (new \ConfiguracionTareas())->leer();
 
         self::assertSame(
-            ['disparo_sesion' => 'No', 'disparo_direccion' => 'No', 'clave' => '', 'responsable' => '1'],
+            ['disparo_sesion' => 'No', 'disparo_direccion' => 'No', 'clave' => '', 'responsable' => '1', 'interprete' => ''],
             $configuracion
         );
     }
@@ -69,7 +69,7 @@ final class ConfiguracionTareasIntegracionTest extends CasoIntegracion
         $configuracion->guardar(['disparo_sesion' => 'No', 'disparo_direccion' => 'Si', 'clave' => 'def', 'responsable' => '7']);
 
         self::assertSame(
-            ['disparo_sesion' => 'No', 'disparo_direccion' => 'Si', 'clave' => 'def', 'responsable' => '7'],
+            ['disparo_sesion' => 'No', 'disparo_direccion' => 'Si', 'clave' => 'def', 'responsable' => '7', 'interprete' => ''],
             (new \ConfiguracionTareas())->leer()
         );
         $filas = (int) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_tareas_cron'")->fetch_row()[0];

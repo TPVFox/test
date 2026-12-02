@@ -40,7 +40,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
 
-        $respuesta = $this->pedirEjecucion((string) $id);
+        $respuesta = $this->ejecutarAparte((string) $id);
 
         self::assertSame(['mensaje' => 'ejecutado --->./tareas/TareaQueAnota.php', 'error' => 0], $respuesta);
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
@@ -63,7 +63,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('De baja', 'TareaQueAnota', ['estado' => \MTareasCron::ESTADO_BAJA]);
 
-        $this->pedirEjecucion((string) $id);
+        $this->ejecutarAparte((string) $id);
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
     }
@@ -80,7 +80,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $compras->entradaProveedor($articulo, 10, $this->ano() . '-01-10', ['coste' => 2.0]);
         $id = $this->tareas->tarea('Último coste', 'UltimoPrecioCompraTarea', ['estado' => \MTareasCron::ESTADO_ERROR_EN_PROCESO]);
 
-        $respuesta = $this->pedirEjecucion((string) $id, RUTA_TPVFOX);
+        $respuesta = $this->ejecutarAparte((string) $id, RUTA_TPVFOX);
 
         self::assertSame(0, $respuesta['error']);
         $tarea = $this->tareas->filaDeTarea($id);
@@ -91,7 +91,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
 
     /**
      * @estado verde
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:17-25
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group diario
@@ -109,7 +109,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
 
-        $this->pedirEjecucion((string) $id);
+        $this->ejecutarAparte((string) $id);
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
         self::assertNotSame([], $this->diarioDe($id), 'La ejecución manual tiene que quedar en el diario.');
@@ -177,7 +177,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
 
     /**
      * @estado verde
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:18-21
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group ejecucion
@@ -197,7 +197,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         foreach (['FicheroSinClase', 'TareaQueFalla'] as $clase) {
             $id = $this->tareas->tarea("Tarea $clase", $clase);
             try {
-                $errores[$clase] = $this->pedirEjecucion((string) $id)['error'] ?? null;
+                $errores[$clase] = $this->ejecutarAparte((string) $id)['error'] ?? null;
             } catch (\Throwable $e) {
                 $errores[$clase] = null;
             }
@@ -238,7 +238,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
 
     /**
      * @estado verde
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:14-20
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group ejecucion
@@ -258,10 +258,25 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $this->tareas->tarea('Primera, en proceso', 'TareaQueAnota', ['estado' => \MTareasCron::ESTADO_EN_PROCESO]);
         $segunda = $this->tareas->tarea('Segunda, activa', 'TareaQueAnota');
 
-        $respuesta = $this->pedirEjecucion((string) $segunda);
+        $respuesta = $this->ejecutarAparte((string) $segunda);
 
         self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($segunda), 'Con otra ejecución de su clase en curso, la tarea no puede lanzarse.');
         self::assertNotSame(0, $respuesta['error'] ?? null);
+    }
+
+    /**
+     * Lo que corre el proceso aparte que lanza Ejecutar (`executeWithCron.php --tarea=N`): la tarea
+     * pedida, sobre esa raíz. Devuelve su resultado.
+     *
+     * @return array<string,mixed>
+     */
+    private function ejecutarAparte(string $identificador, ?string $raiz = null): array
+    {
+        global $URLCom;
+
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/TareasCron.php');
+
+        return (new \TareasCron($raiz ?? RegistroDeTareas::raiz()))->ejecutarUna((int) $identificador);
     }
 
     /**
