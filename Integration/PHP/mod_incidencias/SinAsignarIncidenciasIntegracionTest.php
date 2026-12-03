@@ -159,6 +159,34 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
+     *
+     * @group esperado
+     * @group asignar
+     * @group medio
+     *
+     * @que-ocurre-hoy El alta acepta como responsable a cualquier usuario que traiga la petición, aunque esté de baja.
+     * @que-deberia-ocurrir Que rechace, con un aviso y sin guardar nada, un responsable que no exista o no esté activo.
+     * @por-que-ocurre Solo se comprueba que el responsable sea un número.
+     * @como-deberia-funcionar Comprobar que el usuario existe y está activo antes de guardar.
+     */
+    public function test_unResponsableDeBajaNoSeGuarda(): void
+    {
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('sinasig_baja2', 'sin-uso', '2020-01-01', 1, 'inactivo', 'De baja')");
+        $deBaja = (int) $this->db->insert_id;
+        $antes = (int) $this->db->query('SELECT COUNT(*) FROM modulo_incidencia')->fetch_row()[0];
+        $incidencias = new \ClaseIncidencia($this->db);
+
+        $desdeLaVentana = $incidencias->guardarDesde('mod_compras', ['datos' => '{"vista":"albaran","idReal":"31"}', 'mensaje' => 'A uno de baja', 'estado' => '0', 'usuarioSelec' => (string) $deBaja], $this->permisos($this->idUsuario));
+        $directa = $incidencias->addIncidencia('mod_tareas_cron', json_encode(['usuarioSelec' => (string) 999999]), 'A uno que no existe', '0', 0, false, $this->idUsuario);
+
+        self::assertStringContainsString('no está activo', (string) json_encode($desdeLaVentana['error'] ?? null, JSON_UNESCAPED_UNICODE));
+        self::assertArrayHasKey('error', $directa);
+        self::assertSame($antes, (int) $this->db->query('SELECT COUNT(*) FROM modulo_incidencia')->fetch_row()[0]);
+    }
+
+    /**
      * Los asuntos de las filas del listado, sin la marca de la prueba.
      *
      * @param list<array<string,mixed>> $filas
