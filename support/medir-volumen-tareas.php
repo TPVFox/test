@@ -36,7 +36,7 @@ use TPVFox\Test\Siembra\EscenarioTareasCron;
 use TPVFox\Test\Siembra\Siembra;
 
 const ESQUEMA = '/BD/BDtpv/tpvfox_V_0_4-2.84.sql';
-const PARCHES_DE_LAS_TAREAS = ['/BD/Update/install_update_v0.4.4.227.sql', '/BD/Update/install_update_v0.4.4.236.sql', '/BD/Update/install_update_v0.4.4.246.sql'];
+const PARCHES_DE_LAS_TAREAS = ['/BD/Update/install_update_v0.4.4.264.sql', '/BD/Update/install_update_v0.4.4.265.sql', '/BD/Update/install_update_v0.4.4.266.sql'];
 const POSTERIORES_AL_ESQUEMA = ['/BD/Update/install_update_v0.4.4.54.sql', '/BD/Update/install_update_v0.4.4.55.sql', '/BD/Update/install_update_v0.4.4.178.sql'];
 const SEGUNDOS_SIN_TAREA = 10;
 const CADA_CUANTO_LA_CAJA = 0.1;
