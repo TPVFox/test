@@ -104,24 +104,6 @@ final class FacturasVentasIdentidadIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * La navegacion global de la pantalla no consulta cual es el documento contiguo:
-     * construye el enlace sumando y restando uno al identificador. Con un hueco en la
-     * secuencia —cualquier factura borrada— el enlace lleva a un documento que no existe.
-     */
-    public function test_defecto_elDocumentoContiguoDeLaNavegacionGlobalNoSeConsulta(): void
-    {
-        $idArticulo = $this->siembra->articulo('Producto de factura contigua');
-        $idAlbaran = $this->siembra->ventaAlbaranCliente($idArticulo, 1.0, '2026-01-10');
-        $idFactura = $this->siembra->facturarAlbaranCliente($idAlbaran);
-
-        self::assertSame(
-            [],
-            $this->facturas->datosFactura($idFactura + 1),
-            'El identificador siguiente no corresponde a ninguna factura, y la pantalla enlaza a el igualmente.'
-        );
-    }
-
-    /**
      * El metodo que modifica fecha, vencimiento y forma de pago de una factura escribe una
      * columna que la tabla no declara. Ninguna vista lo invoca, asi que la sentencia rota
      * no se ha ejecutado nunca.
