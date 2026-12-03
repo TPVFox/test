@@ -45,7 +45,7 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_venta/factura.php:123-130
      *
      * @group defecto
