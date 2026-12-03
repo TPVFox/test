@@ -1,10 +1,11 @@
 <?php
 
 /**
- * El pedido y el albarán de venta abiertos con un temporal que ya no existe (`?tActual=`): al volver o recargar tras
+ * El pedido, el albarán y la factura de venta abiertos con un temporal que ya no existe (`?tActual=`): al volver o recargar tras
  * cancelarlo, o si otro lo borró. Deben avisar y pintar la página entera, no terminar en un error de la base.
  *
- * Cada pantalla se pinta en un PHP aparte, con la sesión del usuario de pruebas y sin escribir nada.
+ * Cada pantalla se pinta en un PHP aparte, con la sesión del usuario de pruebas y sin escribir nada; en la factura,
+ * con los avisos de PHP en la salida.
  */
 
 declare(strict_types=1);
@@ -43,7 +44,32 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
         }
     }
 
-    private function pintar(string $fichero): string
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_venta/factura.php:123-130
+     *
+     * @group defecto
+     * @group borrador
+     * @group medio
+     *
+     * @que-ocurre-hoy Con un temporal que ya no existe, la factura se pinta como un temporal nuevo editable con ese
+     *   número, con avisos de PHP en la página y la cabecera de JavaScript sin el cliente.
+     * @que-deberia-ocurrir El aviso «El temporal N ya no existe.» con el enlace al listado, en la página entera y
+     *   sin avisos de PHP.
+     * @por-que-ocurre Sin datos del temporal, la pantalla sigue usándolos.
+     * @como-deberia-funcionar Comprobar que el temporal existe antes de usar sus datos.
+     */
+    public function test_laFacturaConUnTemporalQueNoExisteAvisa(): void
+    {
+        $pagina = $this->pintar('factura.php', true);
+
+        self::assertStringContainsString('El temporal ' . self::NO_EXISTE . ' ya no existe.', $pagina);
+        self::assertStringContainsString('href="facturasListado.php"', $pagina);
+        self::assertStringContainsString('</html>', $pagina, 'la página entera');
+        self::assertStringNotContainsString('Warning:', $pagina);
+    }
+
+    private function pintar(string $fichero, bool $conAvisos = false): string
     {
         $siembra = new Siembra($this->db);
         $sesion = [
@@ -59,7 +85,11 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
             . ' $_GET = array("tActual" => "' . self::NO_EXISTE . '"); $_POST = array();'
             . ' include ' . var_export($fichero, true) . ';';
 
-        exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=stderr -d log_errors=0 -r ' . escapeshellarg($guion) . ' 2>/dev/null', $salida);
+        $errores = ' 2>/dev/null';
+        if ($conAvisos) {
+            $errores = ' 2>&1';
+        }
+        exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=stderr -d log_errors=0 -r ' . escapeshellarg($guion) . $errores, $salida);
 
         return implode("\n", $salida);
     }
