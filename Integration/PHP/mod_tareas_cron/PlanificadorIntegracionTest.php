@@ -782,6 +782,35 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         self::assertSame('1', $incidencias[0]['id_usuario'], 'Firma el administrador');
     }
 
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea cuyo fichero falta pasa a «Fichero no encontrado» sin entrada en el diario ni
+     *   incidencia: solo queda en el registro de PHP.
+     * @que-deberia-ocurrir Que lo anote en el diario de la tarea y deje una incidencia para el responsable.
+     * @por-que-ocurre El planificador cambia el estado y solo lo escribe en el registro de PHP.
+     * @como-deberia-funcionar Anotarlo y avisar, como una tarea que falla.
+     */
+    public function test_T32_unaTareaSinFicheroLoAnotaYDejaUnaIncidencia(): void
+    {
+        [$responsable] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueNoExiste', ['nombre' => 'Tarea sin fichero']);
+
+        $this->pasada();
+
+        self::assertContains('No ejecuta tarea Tarea sin fichero: no se encuentra su fichero', $this->diarioDe($id));
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias, 'Una incidencia por el fichero que falta');
+        self::assertSame((string) $responsable, $incidencias[0]['id_responsable']);
+        self::assertStringContainsString('La tarea Tarea sin fichero no se puede lanzar: no se encuentra su fichero', $incidencias[0]['mensaje']);
+    }
+
     /** Dos usuarios activos distintos de la base: el responsable y quien activa la tarea. */
     private function dosUsuariosActivos(): array
     {

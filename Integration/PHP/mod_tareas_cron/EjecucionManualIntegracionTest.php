@@ -334,6 +334,42 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea que falla al ejecutarla a mano lo anota en el diario, pero no deja incidencia,
+     *   y la lista ya dijo «Lanzada».
+     * @que-deberia-ocurrir Que deje una incidencia para el responsable, como cuando falla en el planificador.
+     * @por-que-ocurre La ejecución manual no avisa del fallo.
+     * @como-deberia-funcionar Avisar al responsable cuando la tarea no carga, falla o le falta el fichero.
+     */
+    public function test_T13_unaTareaQueFallaAManoDejaUnaIncidencia(): void
+    {
+        $previa = (int) $this->db->query('SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat')->fetch_row()[0];
+        $mensajes = [];
+        foreach (['TareaQueFalla', 'FicheroSinClase', 'TareaQueNoExiste'] as $clase) {
+            $id = $this->tareas->tarea("Manual $clase", $clase);
+            $this->ejecutarAparte((string) $id);
+        }
+
+        $consulta = $this->db->query(
+            "SELECT a.mensaje FROM modulo_incidenciat c JOIN modulo_incidencia a ON a.num_incidencia = c.id"
+            . " WHERE c.origen = 'mod_tareas_cron' AND c.id > " . $previa . ' ORDER BY c.id'
+        );
+        while ($fila = $consulta->fetch_row()) {
+            $mensajes[] = $fila[0];
+        }
+        self::assertCount(3, $mensajes, 'Una incidencia por cada tarea que no se pudo ejecutar');
+        self::assertStringContainsString('Manual TareaQueFalla', $mensajes[0]);
+        self::assertStringContainsString('Manual FicheroSinClase', $mensajes[1]);
+        self::assertStringContainsString('Manual TareaQueNoExiste', $mensajes[2]);
+    }
+
+    /**
      * Ejecutar desde la lista con el permiso del módulo y sin la acción Ejecutar.
      *
      * @return array<string,mixed>|null
