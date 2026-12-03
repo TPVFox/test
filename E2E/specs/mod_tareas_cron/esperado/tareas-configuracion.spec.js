@@ -25,6 +25,8 @@ test.describe('Tareas programadas — la configuración', () => {
 
     await page.locator('#disparo_direccion').check();
     const claveAntes = await page.locator('#clave').inputValue();
+    // «Nueva clave» llama a funciones.js, que con el equipo cargado puede llegar después del clic
+    await page.waitForFunction(() => typeof metodoClick === 'function');
     await page.getByRole('button', { name: 'Nueva clave' }).click();
     await expect(page.locator('#clave')).not.toHaveValue(claveAntes);
     const clave = await page.locator('#clave').inputValue();
