@@ -85,4 +85,17 @@ test.describe('Tareas programadas — permisos por acción', () => {
 
     expect(respuesta.status(), 'Sin Ejecutar, 403').toBe(403);
   });
+
+  test('T6 sin Modificar, «Ver» no ofrece «Modificar»', {
+    tag: ['@estado-actual', '@tareas', '@permisos'],
+    annotation: ANOTACION('ver el botón «Modificar» en «Ver»'),
+  }, async ({ page }) => {
+    const tarea = leerTarea(PREFIJO + 'Para modificar sin acciones');
+    expect(tarea, 'La siembra tiene que dejar la tarea').not.toBeNull();
+
+    await iniciarSesion(page, `${FICHA}?accion=ver&tarea=${tarea.id}`, SIN_ACCIONES);
+
+    await expect(page.locator('#verTarea')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Modificar' }), 'Sin el permiso, no hay «Modificar»').toHaveCount(0);
+  });
 });
