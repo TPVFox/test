@@ -308,6 +308,34 @@ final class AvisosPorFechaIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/tareas/AvisosPorFechaTarea.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Con el responsable del aviso de baja, la incidencia va al de las tareas o, si tampoco está, al usuario 1.
+     * @que-deberia-ocurrir Que, con las tareas sin asignar, la incidencia quede sin responsable.
+     * @por-que-ocurre El responsable de repuesto es el usuario 1.
+     * @como-deberia-funcionar Sin responsable activo, sin asignar.
+     */
+    public function test_T11_conElResponsableDeBajaYLasTareasSinAsignarQuedaSinResponsable(): void
+    {
+        $deBaja = $this->tareas->usuario('Responsable de baja', 'inactivo');
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        (new \ConfiguracionTareas())->guardar(['responsable' => '0']);
+        $pedido = $this->pedido($this->dia('+2 days'), $this->momento('-5 days'));
+        $id = $this->aviso(-2, ['ultima' => $this->momento('-1 day')], $deBaja);
+
+        $this->ejecutar($id);
+
+        $incidencias = $this->incidenciasDe($pedido);
+        self::assertCount(1, $incidencias);
+        self::assertNull($incidencias[0]['id_responsable']);
+    }
+
+    /**
      * Un pedido avisado hace días, al que después se le cambia la fecha a una cuyo momento cae en la
      * ventana siguiente.
      *

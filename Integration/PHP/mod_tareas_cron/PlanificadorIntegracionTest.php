@@ -811,6 +811,36 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('La tarea Tarea sin fichero no se puede lanzar: no se encuentra su fichero', $incidencias[0]['mensaje']);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy La incidencia del fallo de una tarea siempre tiene responsable: el de las tareas o, si está de baja, el usuario 1.
+     * @que-deberia-ocurrir Que con «Sin asignar» en la configuración, o con el responsable de baja, quede sin responsable, para todos.
+     * @por-que-ocurre El responsable de repuesto es el usuario 1.
+     * @como-deberia-funcionar El 0 de la configuración, o un responsable de baja, dejan la incidencia sin asignar.
+     */
+    public function test_T33_conLasTareasSinAsignarLaIncidenciaQuedaSinResponsable(): void
+    {
+        $this->responsableDeLasTareas(0);
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Falla sin asignar']);
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('tareas_resp_baja', 'sin-uso', '2020-01-01', 1, 'inactivo', 'De baja')");
+        $deBaja = (int) $this->db->insert_id;
+
+        $this->pasada();
+        $this->responsableDeLasTareas($deBaja);
+        $this->db->query('UPDATE tareas_cron SET estado = 1 WHERE id = ' . $id);
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(2, $incidencias, 'Una por cada fallo');
+        self::assertSame([null, null], array_column($incidencias, 'id_responsable'));
+    }
+
     /** Dos usuarios activos distintos de la base: el responsable y quien activa la tarea. */
     private function dosUsuariosActivos(): array
     {
