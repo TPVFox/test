@@ -334,7 +334,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
