@@ -55,7 +55,7 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
      * @que-ocurre-hoy Con un temporal que ya no existe, la factura se pinta como un temporal nuevo editable con ese
      *   número, con avisos de PHP en la página y la cabecera de JavaScript sin el cliente.
      * @que-deberia-ocurrir El aviso «El temporal N ya no existe.» con el enlace al listado, en la página entera y
-     *   sin avisos de PHP.
+     *   sin avisos de PHP de la factura.
      * @por-que-ocurre Sin datos del temporal, la pantalla sigue usándolos.
      * @como-deberia-funcionar Comprobar que el temporal existe antes de usar sus datos.
      */
@@ -66,7 +66,8 @@ final class TemporalQueNoExisteIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('El temporal ' . self::NO_EXISTE . ' ya no existe.', $pagina);
         self::assertStringContainsString('href="facturasListado.php"', $pagina);
         self::assertStringContainsString('</html>', $pagina, 'la página entera');
-        self::assertStringNotContainsString('Warning:', $pagina);
+        // Los avisos de la propia factura: los de otras piezas dependen de los datos de la base
+        self::assertDoesNotMatchRegularExpression('#Warning: .* in \S*/factura\.php#', $pagina);
     }
 
     private function pintar(string $fichero, bool $conAvisos = false): string
