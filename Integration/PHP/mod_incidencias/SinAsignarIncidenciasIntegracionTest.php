@@ -49,7 +49,7 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group esperado
@@ -80,7 +80,7 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group esperado
@@ -112,7 +112,7 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group esperado
@@ -136,7 +136,7 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
      *
      * @group esperado

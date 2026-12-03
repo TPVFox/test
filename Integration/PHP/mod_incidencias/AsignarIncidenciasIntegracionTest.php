@@ -77,7 +77,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
      * @group medio
      *
      * @que-ocurre-hoy El listado enseña todas las incidencias, sin responsable: nadie tiene una lista de lo suyo.
-     * @que-deberia-ocurrir Las vistas Mis incidencias (las mías sin resolver), Sin asignar (sin responsable y sin
+     * @que-deberia-ocurrir Las vistas Mis incidencias (las mías y las sin asignar, sin resolver), Sin asignar (sin responsable y sin
      *   resolver) y Creadas por mí, además de Todas.
      * @por-que-ocurre El listado no conoce el responsable.
      * @como-deberia-funcionar Cada vista, por la dirección, sobre la cabecera de cada incidencia.
@@ -90,7 +90,7 @@ final class AsignarIncidenciasIntegracionTest extends CasoIntegracion
             ...$this->incidencia('sin-asignar', 'Abierta', null, $this->idOtro),
             ...$this->incidencia('de-otro-creada-por-mi', 'En espera', $this->idOtro, $this->idUsuario),
         ];
-        $esperado = ['mias' => ['mia-abierta'], 'sinasignar' => ['sin-asignar'], 'creadas' => ['de-otro-creada-por-mi'],
+        $esperado = ['mias' => ['mia-abierta', 'sin-asignar'], 'sinasignar' => ['sin-asignar'], 'creadas' => ['de-otro-creada-por-mi'],
             'todas' => ['mia-abierta', 'mia-resuelta', 'sin-asignar', 'de-otro-creada-por-mi']];
 
         foreach ($esperado as $vista => $mensajes) {
