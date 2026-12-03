@@ -506,6 +506,29 @@ final class TareasTpvIntegracionTest extends CasoIntegracion
         self::assertSame(' no existe la impresora asignada, hay un error', $peticion['respuesta']['error_impresora']);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tpv/tareas.php
+     *
+     * @group esperado
+     * @group impresion
+     * @group medio
+     *
+     * @que-ocurre-hoy Reimprimir sin impresora responde un texto suelto que la pantalla no enseña.
+     * @que-deberia-ocurrir Que la respuesta lleve el aviso montado para la ventana de avisos.
+     * @por-que-ocurre El caso solo deja `error_impresora`, un texto.
+     * @como-deberia-funcionar Montar el aviso con montarAdvertencia() en `aviso`.
+     */
+    public function test_reimprimirSinImpresoraTraeElAvisoMontado(): void
+    {
+        [$id] = $this->ticketCerrado();
+
+        $peticion = $this->ejecutar(['pulsado' => 'ImprimirTicketCerrados', 'idTicketst' => (string) $id], [$this->configuracionSembrada(['impresion_ticket' => 'Si', 'impresora_ticket' => $this->carpeta . '/no-existe'])]);
+
+        self::assertStringContainsString('alert-danger', (string) ($peticion['respuesta']['aviso'] ?? ''));
+        self::assertStringContainsString('No existe la impresora asignada', (string) ($peticion['respuesta']['aviso'] ?? ''));
+    }
+
     /** @comportamiento Preparar el stock de la web responde la tienda web y los productos del ticket con su número en la web. */
     public function test_prepararElStockDeLaWebTraeElNumeroDeCadaProducto(): void
     {

@@ -346,6 +346,24 @@ describe('cobrar el ticket', () => {
 });
 
 describe('el listado de tickets y un ticket cobrado', () => {
+  /** @comportamiento Reimprimir enseña en la ventana de avisos el rechazo de la petición o el aviso de la impresora. */
+  test('reimprimir avisa del rechazo y de la impresora', () => {
+    const sinPermiso = paginaDePrueba();
+    const sinImpresora = paginaDePrueba();
+    const bien = paginaDePrueba();
+
+    sinPermiso.contexto.imprimirTicketCerrado(7);
+    sinPermiso.responder({ error: 'No tiene permiso para imprimir tickets.' });
+    sinImpresora.contexto.imprimirTicketCerrado(7);
+    sinImpresora.responder({ error_impresora: ' no existe la impresora asignada, hay un error', aviso: 'No existe la impresora asignada.' });
+    bien.contexto.imprimirTicketCerrado(7);
+    bien.responder({ idTicketST: 7 });
+
+    expect(sinPermiso.modales).toEqual([['Imprimir ticket', 'No tiene permiso para imprimir tickets.']]);
+    expect(sinImpresora.modales).toEqual([['Imprimir ticket', 'No existe la impresora asignada.']]);
+    expect(bien.modales).toEqual([]);
+  });
+
   /** @comportamiento Ver e imprimir exigen un solo ticket marcado: ver abre el ticket y imprimir lo pide a la petición. */
   test('ver e imprimir un ticket marcado', () => {
     const ver = paginaDePrueba();
