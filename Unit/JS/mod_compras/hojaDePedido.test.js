@@ -1,0 +1,112 @@
+/**
+ * Contar desde un pedido de compras, en `modulos/mod_compras/funciones.js` (`TQB/CC-2026-012`): «Contar» pide la orden
+ * con el pedido o su temporal y abre la hoja; y la pregunta de los productos de peso que han llegado a 0, que enseña su
+ * stock, manda solo lo marcado y, cerrada sin marcar, no pide nada.
+ *
+ * Se ejecuta en un contexto propio de Node, con un jQuery de prueba; `alert` y la dirección son de pega, y lo marcado
+ * lo pone el caso.
+ */
+
+'use strict';
+
+const path = require('path');
+const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal');
+
+const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_compras/funciones.js');
+
+function paginaDePrueba(marcadosA0 = []) {
+  const pagina = { peticiones: [], avisos: [], modales: [], cerrados: 0, window: { location: { href: '' } } };
+  const $ = () => ({ val: () => '' });
+  $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
+  $.parseJSON = JSON.parse;
+  pagina.contexto = cargarScriptGlobal(FUNCIONES, {
+    $,
+    jQuery: $,
+    alert: (texto) => { pagina.avisos.push(String(texto)); },
+    console: { log() {} },
+    window: pagina.window,
+    VerProductosA0: () => { pagina.contexto.productosA0 = marcadosA0; },
+    abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
+    cerrarModal: () => { pagina.cerrados += 1; },
+  });
+
+  return pagina;
+}
+
+describe('contar desde un pedido de compras', () => {
+  /** @comportamiento «Contar» manda el pedido y su temporal, y al responder abre la hoja creada. */
+  test('pide la hoja del pedido y la abre', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40 }));
+
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'contarPedido', idPedido: 12, idTemporal: 0 });
+    expect(pagina.window.location.href).toContain('hojaConteo.php?id=40');
+  });
+
+  /** @comportamiento Si el pedido está en preparación manda su temporal. */
+  test('en preparación manda el temporal', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarPedido(0, 7);
+
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'contarPedido', idPedido: 0, idTemporal: 7 });
+  });
+
+  /** @comportamiento Si la orden falla, lo dice y no abre nada. */
+  test('un fallo se avisa y no abre la hoja', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.peticiones[0].success(JSON.stringify({ ok: false, error: 'No hay productos' }));
+
+    expect(pagina.modales[0][1]).toContain('No hay productos');
+    expect(pagina.window.location.href).toBe('');
+  });
+});
+
+describe('la pregunta de los productos de peso a 0', () => {
+  /** @comportamiento La ventana enseña cada producto con su stock del programa y una casilla. */
+  test('la ventana enseña el stock del programa', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.preguntaCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ productos: [{ idArticulo: 3, nombre: 'Manzana', stock: 5.5 }, { idArticulo: 4, nombre: 'Naranja', stock: 3 }] }));
+
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'productosA0', idPedido: 12 });
+    expect(pagina.modales[0][1]).toContain('Manzana');
+    expect(pagina.modales[0][1]).toContain('5.5');
+    expect(pagina.modales[0][1]).toContain('Naranja');
+    expect(pagina.modales[0][1]).toContain('type="checkbox"');
+  });
+
+  /** @comportamiento Sin productos que ofrecer, no abre ninguna ventana. */
+  test('sin productos no pregunta', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.preguntaCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ productos: [] }));
+
+    expect(pagina.modales).toHaveLength(0);
+  });
+
+  /** @comportamiento Aceptar manda solo los productos marcados. */
+  test('envía lo marcado', () => {
+    const pagina = paginaDePrueba(['3']);
+
+    pagina.contexto.crearHojaDeCeros(12);
+
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'hojaDeCeros', idPedido: 12, productos: ['3'] });
+  });
+
+  /** @comportamiento Cerrar sin marcar ningún producto no crea nada: no pide la orden. */
+  test('cerrarla sin marcar no crea nada', () => {
+    const pagina = paginaDePrueba([]);
+
+    pagina.contexto.crearHojaDeCeros(12);
+
+    expect(pagina.peticiones).toHaveLength(0);
+    expect(pagina.cerrados).toBe(1);
+  });
+});

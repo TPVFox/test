@@ -1,0 +1,175 @@
+<?php
+
+/**
+ * Guardar un pedido de compras que tiene una hoja de conteo (`TQB/CC-2026-012`): el enlace de la hoja pasa del
+ * temporal al pedido guardado; si el enlace falla, el pedido se guarda igual; con productos de peso, el guardado deja
+ * apuntada la pregunta de los que han llegado a 0 —sin crear nada—, y sin ellos o con sus hojas de 0 ya hechas, no
+ * pregunta. El pedido no depende de su hoja.
+ *
+ * Cada caso corre dentro de una transacción que se deshace al terminar.
+ */
+
+declare(strict_types=1);
+
+namespace TPVFox\Test\Integration\ModCompras;
+
+use TPVFox\Test\CasoIntegracion;
+use TPVFox\Test\Siembra\Siembra;
+
+final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
+{
+    private Siembra $siembra;
+    private \PedidosCompras $pedidos;
+    private \ClaseHojasConteo $hojas;
+    private int $tienda;
+    private int $usuario;
+    private int $proveedor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $cwd = (string) getcwd();
+        chdir(RUTA_TPVFOX . '/modulos/mod_compras');
+        try {
+            $this->incluirTPVFox('/modulos/mod_compras/clases/pedidosCompras.php');
+        } finally {
+            chdir($cwd);
+        }
+        $this->incluirTPVFox('/modulos/mod_producto/clases/ClaseArticulosStocks.php');
+        $this->incluirTPVFox('/modulos/mod_producto/clases/ClaseHojasConteo.php');
+        $this->siembra = new Siembra($this->db);
+        $this->tienda = $this->siembra->tiendaPorDefecto();
+        $this->usuario = $this->siembra->usuarioPorDefecto();
+        $this->proveedor = $this->siembra->proveedor('Proveedor del pedido');
+        $this->pedidos = new \PedidosCompras($this->db);
+        $this->hojas = new \ClaseHojasConteo();
+    }
+
+    protected function tearDown(): void
+    {
+        $_SESSION = [];
+        $_POST = [];
+        $_GET = [];
+        parent::tearDown();
+    }
+
+    private function producto(string $nombre, float $stock, string $tipo = 'unidad'): int
+    {
+        $id = $this->siembra->articulo($nombre, ['iva' => 10, 'tipo' => $tipo]);
+        $this->siembra->existenciaRegistrada($id, $stock);
+
+        return $id;
+    }
+
+    /** @param int[] $productos */
+    private function temporal(array $productos): int
+    {
+        $lineas = [];
+        foreach ($productos as $n => $idArticulo) {
+            $lineas[] = ['idArticulo' => $idArticulo, 'cref' => 'R' . $idArticulo, 'ccodbar' => '', 'cdetalle' => 'Producto ' . $idArticulo, 'ref_prov' => '', 'ncant' => 1, 'nunidades' => 1,
+                'ultimoCoste' => 1, 'iva' => 10, 'nfila' => $n + 1, 'estado' => 'Activo'];
+        }
+
+        return (int) $this->pedidos->insertarDatosPedidoTemporal($this->usuario, $this->tienda, 'Nuevo', '2026-12-04', $lineas, $this->proveedor)['id'];
+    }
+
+    private function guardar(int $temporal): array
+    {
+        $_SESSION = ['tiendaTpv' => ['idTienda' => $this->tienda], 'usuarioTpv' => ['id' => $this->usuario]];
+        $_POST = ['fecha' => '04-12-2026', 'estado' => 'Nuevo', 'idTemporal' => (string) $temporal];
+
+        return $this->pedidos->guardarPedido();
+    }
+
+    private function documentos(int $hoja): array
+    {
+        $incidencia = (int) $this->db->query("SELECT idIncidencia FROM stocksRegularizaciont WHERE id = {$hoja}")->fetch_row()[0];
+
+        return $this->db->query("SELECT dedonde, vista, id_documento FROM modulo_incidencia WHERE num_incidencia = {$incidencia}")->fetch_all(MYSQLI_NUM);
+    }
+
+    /** @comportamiento Al guardar el pedido en preparación, la hoja que se creó desde su temporal queda enlazada al pedido guardado. */
+    public function test_alGuardarElPedidoElEnlaceDeLaHojaPasaAlPedido(): void
+    {
+        $a = $this->producto('Manzana', 5);
+        $temporal = $this->temporal([$a]);
+        $hoja = (int) $this->hojas->contarPedido(0, $temporal, $this->tienda, $this->usuario)['id'];
+
+        $respuesta = $this->guardar($temporal);
+
+        self::assertArrayHasKey('id_guardo', $respuesta, json_encode($respuesta));
+        self::assertContains(['mod_compras', 'pedido', (string) $respuesta['id_guardo']], $this->documentos($hoja));
+        self::assertNull($this->db->query("SELECT idPedidoTemporal FROM stocksRegularizaciont WHERE id = {$hoja}")->fetch_row()[0]);
+    }
+
+    /** @comportamiento Si el enlace falla, el pedido se guarda igual y sin errores para quien guarda. */
+    public function test_siElEnlaceFallaElPedidoSeGuardaIgual(): void
+    {
+        $a = $this->producto('Manzana', 5);
+        $temporal = $this->temporal([$a]);
+        $hoja = (int) $this->hojas->contarPedido(0, $temporal, $this->tienda, $this->usuario)['id'];
+        $this->db->query("UPDATE stocksRegularizaciont SET idIncidencia = 987654321 WHERE id = {$hoja}");
+        ini_set('error_log', sys_get_temp_dir() . '/guardar-pedido-con-hoja.log');
+
+        $respuesta = $this->guardar($temporal);
+
+        self::assertArrayHasKey('id_guardo', $respuesta, json_encode($respuesta));
+        self::assertArrayNotHasKey('errores', $respuesta);
+        self::assertSame('Guardado', $this->db->query("SELECT estado FROM pedprot WHERE id = {$respuesta['id_guardo']}")->fetch_row()[0]);
+    }
+
+    /** @comportamiento El pedido se guarda con su hoja sin crear, sin contar o abierta. */
+    public function test_elPedidoSeGuardaConLaHojaSinContar(): void
+    {
+        $a = $this->producto('Manzana', 5);
+        $sinHoja = $this->guardar($this->temporal([$a]));
+        $temporal = $this->temporal([$a]);
+        $this->hojas->contarPedido(0, $temporal, $this->tienda, $this->usuario);
+        $conHoja = $this->guardar($temporal);
+
+        self::assertArrayHasKey('id_guardo', $sinHoja);
+        self::assertArrayHasKey('id_guardo', $conHoja);
+        self::assertArrayNotHasKey('errores', $conHoja);
+    }
+
+    /** @comportamiento Con productos de peso el guardado apunta la pregunta de los que han llegado a 0, sin crear nada; sin ellos, no pregunta. */
+    public function test_conProductosDePesoSeApuntaLaPregunta(): void
+    {
+        $peso = $this->producto('Manzana', 5, 'peso');
+        $unidad = $this->producto('Pera', 7);
+
+        $conPeso = $this->guardar($this->temporal([$peso, $unidad]));
+        $apuntada = $_SESSION['preguntaCeros'] ?? null;
+        unset($_SESSION['preguntaCeros']);
+        $sinPeso = $this->guardar($this->temporal([$unidad]));
+
+        self::assertSame($conPeso['id_guardo'], $apuntada);
+        self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
+        self::assertArrayHasKey('id_guardo', $sinPeso);
+        self::assertSame('0', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0], 'Guardar no crea hojas');
+    }
+
+    /** @comportamiento Guardar otra vez el pedido, con su hoja de 0 ya hecha, no vuelve a preguntar por esos productos. */
+    public function test_guardarDosVecesNoCreaOtraHojaDeCeros(): void
+    {
+        $peso = $this->producto('Manzana', 5, 'peso');
+        $guardado = $this->guardar($this->temporal([$peso]));
+        $this->hojas->hojaDeCeros((int) $guardado['id_guardo'], [$peso], $this->usuario, $this->tienda, true);
+        unset($_SESSION['preguntaCeros']);
+
+        $_POST = ['fecha' => '04-12-2026', 'estado' => 'Sin Guardar', 'idTemporal' => (string) $this->temporalDeUnPedido((int) $guardado['id_guardo'], $peso)];
+        $this->pedidos->guardarPedido();
+
+        self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
+        self::assertSame('1', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0]);
+    }
+
+    /** El temporal con el que se edita un pedido ya guardado. */
+    private function temporalDeUnPedido(int $pedido, int $producto): int
+    {
+        $id = $this->temporal([$producto]);
+        $this->pedidos->addNumRealTemporal($id, $pedido);
+
+        return $id;
+    }
+}
