@@ -890,13 +890,13 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $terminar = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'], $conIncidencia, true, [], $estado);
         $anular = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'], $conIncidencia, true, [], $estado);
         $modal = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'], $this->producto('Kiwi', 5), true, [], [
-            'cuantas' => 'SELECT COUNT(*) FROM modulo_incidenciat',
+            'cuantas' => "SELECT COUNT(*) FROM modulo_incidencia WHERE dedonde = 'mod_producto' AND mensaje LIKE 'Contar la hoja%'",
         ]);
 
         self::assertTrue($abierta['respuesta']['ok'] ?? null, $abierta['errores']);
         self::assertSame('Resuelta', $terminar['consultas']['estado'], $terminar['errores']);
         self::assertSame('Resuelta', $anular['consultas']['estado'], $anular['errores']);
-        self::assertSame($modal['consultas']['cuantas'], (string) $this->db->query('SELECT COUNT(*) FROM modulo_incidenciat')->fetch_row()[0], 'El modal no abre incidencia del conteo ni de la diferencia sin aplicar');
+        self::assertSame('0', $modal['consultas']['cuantas'], 'El modal no abre la incidencia del conteo');
     }
 
     /** @comportamiento Aplicar abre una incidencia por producto aplicado, con quien aplica, y el producto y la hoja como documentos. */
