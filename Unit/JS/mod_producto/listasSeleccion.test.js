@@ -21,7 +21,7 @@ const PLANTILLA = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_produc
 function contextoDeLasListas() {
   const nada = new Proxy(function () {}, { get: (objeto, clave) => (clave === 'ready' ? () => {} : nada), apply: () => nada });
   const contexto = vm.createContext({ $: nada, jQuery: nada, document: {}, window: {}, console: { log() {} } });
-  const cargados = [...fs.readFileSync(PLANTILLA, 'utf8').matchAll(/<script src="<\?php echo \$HostNombre; \?>([^"]+)"/g)].map((ficheros) => ficheros[1]);
+  const cargados = [...fs.readFileSync(PLANTILLA, 'utf8').matchAll(/<script src="<\?php echo \$HostNombre; \?>([^"?]+)(?:\?v=[^"]*)?"/g)].map((ficheros) => ficheros[1]);
   cargados
     .map((fichero) => path.resolve(__dirname, '../../../../TPVFox' + fichero))
     .forEach((fichero) => vm.runInContext(fs.readFileSync(fichero, 'utf8'), contexto, { filename: fichero }));
