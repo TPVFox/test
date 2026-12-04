@@ -80,7 +80,7 @@ final class IncidenciasAdjuntasIntegracionTest extends CasoIntegracion
      * `datos`), no sobre el texto crudo del JSON. Evidencia: este test, en rojo mientras el
      * defecto siga sin corregirse por CC.
      *
-     * @estado rojo
+     * @estado verde
           *
      * @group defecto
      * @group adjuntos

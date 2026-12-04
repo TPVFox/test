@@ -56,6 +56,35 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         self::assertCount(2, $this->pedidos->ProductosPedido($this->idDelUltimoPedido()));
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_venta/clases/pedidosVentas.php:80-83
+     *
+     * @group defecto
+     * @group guardado
+     * @group alto
+     *
+     * @que-ocurre-hoy Una descripción con una comilla doble rompe la sentencia de la línea y el pedido no se guarda.
+     * @que-deberia-ocurrir Que la línea se guarde con la descripción tal cual.
+     * @por-que-ocurre La descripción se escribe entre comillas dobles sin escapar.
+     * @como-deberia-funcionar Escaparla antes de la sentencia.
+     */
+    public function test_addPedidoGuardado_unaDescripcionConComillasSeGuarda(): void
+    {
+        $idArticulo = $this->siembra->articulo('Articulo con descripcion cambiada');
+
+        $error = null;
+        try {
+            $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([$this->linea($idArticulo, ['cdetalle' => 'Pan "de leña" sin sal'])]), 0);
+        } catch (\mysqli_sql_exception $e) {
+            $error = $e->getMessage();
+        }
+
+        self::assertNull($error, 'Sin error de la base');
+        $lineas = $this->pedidos->ProductosPedido($this->idDelUltimoPedido());
+        self::assertSame('Pan "de leña" sin sal', $lineas[0]['cdetalle'] ?? null);
+    }
+
     public function test_addPedidoGuardado_noEscribeLasLineasQueNoEstanActivas(): void
     {
         $activo = $this->siembra->articulo('Producto activo del pedido');
@@ -172,10 +201,9 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
      * al entrar y deshacerla ante cualquier fallo antes de responder al llamador.
      * Evidencia: este test, que fija el estado a medias que hoy queda en la base.
      *
-     * El fallo se provoca con una descripcion que lleva una comilla doble, que es tambien
-     * un defecto por si mismo: la sentencia se arma concatenando el texto entre comillas
-     * dobles sin escaparlo, asi que un producto llamado `Cable 1" macho` rompe la insercion
-     * de su linea.
+     * El fallo se provoca con una linea de un articulo que no existe: la clave ajena de
+     * `pedclilinea` rechaza su insercion. Hasta el 2026-12-01 se provocaba con una comilla doble
+     * en la descripcion, que ya se escapa al guardar.
      *
      * Corregido donde el operador lo sufria: `pedido.php` envuelve ahora el guardado entero en una
      * transaccion, que deshace lo escrito si algo falla. Este caso llama a los metodos de la
@@ -191,7 +219,7 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         try {
             $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([
                 $this->linea($primero),
-                $this->linea($segundo, ['cdetalle' => 'Cable 1" macho']),
+                $this->linea(999999999),
             ]), 0);
         } catch (\mysqli_sql_exception $e) {
             $lanzada = $e;
@@ -242,7 +270,7 @@ final class PedidosVentasGuardadoIntegracionTest extends CasoIntegracion
         $lanzada = null;
         try {
             $this->pedidos->AddPedidoGuardado($this->datosDeGuardado([
-                $this->linea($idArticulo, ['cdetalle' => 'Rotulo 2" ancho']),
+                $this->linea(999999999),
             ]), $idPedido);
         } catch (\mysqli_sql_exception $e) {
             $lanzada = $e;

@@ -189,7 +189,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:61-67
      *
      * @group esperado
@@ -220,7 +220,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:50-52
      *
      * @group esperado
@@ -247,7 +247,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MTareasCron.php:140-141
      *
      * @group esperado
@@ -281,7 +281,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:41
      *
      * @group esperado
@@ -306,7 +306,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MTareasCron.php:38
      *
      * @group esperado
@@ -326,7 +326,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MTareasCron.php:65
      *
      * @group esperado
@@ -354,7 +354,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
         }
 
         self::assertNotEmpty($id, 'La tarea tiene que darse de alta.');
-        self::assertSame(date('Y-m-d'), $this->siembra->filaDeTarea((int) $id)['inicio_ejecucion']);
+        self::assertSame(date('Y-m-d') . ' 00:00:00', $this->siembra->filaDeTarea((int) $id)['inicio_ejecucion']);
     }
 
     /**
@@ -405,7 +405,7 @@ final class TareasModeloIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:54-59
      *
      * @group esperado

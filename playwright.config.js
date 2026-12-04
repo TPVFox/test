@@ -18,6 +18,11 @@ function baseConBarraFinal(url) {
 // relación desde «Reorganizar».
 const EN_SERIE = [/mod_relaciones[\\/].*\.spec\.js$/, /mod_reorganizacion[\\/]aplicar-relacion(-reunir)?\.spec\.js$/];
 
+// Los que cambian la configuración de toda la instalación y corren cuando han terminado los demás, de uno en uno:
+// el disparo de las tareas al iniciar sesión, que activado lanzaría las tareas en los inicios de sesión de los
+// demás recorridos. Es el «teardown» de los otros dos proyectos: corre aunque alguno de ellos falle.
+const AL_FINAL = [/mod_tareas_cron[\\/]esperado[\\/]tareas-sesion\.spec\.js$/];
+
 // Requiere la aplicación en marcha, y en dos puertos: el resto de la suite corre contra el
 // despliegue del ejercicio vigente, y los recorridos de `mod_reorganizacion` necesitan además
 // el del anterior en `TPVFOX_URL_ANTERIOR`. `npm run entorno:preparar` deja la configuración
@@ -41,8 +46,9 @@ module.exports = defineConfig({
   // que está probando otro. Con ellos va el de aplicar una relación, que siembra una relación en
   // la base del vigente mientras el listado cuenta las suyas. El resto sigue en paralelo.
   projects: [
-    { name: 'relaciones', testMatch: EN_SERIE, workers: 1 },
-    { name: 'resto', testIgnore: EN_SERIE }
+    { name: 'relaciones', testMatch: EN_SERIE, workers: 1, teardown: 'al-final' },
+    { name: 'resto', testIgnore: [...EN_SERIE, ...AL_FINAL], teardown: 'al-final' },
+    { name: 'al-final', testMatch: AL_FINAL, workers: 1 }
   ],
   reporter: [
     ['list'],

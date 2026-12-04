@@ -57,18 +57,27 @@ final class FacturaImpresionIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * Las cabeceras de albaran se emiten por posicion en la lista, y esa posicion solo
-     * avanza cuando aparece una linea de otro albaran. Un albaran sin lineas —el caso que el
-     * issue TPVFox #159 reporto en 2024— no consume la suya, de modo que a partir de ahi
-     * cada bloque de lineas sale bajo la cabecera del albaran anterior y el ultimo albaran
-     * de la factura se queda sin cabecera.
+     * @estado verde
+     * @codigo-afectado modulos/mod_venta/funciones.php
+     *
+     * @group defecto
+     * @group factura
+     * @group impreso
+     * @group alto
+     *
+     * @que-ocurre-hoy Con un albaran sin lineas en la factura, las cabeceras siguientes salen sobre las lineas de
+     *   otro albaran y el ultimo se queda sin cabecera (issue TPVFox #159, de 2024).
+     * @que-deberia-ocurrir Cada cabecera, justo antes de las lineas de su albaran; el albaran sin lineas, con su
+     *   cabecera sola al final.
+     * @por-que-ocurre Las cabeceras se emiten por posicion en la lista, y la posicion solo avanza cuando aparece una
+     *   linea de otro albaran.
+     * @como-deberia-funcionar Emparejar cada cabecera con sus lineas por el numero del albaran.
      */
-    public function test_defecto_unAlbaranSinLineasDesplazaLasCabecerasDeLosDemas(): void
+    public function test_unAlbaranSinLineasNoDesplazaLasCabecerasDeLosDemas(): void
     {
         $idArticulo = $this->siembra->articulo('Articulo de factura con albaran vacio');
 
-        // La factura se emite desde un albaran sin ninguna linea: su cabecera es la primera
-        // de la lista. Es el caso que el issue reporta —incorporar un albaran a cero—.
+        // La factura se emite desde un albaran sin ninguna linea: su cabecera es la primera de la lista.
         $vacio = $this->siembra->ventaAlbaranCliente($idArticulo, 1.0, '2026-01-11');
         $this->db->query("DELETE FROM albclilinea WHERE idalbcli = $vacio");
         $idFactura = $this->siembra->facturarAlbaranCliente($vacio);
@@ -77,20 +86,35 @@ final class FacturaImpresionIntegracionTest extends CasoIntegracion
         $conLineas = $this->siembra->ventaAlbaranCliente($idArticulo, 1.0, '2026-01-10');
         $this->incorporarAlbaranAFactura($idFactura, $conLineas);
 
-        $resultado = \montarHTMLimprimir($idFactura, $this->db, 'factura', $this->datosTienda);
+        $html = \montarHTMLimprimir($idFactura, $this->db, 'factura', $this->datosTienda)['html'];
 
-        // La cabecera que se imprime es la del albaran vacio, que se lleva la unica posicion
-        // que las lineas consumen; la del albaran que las aporta no llega a imprimirse.
-        self::assertStringContainsString('Nun Alb:' . $this->numeroDeAlbaran($vacio), $resultado['html']);
-        self::assertStringNotContainsString('Nun Alb:' . $this->numeroDeAlbaran($conLineas), $resultado['html']);
+        $cabeceraConLineas = strpos($html, 'Nun Alb:' . $this->numeroDeAlbaran($conLineas));
+        $linea = strpos($html, 'Articulo de factura con albaran vacio');
+        $cabeceraVacio = strpos($html, 'Nun Alb:' . $this->numeroDeAlbaran($vacio));
+
+        self::assertNotFalse($cabeceraConLineas, 'La cabecera del albaran que aporta las lineas');
+        self::assertNotFalse($linea, 'La linea de la factura');
+        self::assertNotFalse($cabeceraVacio, 'La cabecera del albaran sin lineas');
+        self::assertLessThan($linea, $cabeceraConLineas, 'La cabecera del albaran, antes de su linea');
+        self::assertGreaterThan($linea, $cabeceraVacio, 'El albaran sin lineas, al final');
+        self::assertSame(2, substr_count($html, 'Nun Alb:'), 'Una cabecera por albaran');
     }
 
     /**
-     * La consulta que sirve los albaranes de la factura devuelve la fecha bajo la clave
-     * `Fecha` y la composicion la busca bajo `fecha`, de modo que la columna de fecha de
-     * cada cabecera de albaran sale siempre vacia.
+     * @estado verde
+     * @codigo-afectado modulos/mod_venta/funciones.php
+     *
+     * @group defecto
+     * @group factura
+     * @group impreso
+     * @group medio
+     *
+     * @que-ocurre-hoy La fecha de la cabecera de cada albaran sale siempre vacia.
+     * @que-deberia-ocurrir Cada cabecera, con la fecha de su albaran, como la de la factura: dia-mes-año.
+     * @por-que-ocurre La consulta devuelve la fecha bajo la clave `Fecha` y la composicion la busca bajo `fecha`.
+     * @como-deberia-funcionar Leer la clave que da la consulta.
      */
-    public function test_defecto_laFechaDeLaCabeceraDelAlbaranSaleSiempreVacia(): void
+    public function test_laCabeceraDelAlbaranEnsenaSuFecha(): void
     {
         $idArticulo = $this->siembra->articulo('Articulo de factura con fecha de albaran');
         $idAlbaran = $this->siembra->ventaAlbaranCliente($idArticulo, 1.0, '2026-01-10');
@@ -98,14 +122,16 @@ final class FacturaImpresionIntegracionTest extends CasoIntegracion
 
         $resultado = \montarHTMLimprimir($idFactura, $this->db, 'factura', $this->datosTienda);
 
-        self::assertStringContainsString('Nun Alb:' . $this->numeroDeAlbaran($idAlbaran), $resultado['html']);
-        self::assertStringNotContainsString('2026-01-10', $resultado['html'], 'La fecha del albaran no llega al documento.');
+        self::assertMatchesRegularExpression(
+            '#Nun Alb:' . $this->numeroDeAlbaran($idAlbaran) . '</font></b></td><td><b><font size="9">10-01-2026</font>#',
+            $resultado['html'],
+            'La cabecera del albaran, con su fecha'
+        );
     }
 
     /**
      * El caso correcto, que ninguna prueba cubria: dos albaranes que si aportan lineas.
-     * Posicion e identidad coinciden y cada bloque sale bajo su cabecera. Sin este caso el
-     * defecto de la prueba anterior no queda acotado.
+     * Cada bloque sale bajo su cabecera.
      */
     public function test_factura_conDosAlbaranesConLineasEmiteLasDosCabeceras(): void
     {

@@ -172,6 +172,32 @@ final class FuncionesComprasTest extends TestCase
         self::assertStringContainsString('<td class="codbarras">8400000000017</td>', $pedido['html']);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/funciones.php:322-392
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy En «ver», las cajas de la línea son de solo lectura pero llevan sus eventos de teclado: entrar y
+     *   salir de una lanza su acción, que puede grabar un temporal.
+     * @que-deberia-ocurrir En solo lectura, ninguna caja de la línea lanza acciones, en el pedido, el albarán y la
+     *   factura; editable, sí.
+     * @por-que-ocurre Los eventos se pintan siempre; solo lectura solo añade `readonly`.
+     * @como-deberia-funcionar Pintar los eventos solo cuando la línea se puede editar.
+     */
+    public function test_enSoloLecturaLasCajasDeLaLineaNoLanzanAcciones(): void
+    {
+        foreach (['pedido', 'albaran', 'factura'] as $dedonde) {
+            $lectura = \htmlLineaProducto($this->linea(['ref_prov' => 'PER-1']), $dedonde, 'readonly');
+            $editable = \htmlLineaProducto($this->linea(['ref_prov' => 'PER-1']), $dedonde);
+
+            self::assertStringNotContainsString('controlEventos', $lectura['html'], $dedonde . ', en solo lectura');
+            self::assertStringContainsString('controlEventos', $editable['html'], $dedonde . ', editable');
+        }
+    }
+
     /** @comportamiento Una línea eliminada se pinta tachada, bloqueada y con la orden de recuperarla; en solo lectura, sin ninguna orden; la referencia del proveedor, con su botón de cambiarla. */
     public function test_laLineaEliminadaEnSoloLecturaYConReferenciaDelProveedor(): void
     {
@@ -341,14 +367,14 @@ final class FuncionesComprasTest extends TestCase
         self::assertStringContainsString('<input name="id" type="hidden" value="12"><input name="dedonde" type="hidden" value="pedido"><input name="idTienda" type="hidden" value="55">', preg_replace('/>\s+</', '><', $formulario));
     }
 
-    /** @comportamiento Las incidencias adjuntas se pintan con su fecha, su origen, su estado, su usuario, sus datos y su mensaje. */
+    /** @comportamiento Las incidencias adjuntas se pintan, una fila por incidencia, con su fecha, su mensaje y su estado. */
     public function test_lasIncidenciasAdjuntasSePintan(): void
     {
         $html = \modalIncidenciasAdjuntas([['fecha_creacion' => '2026-02-03', 'dedonde' => 'albaran', 'estado' => 'No resuelto', 'id_usuario' => '83', 'datos' => '{"id":1}', 'mensaje' => 'Falta una caja']]);
 
-        self::assertStringContainsString('value="2026-02-03" readonly=""', $html);
-        self::assertStringContainsString('value="No resuelto" readonly=""', $html);
-        self::assertStringContainsString('<textarea rows="4" cols="20" readonly> Falta una caja</textarea>', $html);
+        self::assertStringContainsString('<td>2026-02-03</td>', $html);
+        self::assertStringContainsString('<td>Falta una caja</td>', $html);
+        self::assertStringContainsString('<td>No resuelto</td>', $html);
     }
 
     /**

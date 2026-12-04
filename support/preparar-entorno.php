@@ -95,6 +95,12 @@ foreach (['vigente', 'anterior'] as $papel) {
         // Sus permisos se siembran al entrar: se borran los que tuviera para que no arrastre
         // los de una pasada en que fue administrador.
         ejecutar($db, 'DELETE FROM permisos WHERE idUsuario = ?', [$idSinPermiso]);
+        // Las incidencias se ven y se responden por defecto: al usuario sin permisos se le guardan negadas, y el
+        // sembrado al entrar, que solo añade lo que falta, las respeta.
+        foreach ([[null, null, 0], ['ListadoIncidencias.php', null, 0], ['ListadoIncidencias.php', 'crear', 1], ['ListadoIncidencias.php', 'modificar', 0],
+            ['incidencia.php', null, 0], ['incidencia.php', 'responder', 0]] as [$vista, $accion, $permiso]) {
+            ejecutar($db, 'INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (?, ?, ?, ?, ?)', [$idSinPermiso, 'mod_incidencias', $vista, $accion, $permiso]);
+        }
         echo "  $papel ($base): usuario sin permisos $idSinPermiso con su indice.\n";
     }
 

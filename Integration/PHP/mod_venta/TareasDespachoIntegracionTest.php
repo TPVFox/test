@@ -54,9 +54,25 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
         parent::tearDown();
     }
 
-    private function despachar(array $post): mixed
+    private function despachar(array $post, array $variables = []): mixed
     {
-        return DespachoTareas::invocar(self::RUTA_TAREAS, $this->db, $post);
+        return DespachoTareas::invocar(self::RUTA_TAREAS, $this->db, $post, $variables);
+    }
+
+    /**
+     * Un permiso que concede las acciones, el que abrir y guardar una incidencia consultan: sin él se rechaza. Solo
+     * tiene lo que se consulta; el de verdad explora las carpetas de los módulos al construirse.
+     *
+     * @return array{ClasePermisos:object}
+     */
+    private function conPermisos(): array
+    {
+        return ['ClasePermisos' => new class {
+            public function getAccion($accion, $vista = []): int
+            {
+                return 1;
+            }
+        }];
     }
 
     public function test_buscarProductos_devuelveElListado(): void
@@ -199,7 +215,7 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
             'dedonde' => 'albaran',
             'usuario' => $this->idUsuario,
             'configuracion' => '{}',
-        ]);
+        ], $this->conPermisos());
 
         self::assertArrayHasKey('html', $r);
         self::assertArrayHasKey('datos', $r);
@@ -232,13 +248,14 @@ final class TareasDespachoIntegracionTest extends CasoIntegracion
             'datos' => json_encode(['vista' => 'albaran', 'idReal' => (string) $idAlbaran]),
             'estado' => '0',
             'mensaje' => 'una incidencia',
-        ]);
+        ], $this->conPermisos());
 
         self::assertArrayHasKey('id', $r);
-        // El navegador solo lee `resultado.error` (ausente aqui, luego falsy) y, si lo hay,
-        // `resultado.mensaje`: no consume `id` ni `sql`, asi que el contrato de esta llamada es mas
-        // laxo que el de las demas -- se deja constancia igualmente de lo que hoy se emite.
-        self::assertSame(['id', 'sql'], array_keys($r), 'contrato: forma actual de la respuesta de nuevaIncidencia()');
+        // El navegador solo lee `resultado.error` (ausente aqui, luego falsy) y, si lo hay, su
+        // mensaje: no consume `id`, asi que el contrato de esta llamada es mas laxo que el de las
+        // demas -- se deja constancia igualmente de lo que se emite. La sentencia de la base ya no
+        // va en la respuesta: llega al navegador.
+        self::assertSame(['id'], array_keys($r), 'contrato: forma de la respuesta de nuevaIncidencia()');
     }
 
     public function test_datosImprimir_generaElPdfYDevuelveSuRuta(): void

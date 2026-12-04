@@ -31,9 +31,9 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El listado enseña cada número de incidencia una vez, con su última anotación
-     *   —fecha, usuario, origen, mensaje y estado— y, si tiene más de una, cuántas; ofrece añadir una
-     *   incidencia con la configuración del módulo y abrir la marcada.
+     * @comportamiento El listado enseña cada número de incidencia una vez, con de qué va —su primer
+     *   mensaje— y, si tiene más de una anotación, cuántas; ofrece añadir una incidencia con la
+     *   configuración del módulo y abrir la marcada.
      */
     public function test_elListadoEnsenaLaUltimaAnotacionDeCadaNumero(): void
     {
@@ -43,8 +43,8 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         ]);
 
         self::assertMatchesRegularExpression('#<td>\d+\s*<div style="float:right">\s*<a class="glyphicon glyphicon-envelope"></a> 2\s*</div>#', $pantalla['html']);
-        self::assertStringContainsString('<td>Su respuesta</td>', $pantalla['html']);
-        self::assertStringNotContainsString('<td>La incidencia</td>', $pantalla['html']);
+        self::assertStringContainsString('<td>La incidencia</td>', $pantalla['html']);
+        self::assertStringNotContainsString('<td>Su respuesta</td>', $pantalla['html']);
         self::assertStringContainsString("abrirModalIndicencia('listado Incidencias' , configuracion);", $pantalla['html']);
         self::assertStringContainsString("metodoClick('Ver','incidencia');", $pantalla['html']);
         self::assertStringContainsString('var configuracion=[{"descripcion":"mostrar_Select","valor":"Si"},{"descripcion":"usuario_Defecto","valor":"1"}];', $pantalla['html']);
@@ -64,15 +64,15 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
 
         self::assertMatchesRegularExpression('#Datos de la incidencia Nº (\d+)</h2>#', $pantalla['html']);
         self::assertMatchesRegularExpression("#abrirModalIndicencia\('incidencia' , configuracion, \d+\);#", $pantalla['html']);
-        self::assertStringContainsString('<textarea rows="4" cols="60" readonly>La incidencia</textarea>', $pantalla['html']);
-        self::assertStringContainsString('<textarea rows="4" cols="60" readonly>Su respuesta</textarea>', $pantalla['html']);
-        self::assertStringContainsString('id="Estado" name="Estado" value="Pendiente"', $pantalla['html']);
-        self::assertStringContainsString('id="usuarioAsig" name="usuarioAsig" value="pruebas"', $pantalla['html']);
-        self::assertSame(2, substr_count($pantalla['html'], 'id="usuario" name="usuario" value="pruebas"'));
+        self::assertStringContainsString('<div class="mensaje-incidencia">La incidencia</div>', $pantalla['html']);
+        self::assertStringContainsString('<div class="mensaje-incidencia">Su respuesta</div>', $pantalla['html']);
+        self::assertStringContainsString('<span class="label label-default pasoEstado">Pendiente</span>', $pantalla['html']);
+        self::assertStringContainsString('<span class="pasoAsignado">pruebas</span>', $pantalla['html']);
+        self::assertSame(2, substr_count($pantalla['html'], '<span class="pasoUsuario">pruebas</span>'));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:25-32
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:49
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:40-45
@@ -99,7 +99,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:33-36
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:29-32
      *
@@ -124,7 +124,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:127
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:51-53
      *
@@ -147,7 +147,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:148-151
      *
      * @group defecto
@@ -169,7 +169,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:29-33
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:50-53
      *
@@ -192,7 +192,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:78-108
      *
      * @group defecto
@@ -233,11 +233,11 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     {
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero'], [$this->alta('Con datos manipulados', '{"usuarioSelec":"-1 OR 1=1"}')]);
 
-        self::assertFalse(str_contains($pantalla['html'], 'id="usuarioAsig"'), 'Con un usuario que no existe no hay asignado');
+        self::assertFalse(str_contains($pantalla['html'], 'class="pasoAsignado"'), 'Con un usuario que no existe no hay asignado');
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:58-69
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:87-94
      *
@@ -258,11 +258,11 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
             $this->alta('Respuesta sin asignar'),
         ]);
 
-        self::assertSame(1, substr_count($pantalla['html'], 'id="usuarioAsig"'));
+        self::assertSame(1, substr_count($pantalla['html'], 'class="pasoAsignado"'));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:26-33
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:58
      *
@@ -283,7 +283,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:90
      * @codigo-afectado modulos/mod_incidencias/acces.xml:4
      *
@@ -305,7 +305,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:53
      * @codigo-afectado modulos/mod_incidencias/acces.xml:8
      *
@@ -348,7 +348,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero']);
 
         self::assertMatchesRegularExpression('#Datos de la incidencia Nº \d+</h2>#', $pantalla['html']);
-        self::assertStringNotContainsString('id="Estado"', $pantalla['html']);
+        self::assertStringNotContainsString('class="paso-incidencia"', $pantalla['html']);
         self::assertStringNotContainsString('Warning', $pantalla['errores']);
     }
 
@@ -358,11 +358,11 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('incidencia.php', ['id' => ':numero'], [$this->alta('Asignada a nadie', '{"usuarioSelec":"-1"}')]);
 
         self::assertStringContainsString('Asignada a nadie', $pantalla['html']);
-        self::assertStringNotContainsString('id="usuarioAsig"', $pantalla['html']);
+        self::assertStringNotContainsString('class="pasoAsignado"', $pantalla['html']);
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:92
      * @codigo-afectado modulos/mod_incidencias/acces.xml:5
      *
@@ -384,7 +384,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado head.php:17-26
      * @codigo-afectado modulos/mod_incidencias/ListadoIncidencias.php:6-7
      *
@@ -406,7 +406,7 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado head.php:17-26
      * @codigo-afectado modulos/mod_incidencias/incidencia.php:6-7
      *
@@ -456,6 +456,9 @@ final class PantallasIncidenciasIntegracionTest extends CasoIntegracion
             . ' $BDTpv->begin_transaction();'
             . ' $sustituir = [":numero" => (string) $BDTpv->query("SELECT COALESCE(MAX(num_incidencia), 0) + 1 FROM modulo_incidencia")->fetch_row()[0], ":usuario" => "' . $this->idUsuario . '"];'
             . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_incidencias\'");'
+            // El usuario de pruebas, como un encargado: ve todas
+            . ' $BDTpv->query("DELETE FROM permisos WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_incidencias\' AND accion = \'VerTodas\'");'
+            . ' $BDTpv->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (' . $this->idUsuario . ', \'mod_incidencias\', \'ListadoIncidencias.php\', \'VerTodas\', 1)");'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $sustituir)); }'
             . ' $_GET = array_map(fn ($valor) => strtr($valor, $sustituir), ' . var_export($direccion, true) . ');'
             . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'

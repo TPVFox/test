@@ -60,10 +60,10 @@ final class TareasComprasIntegracionTest extends CasoIntegracion
     {
         $datos = '{"vista":"albaran","idReal":"31"}';
 
-        $guardada = $this->ejecutar(['pulsado' => 'nuevaIncidencia', 'datos' => $datos, 'estado' => 'No resuelto', 'mensaje' => 'Falta una caja', 'usuarioSelec' => '5']);
+        $guardada = $this->ejecutar(['pulsado' => 'nuevaIncidencia', 'datos' => $datos, 'estado' => 'No resuelto', 'mensaje' => 'Falta una caja', 'usuarioSelec' => (string) $this->idUsuario]);
         $sinMensaje = $this->ejecutar(['pulsado' => 'nuevaIncidencia', 'datos' => $datos, 'estado' => 'No resuelto', 'mensaje' => '']);
 
-        self::assertSame([['mod_compras', 'Falta una caja', '{"vista":"albaran","idReal":"31","usuarioSelec":"5"}']], $guardada['incidencias']);
+        self::assertSame([['mod_compras', 'Falta una caja', '{"vista":"albaran","idReal":"31","usuarioSelec":"' . $this->idUsuario . '"}']], $guardada['incidencias']);
         self::assertSame([], $sinMensaje['incidencias']);
     }
 

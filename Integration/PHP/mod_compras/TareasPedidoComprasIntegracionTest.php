@@ -252,4 +252,207 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
 
         self::assertSame([$peticion['ids'][':usuario'], $peticion['ids'][':tienda']], [(string) $peticion['temporales'][0]['idUsuario'], (string) $peticion['temporales'][0]['idTienda']]);
     }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     * @codigo-afectado modulos/mod_compras/funciones.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Un temporal «Nuevo» del mismo proveedor, con el producto y las unidades de cada línea y el
+     *   coste vigente del proveedor, a nombre de la sesión; el pedido original, intacto.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar Tomar el producto y las unidades y buscarlo como al añadirlo a mano.
+     */
+    public function test_repetirUnPedidoCreaSuTemporalConElCosteVigente(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir());
+
+        self::assertCount(1, $peticion['temporales'], 'Un temporal, ningún pedido nuevo');
+        self::assertSame((string) $peticion['temporales'][0]['id'], (string) ($peticion['respuesta']['id'] ?? ''));
+        $temporal = $peticion['temporales'][0];
+        self::assertSame(['Nuevo', null, date('Y-m-d') . ' 00:00:00'], [$temporal['estadoPedPro'], $temporal['idPedpro'], $temporal['Fecha']]);
+        self::assertSame([$peticion['ids'][':usuario'], $peticion['ids'][':tienda']], [(string) $temporal['idUsuario'], (string) $temporal['idTienda']]);
+        $linea = json_decode((string) $temporal['Productos'], true)[0];
+        self::assertSame([$peticion['ids'][':a1'], 5.0, 3.0, 'Activo', 15.0], [(string) $linea['idArticulo'], (float) $linea['nunidades'], (float) $linea['ultimoCoste'], $linea['estado'], (float) $linea['importe']], 'Las unidades del pedido y el coste vigente, no el del pedido');
+        self::assertSame(15.6, (float) $temporal['total']);
+        self::assertSame([['id' => $peticion['ids'][':ped1'], 'estado' => 'Guardado']], $peticion['pedidos'], 'El pedido original, igual');
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     * @codigo-afectado modulos/mod_compras/funciones.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Un producto dado de baja se copia eliminado, sin contar, y la respuesta lo nombra para avisar.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar La línea del producto de baja, con el estado «Eliminado».
+     */
+    public function test_unProductoDeBajaSeCopiaEliminadoYSeAvisa(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir());
+
+        $lineas = json_decode((string) ($peticion['temporales'][0]['Productos'] ?? '[]'), true);
+        self::assertCount(2, $lineas);
+        self::assertSame([$peticion['ids'][':a2'], 'Eliminado'], [(string) $lineas[1]['idArticulo'], $lineas[1]['estado']]);
+        self::assertSame(['Ciruela de baja'], $peticion['respuesta']['bajas'] ?? null);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group mejora
+     * @group pedido
+     * @group permisos
+     * @group medio
+     *
+     * @que-ocurre-hoy No se puede repetir un pedido.
+     * @que-deberia-ocurrir Sin el permiso de crear pedidos, la orden se rechaza y no crea nada.
+     * @por-que-ocurre No existe la orden.
+     * @como-deberia-funcionar Consultar el permiso Crear del listado de pedidos.
+     */
+    public function test_sinElPermisoDeCrearNoSeRepite(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'repetirPedido', 'id' => ':ped1'], $this->pedidoParaRepetir(), ['Crear']);
+
+        self::assertStringContainsString('No tiene permiso para crear pedidos.', (string) ($peticion['respuesta']['error'] ?? ''));
+        self::assertSame([], $peticion['temporales']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir La ventana ofrece los tres estados del pedido: Guardado, Sin Guardar y Facturado.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_laVentanaDeCambiarEstadoOfreceLosTresEstadosDelPedido(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'modalPedidosCambioEstado'], $this->pedidoGuardado());
+
+        $html = (string) ($peticion['respuesta']['html'] ?? '');
+        foreach (['Guardado', 'Sin Guardar', 'Facturado'] as $estado) {
+            self::assertStringContainsString('<option value="' . $estado . '">', $html);
+        }
+        self::assertStringContainsString('cambiarEstadoVariosPedidos()', $html, 'El botón Cambiar');
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Los pedidos marcados pasan al estado elegido.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoCambiaLosPedidosMarcados(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Sin Guardar', 'confirmado' => '0'], $this->dosPedidosGuardados());
+
+        self::assertArrayNotHasKey('error', (array) $peticion['respuesta']);
+        self::assertSame(['Sin Guardar', 'Sin Guardar'], array_column($peticion['pedidos'], 'estado'));
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group permisos
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Sin el permiso CambiarEstado, o con un estado que no es del pedido, se rechaza y no cambia nada.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoSinPermisoOConOtroEstadoSeRechaza(): void
+    {
+        $sinPermiso = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Facturado', 'confirmado' => '0'], $this->pedidoGuardado(), ['CambiarEstado']);
+        $otroEstado = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1'], 'estado' => 'Inventado', 'confirmado' => '0'], $this->pedidoGuardado());
+
+        self::assertStringContainsString('No tiene permiso para cambiar el estado.', (string) ($sinPermiso['respuesta']['error'] ?? ''));
+        self::assertStringContainsString('El estado no es válido.', (string) ($otroEstado['respuesta']['error'] ?? ''));
+        self::assertSame(['Guardado'], array_column($sinPermiso['pedidos'], 'estado'));
+        self::assertSame(['Guardado'], array_column($otroEstado['pedidos'], 'estado'));
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/funciones.js:252-261
+     * @codigo-afectado modulos/mod_compras/tareas.php
+     *
+     * @group defecto
+     * @group listado
+     * @group estados
+     * @group medio
+     *
+     * @que-ocurre-hoy «Cambiar estado» del listado de pedidos no hace nada.
+     * @que-deberia-ocurrir Con un pedido marcado con temporal abierto, no cambia nada y dice cuál; confirmado, cambia los dos.
+     * @por-que-ocurre La acción del listado solo atiende a los albaranes y no hay orden para los pedidos.
+     * @como-deberia-funcionar Como el de los albaranes: una ventana con los estados del pedido y una orden que los cambia.
+     */
+    public function test_cambiarEstadoConUnTemporalPreguntaAntes(): void
+    {
+        $preparacion = array_merge($this->dosPedidosGuardados(), [
+            "INSERT INTO pedprotemporales (estadoPedPro, idTienda, idUsuario, Fecha, fechaInicio, idProveedor, total, Productos, idPedpro) VALUES ('Sin Guardar', :tienda, :usuario, '2026-02-04', NOW(), :p1, 10.4, '[]', :ped2)",
+        ]);
+
+        $sinConfirmar = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Facturado', 'confirmado' => '0'], $preparacion);
+        $confirmado = $this->ejecutar(['pulsado' => 'cambiarEstadoVariosPedidos', 'ids' => [':ped1', ':ped2'], 'estado' => 'Facturado', 'confirmado' => '1'], $preparacion);
+
+        self::assertSame([$sinConfirmar['ids'][':ped2']], array_map('strval', $sinConfirmar['respuesta']['temporales'] ?? []), 'Dice cuál tiene temporal');
+        self::assertSame(['Guardado', 'Guardado'], array_column($sinConfirmar['pedidos'], 'estado'), 'Sin confirmar no cambia ninguno');
+        self::assertSame(['Facturado', 'Facturado'], array_column($confirmado['pedidos'], 'estado'));
+    }
+
+    /** @return list<string> */
+    private function dosPedidosGuardados(): array
+    {
+        return array_merge($this->pedidoGuardado(), [
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (902, 0, '2026-02-03', :tienda, :usuario, :p1, 'Guardado', 10, 10.4)",
+        ]);
+    }
+
+    /**
+     * Un pedido guardado con dos líneas: una pera con coste de proveedor 3 —en el pedido, a 2— y una ciruela de baja.
+     *
+     * @return list<string>
+     */
+    private function pedidoParaRepetir(): array
+    {
+        return array_merge($this->pedidoGuardado(), [
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Ciruela de baja', 'Baja', NOW(), 1, 'unidad')",
+            "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (:a1, :p1, 'PER-1', 3, NOW(), 'Activo')",
+            "INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, cref, ref_prov, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea) VALUES (:ped1, 901, :a1, '', 'PER-1', '', 'Pera de compra', 5, 5, 2, 4, 1, 'Activo')",
+            "INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, cref, ref_prov, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea) VALUES (:ped1, 901, :a2, '', '', '', 'Ciruela de baja', 2, 2, 1, 4, 2, 'Activo')",
+        ]);
+    }
 }

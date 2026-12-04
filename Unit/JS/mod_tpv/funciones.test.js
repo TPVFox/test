@@ -346,6 +346,24 @@ describe('cobrar el ticket', () => {
 });
 
 describe('el listado de tickets y un ticket cobrado', () => {
+  /** @comportamiento Reimprimir enseña en la ventana de avisos el rechazo de la petición o el aviso de la impresora. */
+  test('reimprimir avisa del rechazo y de la impresora', () => {
+    const sinPermiso = paginaDePrueba();
+    const sinImpresora = paginaDePrueba();
+    const bien = paginaDePrueba();
+
+    sinPermiso.contexto.imprimirTicketCerrado(7);
+    sinPermiso.responder({ error: 'No tiene permiso para imprimir tickets.' });
+    sinImpresora.contexto.imprimirTicketCerrado(7);
+    sinImpresora.responder({ error_impresora: ' no existe la impresora asignada, hay un error', aviso: 'No existe la impresora asignada.' });
+    bien.contexto.imprimirTicketCerrado(7);
+    bien.responder({ idTicketST: 7 });
+
+    expect(sinPermiso.modales).toEqual([['Imprimir ticket', 'No tiene permiso para imprimir tickets.']]);
+    expect(sinImpresora.modales).toEqual([['Imprimir ticket', 'No existe la impresora asignada.']]);
+    expect(bien.modales).toEqual([]);
+  });
+
   /** @comportamiento Ver e imprimir exigen un solo ticket marcado: ver abre el ticket y imprimir lo pide a la petición. */
   test('ver e imprimir un ticket marcado', () => {
     const ver = paginaDePrueba();
@@ -359,6 +377,28 @@ describe('el listado de tickets y un ticket cobrado', () => {
     expect(ver.window.location.href).toBe('./ticketCobrado.php?id=7');
     expect(imprimir.ultima().data).toEqual({ pulsado: 'ImprimirTicketCerrados', idTicketst: '7' });
     expect(dos.avisos).toHaveLength(1);
+    expect(dos.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento El PDF exige un solo ticket marcado: lo pide a la petición con la pantalla y abre su ruta; un error se avisa. */
+  test('el PDF de un ticket marcado', () => {
+    const marcado = paginaDePrueba();
+    const conError = paginaDePrueba();
+    const dos = paginaDePrueba({ marcados: ['7', '8'] });
+    const abiertas = [];
+    marcado.window.open = (ruta) => { abiertas.push(ruta); };
+
+    marcado.contexto.metodoClick('pdfTicket');
+    marcado.responder({ ruta: '/datos/tmp/ticket7.pdf' });
+    conError.contexto.pdfTicketCerrado(9, 'ticketCobrado.php');
+    conError.responder({ error: 'No tiene permiso para imprimir tickets.' });
+    dos.contexto.metodoClick('pdfTicket');
+
+    expect(marcado.peticiones[0].data).toEqual({ pulsado: 'pdfTicketCerrado', idTicketst: '7', vista: 'ListaTickets.php' });
+    expect(abiertas).toEqual(['/datos/tmp/ticket7.pdf']);
+    expect(conError.peticiones[0].data).toEqual({ pulsado: 'pdfTicketCerrado', idTicketst: 9, vista: 'ticketCobrado.php' });
+    expect(conError.modales).toEqual([['PDF del ticket', 'No tiene permiso para imprimir tickets.']]);
+    expect(dos.modales).toHaveLength(1);
     expect(dos.peticiones).toHaveLength(0);
   });
 

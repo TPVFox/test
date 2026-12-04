@@ -275,10 +275,10 @@ final class TareasClienteIntegracionTest extends CasoIntegracion
     /** @comportamiento Una incidencia con un usuario elegido lo guarda en sus datos. */
     public function test_unaIncidenciaConUsuarioElegidoLoGuarda(): void
     {
-        $peticion = $this->ejecutar(['pulsado' => 'nuevaIncidencia', 'usuario' => (string) $this->idUsuario, 'fecha' => '2026-10-24', 'datos' => '{"vista":"cliente","idReal":"7"}', 'estado' => 'No resuelto', 'mensaje' => 'Revisar el NIF', 'usuarioSelec' => '5']);
+        $peticion = $this->ejecutar(['pulsado' => 'nuevaIncidencia', 'usuario' => (string) $this->idUsuario, 'fecha' => '2026-10-24', 'datos' => '{"vista":"cliente","idReal":"7"}', 'estado' => 'No resuelto', 'mensaje' => 'Revisar el NIF', 'usuarioSelec' => (string) $this->idUsuario]);
 
         self::assertSame(['mod_clientes', 'Revisar el NIF'], [$peticion['incidencias'][0]['dedonde'], $peticion['incidencias'][0]['mensaje']]);
-        self::assertStringContainsString('"usuarioSelec":"5"', $peticion['incidencias'][0]['datos']);
+        self::assertStringContainsString('"usuarioSelec":"' . $this->idUsuario . '"', $peticion['incidencias'][0]['datos']);
     }
 
     /** @comportamiento Un descuento ya guardado para el periodo, sin sobrescribir, se deja como estaba y se cuenta como ignorado. */

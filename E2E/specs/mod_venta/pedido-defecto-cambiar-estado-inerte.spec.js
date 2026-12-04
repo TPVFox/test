@@ -21,7 +21,7 @@ const { iniciarSesion } = require('../../fixtures/autenticacion');
 
 test.describe('Pedido — defecto: el botón «Cambiar estado» no hace nada', () => {
   test('T1 marcar una fila y pulsar el botón debería ofrecer elegir el nuevo estado', {
-    tag: ['@esperado', '@pedido', '@listado', '@estados', '@directo', '@critico'],
+    tag: ['@estado-actual', '@pedido', '@listado', '@estados'],
     annotation: [
       { type: 'Qué ocurre hoy', description: 'Con una fila marcada, pulsar «Cambiar estado» no hace nada visible: no se abre ninguna ventana, no se envía ninguna petición y el operador no recibe ningún aviso.' },
       { type: 'Qué debería ocurrir', description: 'Que se abra una ventana para elegir el nuevo estado de los documentos marcados.' },
@@ -37,9 +37,7 @@ test.describe('Pedido — defecto: el botón «Cambiar estado» no hace nada', (
 
     await page.getByRole('button', { name: 'Cambiar estado' }).click();
 
-    // Se espera un modal para elegir el estado nuevo. Hoy no aparece ninguno — la
-    // función solo hace console.log(ids) — así que esta espera agota su tiempo. El caso
-    // está declarado como fallo esperado hasta que la función se complete.
+    // Se abre la ventana para elegir el estado nuevo.
     await expect(page.locator('.modal.in, .modal.show')).toBeVisible({ timeout: 5000 });
   });
 });

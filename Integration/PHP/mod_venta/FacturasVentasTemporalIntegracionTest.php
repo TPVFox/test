@@ -83,9 +83,9 @@ final class FacturasVentasTemporalIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * La sentencia que reescribe el borrador cierra la comilla del bloque de productos un
-     * caracter tarde, de modo que cada modificacion deja un espacio pegado al final del
-     * contenido. Lo guardado deja de ser identico a lo enviado, aunque siga siendo legible.
+     * La sentencia que reescribe el borrador cerraba la comilla del bloque de productos un
+     * caracter tarde, de modo que cada modificacion dejaba un espacio pegado al final del
+     * contenido (DEV-88). Desde el 2026-12-01, lo guardado es exactamente lo enviado.
      */
     public function test_defecto_cadaModificacionDelBorradorAnadeUnEspacioAlBloqueDeProductos(): void
     {
@@ -102,8 +102,7 @@ final class FacturasVentasTemporalIntegracionTest extends CasoIntegracion
         );
 
         $guardado = $this->facturas->buscarDatosTemporal($idTemporal)['Productos'];
-        self::assertNotSame(json_encode($productos), $guardado, 'Lo guardado no es lo enviado...');
-        self::assertSame(json_encode($productos), rtrim($guardado), '... difiere solo en el espacio final.');
+        self::assertSame(json_encode($productos), $guardado, 'Lo guardado es exactamente lo enviado, sin espacio final.');
     }
 
     /**

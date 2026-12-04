@@ -246,7 +246,7 @@ final class PedidosComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/clases/pedidosCompras.php:256-295
      *
      * @group defecto
@@ -299,7 +299,7 @@ final class PedidosComprasIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/clases/pedidosCompras.php:256-295, :670-680
      *
      * @group defecto
@@ -322,6 +322,36 @@ final class PedidosComprasIntegracionTest extends CasoIntegracion
         }
 
         self::assertSame(0, $this->cuantos('pedprot', "idProveedor = {$this->proveedor}"));
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/clases/pedidosCompras.php:716-806
+     *
+     * @group defecto
+     * @group robustez
+     * @group alto
+     *
+     * @que-ocurre-hoy Guardar con un estado distinto de «Nuevo» y «Sin Guardar», o con un temporal que no casa con él
+     *   —«Nuevo» con un temporal de un pedido guardado—, no hace nada ni avisa: la pantalla vuelve al listado como si
+     *   hubiera guardado.
+     * @que-deberia-ocurrir Que avise de que no se ha guardado y no grabe nada.
+     * @por-que-ocurre Las dos ramas del guardado no tienen un «si no»: sin ninguna, no hay error ni guardado.
+     * @como-deberia-funcionar Avisar cuando ninguna rama guarda.
+     */
+    public function test_guardarConOtroEstadoOUnTemporalQueNoCasaAvisa(): void
+    {
+        $pedido = $this->pedidoGuardado();
+        $deUnGuardado = $this->temporal($pedido);
+        $nuevo = $this->temporal();
+
+        $noCasa = $this->guardar($deUnGuardado, 'Nuevo');
+        $otroEstado = $this->guardar($nuevo, 'Guardado');
+
+        self::assertContains('No se ha guardado: el estado del pedido no casa con su temporal.', array_column($noCasa['errores'] ?? [], 'mensaje'));
+        self::assertContains('No se ha guardado: el estado del pedido no casa con su temporal.', array_column($otroEstado['errores'] ?? [], 'mensaje'));
+        self::assertSame(1, $this->cuantos('pedprot', "idProveedor = {$this->proveedor}"));
+        self::assertSame(2, $this->cuantos('pedprotemporales', "id IN ({$deUnGuardado}, {$nuevo})"));
     }
 
     /** El artículo sembrado del caso con ese número, creado la primera vez que se pide. */

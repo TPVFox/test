@@ -195,7 +195,7 @@ final class ClaseTicketsIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tpv/clases/ClaseTickets.php:166-173,268-291; modulos/mod_tpv/funciones.php:678-690
      *
      * @group defecto
@@ -227,6 +227,58 @@ final class ClaseTicketsIntegracionTest extends CasoIntegracion
 
         self::assertSame([], $avisos);
         self::assertArrayNotHasKey('error', $ticket);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tpv/clases/ClaseTickets.php
+     *
+     * @group esperado
+     * @group ticket
+     * @group bajo
+     *
+     * @que-ocurre-hoy Un ticket con importe y sin desglose avisa «Error a la hora obtner bases y ivas,
+     *   registros: 0», sin decir qué ticket ni qué falta.
+     * @que-deberia-ocurrir Que el aviso diga qué ticket es y que le falta el desglose de bases e IVA.
+     * @por-que-ocurre El mensaje no lleva el ticket.
+     * @como-deberia-funcionar Escribir el número del ticket y lo que falta.
+     */
+    public function test_unTicketConImporteSinDesgloseAvisaConSuNumero(): void
+    {
+        $id = $this->ticket('Cobrado', '2026-10-24 10:00:00', '3.30');
+        $this->db->query('DELETE FROM ticketstIva WHERE idticketst = ' . $id);
+
+        $ticket = $this->tickets()->obtenerUnTicket($id);
+
+        $mensajes = json_encode($ticket['error'] ?? [], JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('El ticket ' . $id . ' no tiene desglose de bases e IVA.', (string) $mensajes);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tpv/funciones.php
+     *
+     * @group esperado
+     * @group pdf
+     * @group bajo
+     *
+     * @que-ocurre-hoy El PDF de un ticket que existe pero se lee con error —con importe y sin desglose—
+     *   responde «No se encuentra el ticket».
+     * @que-deberia-ocurrir Que diga que no se pudo leer y por qué; «No se encuentra», solo el que no existe.
+     * @por-que-ocurre El caso del PDF trata igual el ticket que no existe y el que se leyó con error.
+     * @como-deberia-funcionar Distinguir los dos por la cabecera y decir el motivo de la lectura.
+     */
+    public function test_elMotivoDeUnTicketNoLeidoDistingueElQueNoExiste(): void
+    {
+        $id = $this->ticket('Cobrado', '2026-10-24 10:00:00', '3.30');
+        $this->db->query('DELETE FROM ticketstIva WHERE idticketst = ' . $id);
+
+        $sinDesglose = \motivoTicketNoLeido($this->tickets()->obtenerUnTicket($id));
+        $queNoEsta = \motivoTicketNoLeido($this->tickets()->obtenerUnTicket(999999999));
+
+        self::assertStringStartsWith('El ticket no se pudo leer', $sinDesglose);
+        self::assertStringContainsString('no tiene desglose de bases e IVA', $sinDesglose);
+        self::assertSame('No se encuentra el ticket.', $queNoEsta);
     }
 
     private function tickets(): \ClaseTickets

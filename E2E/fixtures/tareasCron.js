@@ -10,6 +10,8 @@ const LISTA = 'modulos/mod_tareas_cron/ListaTareasCron.php';
 const FICHA = 'modulos/mod_tareas_cron/TareaCron.php';
 const EJECUCION = 'modulos/mod_tareas_cron/tareas.php';
 const PREFIJO = '[E2E tareas] ';
+// El usuario que siembra `support/sembrar-e2e-tareas.php` con el módulo y ninguna de sus acciones.
+const SIN_ACCIONES = { usuario: 'e2e_tareas_sin_acciones', clave: 'e2e-tareas-sin-acciones' };
 
 /** La fila de la lista cuya celda de nombre dice exactamente ese nombre. */
 function filaDeTarea(page, nombre) {
@@ -25,11 +27,17 @@ function leerTarea(nombre) {
   return JSON.parse(execFileSync('php', [guion, nombre], { encoding: 'utf-8' })).tarea;
 }
 
-/** Abre la ficha de la tarea desde su botón «Edit» de la lista. */
+/** Marca la casilla de la tarea en la lista, para las «Opciones generales». */
+async function marcarTarea(page, nombre) {
+  await filaDeTarea(page, nombre).locator('input.Check').check();
+}
+
+/** Abre la ficha de la tarea: se marca en la lista y se pulsa «Modificar». */
 async function abrirFicha(page, nombre) {
   await page.goto(LISTA);
-  await filaDeTarea(page, nombre).getByRole('link', { name: 'Edit' }).click();
+  await marcarTarea(page, nombre);
+  await page.getByRole('button', { name: 'Modificar' }).click();
   await page.waitForLoadState('domcontentloaded');
 }
 
-module.exports = { LISTA, FICHA, EJECUCION, PREFIJO, filaDeTarea, leerTarea, abrirFicha };
+module.exports = { LISTA, FICHA, EJECUCION, PREFIJO, SIN_ACCIONES, filaDeTarea, leerTarea, marcarTarea, abrirFicha };

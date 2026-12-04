@@ -29,7 +29,8 @@ test.describe('Pedido — añadir producto por teclado', () => {
 
     const filaNueva = page.locator(`#tabla tr:has-text("${ID_ARTICULO}")`).first();
     await expect(filaNueva).toBeVisible({ timeout: 10000 });
-    await expect(filaNueva).toContainText('[E2E venta] Manzana Golden');
+    // En el pedido la descripción va en su caja editable: el nombre es su valor, no texto de la fila
+    await expect(filaNueva.locator('input[id^="Descripcion_Fila_"]')).toHaveValue('[E2E venta] Manzana Golden');
 
     // El salto de foco tras anadir vuelve a idArticulo (funciones.js::buscarProductos),
     // listo para seguir tecleando sin usar el raton.

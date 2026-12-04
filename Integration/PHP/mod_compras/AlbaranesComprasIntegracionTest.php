@@ -57,6 +57,31 @@ final class AlbaranesComprasIntegracionTest extends CasoIntegracion
         parent::tearDown();
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/clases/albaranesCompras.php
+     *
+     * @group mejora
+     * @group albaran
+     * @group bajo
+     *
+     * @que-ocurre-hoy El albarán no tiene cómo buscar el anterior y el siguiente.
+     * @que-deberia-ocurrir El anterior y el siguiente se buscan por su número, de todos o de un proveedor; sin ninguno, 0.
+     * @por-que-ocurre No existe la búsqueda.
+     * @como-deberia-funcionar Como `getFacturaAnteriorSiguiente()` de la factura.
+     */
+    public function test_laNavegacionEntreAlbaranes(): void
+    {
+        $otro = $this->siembra->proveedor('Otro proveedor de albaranes');
+        foreach ([[90001, $this->proveedor], [90002, $otro], [90003, $this->proveedor]] as [$numero, $proveedor]) {
+            $this->db->query("INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total, FechaVencimiento) VALUES ({$numero}, 'A', '2026-02-03', {$this->tienda}, {$this->usuario}, {$proveedor}, 'Guardado', 1, 1.04, '0000-00-00')");
+        }
+
+        self::assertSame(['90003', '90001'], [(string) $this->albaranes->getAlbaranAnteriorSiguiente(90001, $this->proveedor, 'siguiente'), (string) $this->albaranes->getAlbaranAnteriorSiguiente(90003, $this->proveedor, 'anterior')]);
+        self::assertSame(['90002', '90002'], [(string) $this->albaranes->getAlbaranAnteriorSiguiente(90001, 0, 'siguiente'), (string) $this->albaranes->getAlbaranAnteriorSiguiente(90003, 0, 'anterior')]);
+        self::assertSame(0, $this->albaranes->getAlbaranAnteriorSiguiente(90003, $this->proveedor, 'siguiente'));
+    }
+
     /** @comportamiento Un temporal nuevo guarda su cabecera, sus productos y sus pedidos como texto JSON, y su número del proveedor; modificarlo los cambia. */
     public function test_elTemporalSeGuardaYSeModifica(): void
     {

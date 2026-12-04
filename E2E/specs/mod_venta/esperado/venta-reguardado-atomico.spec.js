@@ -39,6 +39,13 @@ function traza(documento, idCliente) {
   return JSON.parse(execFileSync('php', [guion, documento, String(idCliente)], { encoding: 'utf-8' }));
 }
 
+/** En el pedido en curso del cliente, la línea del artículo con comilla pasa a un artículo que no existe. */
+function forzarLineaInexistente(idCliente) {
+  const guion = path.resolve(__dirname, '../../../../support/forzar-linea-inexistente.php');
+
+  execFileSync('php', [guion, String(idCliente), String(ID_ARTICULO_CON_COMILLA)], { encoding: 'utf-8' });
+}
+
 for (const caso of DOCUMENTOS) {
   test.describe(`Venta — volver a guardar ${caso.elDocumento} es atómico`, () => {
     test.setTimeout(90000);
@@ -69,6 +76,10 @@ for (const caso of DOCUMENTOS) {
       ]);
 
       await expect(page.locator('#Guardar')).toBeVisible({ timeout: 10000 });
+      if (caso.documento === 'pedido') {
+        // La comilla ya se guarda en el pedido: la línea pasa a un artículo que no existe, y el guardado falla igual
+        forzarLineaInexistente(caso.idCliente);
+      }
       await page.locator('#Guardar').click();
       await page.waitForLoadState('load');
 

@@ -40,7 +40,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
 
-        $respuesta = $this->pedirEjecucion((string) $id);
+        $respuesta = $this->ejecutarAparte((string) $id);
 
         self::assertSame(['mensaje' => 'ejecutado --->./tareas/TareaQueAnota.php', 'error' => 0], $respuesta);
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
@@ -52,8 +52,10 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
      */
     public function test_T2_unaTareaQueNoExisteRespondeConElError2(): void
     {
-        self::assertSame(['data' => null, 'error' => 2], $this->pedirEjecucion('999999'));
-        self::assertSame(['data' => null, 'error' => 2], $this->pedirEjecucion('ninguna'));
+        foreach (['999999', 'ninguna'] as $identificador) {
+            $respuesta = $this->pedirEjecucion($identificador);
+            self::assertSame([2, 'No se encontró la tarea.'], [$respuesta['error'], $respuesta['mensaje']]);
+        }
     }
 
     /**
@@ -63,7 +65,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('De baja', 'TareaQueAnota', ['estado' => \MTareasCron::ESTADO_BAJA]);
 
-        $this->pedirEjecucion((string) $id);
+        $this->ejecutarAparte((string) $id);
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
     }
@@ -80,7 +82,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $compras->entradaProveedor($articulo, 10, $this->ano() . '-01-10', ['coste' => 2.0]);
         $id = $this->tareas->tarea('Último coste', 'UltimoPrecioCompraTarea', ['estado' => \MTareasCron::ESTADO_ERROR_EN_PROCESO]);
 
-        $respuesta = $this->pedirEjecucion((string) $id, RUTA_TPVFOX);
+        $respuesta = $this->ejecutarAparte((string) $id, RUTA_TPVFOX);
 
         self::assertSame(0, $respuesta['error']);
         $tarea = $this->tareas->filaDeTarea($id);
@@ -90,8 +92,8 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:17-25
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group diario
@@ -109,14 +111,14 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     {
         $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
 
-        $this->pedirEjecucion((string) $id);
+        $this->ejecutarAparte((string) $id);
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
         self::assertNotSame([], $this->diarioDe($id), 'La ejecución manual tiene que quedar en el diario.');
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:14-20
      *
      * @group esperado
@@ -141,7 +143,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:23
      *
      * @group esperado
@@ -164,7 +166,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
 
         $respuesta = $this->pedirEjecucion((string) $sinFichero);
 
-        self::assertSame(['mensaje' => 'NO ejecutable --->./tareas/TareaQueNoExiste.php', 'error' => 1], $respuesta);
+        self::assertSame([1, 'NO ejecutable --->./tareas/TareaQueNoExiste.php'], [$respuesta['error'], $respuesta['mensaje']]);
         self::assertSame(
             [$sinFichero => \MTareasCron::ESTADO_FICHERO_NO_ENCONTRADO, $otra => \MTareasCron::ESTADO_ACTIVO],
             [
@@ -176,8 +178,8 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:18-21
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group ejecucion
@@ -197,7 +199,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         foreach (['FicheroSinClase', 'TareaQueFalla'] as $clase) {
             $id = $this->tareas->tarea("Tarea $clase", $clase);
             try {
-                $errores[$clase] = $this->pedirEjecucion((string) $id)['error'] ?? null;
+                $errores[$clase] = $this->ejecutarAparte((string) $id)['error'] ?? null;
             } catch (\Throwable $e) {
                 $errores[$clase] = null;
             }
@@ -208,7 +210,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas.php:15-18
      *
      * @group esperado
@@ -237,8 +239,8 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
-     * @codigo-afectado modulos/mod_tareas_cron/tareas.php:14-20
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
      *
      * @group esperado
      * @group ejecucion
@@ -258,10 +260,168 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $this->tareas->tarea('Primera, en proceso', 'TareaQueAnota', ['estado' => \MTareasCron::ESTADO_EN_PROCESO]);
         $segunda = $this->tareas->tarea('Segunda, activa', 'TareaQueAnota');
 
-        $respuesta = $this->pedirEjecucion((string) $segunda);
+        $respuesta = $this->ejecutarAparte((string) $segunda);
 
         self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($segunda), 'Con otra ejecución de su clase en curso, la tarea no puede lanzarse.');
         self::assertNotSame(0, $respuesta['error'] ?? null);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas.php
+     *
+     * @group esperado
+     * @group permisos
+     * @group alto
+     *
+     * @que-ocurre-hoy Quien entra al módulo de tareas ejecuta cualquier tarea: no hay permiso de
+     *   Ejecutar.
+     * @que-deberia-ocurrir Que sin el permiso de Ejecutar la petición se rechace y no se lance nada.
+     * @por-que-ocurre `tareas.php` solo comprueba el permiso del módulo.
+     * @como-deberia-funcionar Comprobar la acción Ejecutar antes de lanzar la tarea.
+     */
+    public function test_T11_sinElPermisoDeEjecutarNoSeLanzaNada(): void
+    {
+        // El intérprete de prueba: si la tarea llegara a lanzarse, no correría de verdad
+        $salida = (string) tempnam(sys_get_temp_dir(), 'interprete-');
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA=' . $salida);
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_tareas_cron'");
+        (new \ConfiguracionTareas())->guardar(['interprete' => (string) realpath(__DIR__ . '/../../../support/interprete-de-prueba.sh')]);
+        $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
+
+        $respuesta = $this->pedirEjecucionSinEjecutar((string) $id);
+        usleep(300000);
+
+        self::assertSame(7, $respuesta['error'], 'Sin permiso');
+        self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
+        self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($id));
+        @unlink($salida);
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas.php
+     *
+     * @group esperado
+     * @group testigo
+     * @group alto
+     *
+     * @que-ocurre-hoy Con la sesión abierta, una petición de ejecución hecha sin pasar por la lista
+     *   lanza la tarea.
+     * @que-deberia-ocurrir Que sin el testigo de la lista se rechace y no se lance nada.
+     * @por-que-ocurre `tareas.php` no comprueba de dónde viene la petición.
+     * @como-deberia-funcionar Gastar el testigo de la lista antes de lanzar la tarea.
+     */
+    public function test_T12_sinTestigoNoSeLanzaNada(): void
+    {
+        // El intérprete de prueba: si la tarea llegara a lanzarse, no correría de verdad
+        $salida = (string) tempnam(sys_get_temp_dir(), 'interprete-');
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA=' . $salida);
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_tareas_cron'");
+        (new \ConfiguracionTareas())->guardar(['interprete' => (string) realpath(__DIR__ . '/../../../support/interprete-de-prueba.sh')]);
+        $id = $this->tareas->tarea('Tarea que anota', 'TareaQueAnota');
+
+        $respuesta = $this->pedirEjecucion((string) $id, null, false);
+        usleep(300000);
+
+        self::assertSame(8, $respuesta['error'], 'Petición no válida');
+        self::assertSame('', (string) file_get_contents($salida), 'No se lanza nada');
+        @unlink($salida);
+        putenv('TPVFOX_TEST_INTERPRETE_SALIDA');
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea que falla al ejecutarla a mano lo anota en el diario, pero no deja incidencia,
+     *   y la lista ya dijo «Lanzada».
+     * @que-deberia-ocurrir Que deje una incidencia para el responsable, como cuando falla en el planificador.
+     * @por-que-ocurre La ejecución manual no avisa del fallo.
+     * @como-deberia-funcionar Avisar al responsable cuando la tarea no carga, falla o le falta el fichero.
+     */
+    public function test_T13_unaTareaQueFallaAManoDejaUnaIncidencia(): void
+    {
+        $previa = (int) $this->db->query('SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat')->fetch_row()[0];
+        $mensajes = [];
+        foreach (['TareaQueFalla', 'FicheroSinClase', 'TareaQueNoExiste'] as $clase) {
+            $id = $this->tareas->tarea("Manual $clase", $clase);
+            $this->ejecutarAparte((string) $id);
+        }
+
+        $consulta = $this->db->query(
+            "SELECT a.mensaje FROM modulo_incidenciat c JOIN modulo_incidencia a ON a.num_incidencia = c.id"
+            . " WHERE c.origen = 'mod_tareas_cron' AND c.id > " . $previa . ' ORDER BY c.id'
+        );
+        while ($fila = $consulta->fetch_row()) {
+            $mensajes[] = $fila[0];
+        }
+        self::assertCount(3, $mensajes, 'Una incidencia por cada tarea que no se pudo ejecutar');
+        self::assertStringContainsString('Manual TareaQueFalla', $mensajes[0]);
+        self::assertStringContainsString('Manual FicheroSinClase', $mensajes[1]);
+        self::assertStringContainsString('Manual TareaQueNoExiste', $mensajes[2]);
+    }
+
+    /**
+     * Ejecutar desde la lista con el permiso del módulo y sin la acción Ejecutar.
+     *
+     * @return array<string,mixed>|null
+     */
+    private function pedirEjecucionSinEjecutar(string $identificador): ?array
+    {
+        global $URLCom;
+
+        $directorio = (string) getcwd();
+        chdir(RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron');
+        $_POST = ['tareaid' => $identificador];
+        // El testigo que pone la lista, como lo envía Ejecutar
+        $this->incluirTPVFox('/clases/ClaseTestigo.php');
+        $_SERVER['HTTP_X_TESTIGO'] = (new \ClaseTestigo())->crear('tareas_lista');
+        $_SESSION['estadoTpv'] = 'Correcto';
+        $ClasePermisos = new class {
+            public function getAccion($accion, $mod_vista = array())
+            {
+                if (($mod_vista['modulo'] ?? '') !== 'mod_tareas_cron') {
+                    return '';
+                }
+
+                return $accion === 'Ejecutar' ? 0 : 1;
+            }
+        };
+        ob_start();
+        try {
+            require RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas.php';
+        } finally {
+            $salida = (string) ob_get_clean();
+            $_POST = [];
+            unset($_SERVER['HTTP_X_TESTIGO']);
+            unset($_SESSION['estadoTpv']);
+            chdir($directorio);
+        }
+
+        return json_decode(trim($salida), true);
+    }
+
+    /**
+     * Lo que corre el proceso aparte que lanza Ejecutar (`executeWithCron.php --tarea=N`): la tarea
+     * pedida, sobre esa raíz. Devuelve su resultado.
+     *
+     * @return array<string,mixed>
+     */
+    private function ejecutarAparte(string $identificador, ?string $raiz = null): array
+    {
+        global $URLCom;
+
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/TareasCron.php');
+
+        return (new \TareasCron($raiz ?? RegistroDeTareas::raiz()))->ejecutarUna((int) $identificador);
     }
 
     /**
@@ -271,7 +431,7 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
      *
      * @return array<string,mixed>|null
      */
-    private function pedirEjecucion(string $identificador, ?string $raiz = null): ?array
+    private function pedirEjecucion(string $identificador, ?string $raiz = null, bool $conTestigo = true): ?array
     {
         // tareas.php incluye sus clases con $URLCom, como variable global.
         global $URLCom;
@@ -279,14 +439,28 @@ final class EjecucionManualIntegracionTest extends CasoIntegracion
         $directorio = (string) getcwd();
         chdir(($raiz ?? RegistroDeTareas::raiz()) . '/modulos/mod_tareas_cron');
         $_POST = ['tareaid' => $identificador];
+        // El testigo que pone la lista, como lo envía Ejecutar
+        if ($conTestigo) {
+            $this->incluirTPVFox('/clases/ClaseTestigo.php');
+            $_SERVER['HTTP_X_TESTIGO'] = (new \ClaseTestigo())->crear('tareas_lista');
+        }
         // La pantalla pide la ejecución con la sesión iniciada; sin ella, tareas.php corta la petición.
         $_SESSION['estadoTpv'] = 'Correcto';
+        // Y la pide un usuario con el permiso del módulo; sin él, tareas.php responde 403. tareas.php
+        // se incluye aquí dentro, así que lee los permisos de esta variable.
+        $ClasePermisos = new class {
+            public function getAccion($accion, $mod_vista = array())
+            {
+                return ($mod_vista['modulo'] ?? '') === 'mod_tareas_cron' ? 1 : '';
+            }
+        };
         ob_start();
         try {
             require RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas.php';
         } finally {
             $salida = (string) ob_get_clean();
             $_POST = [];
+            unset($_SERVER['HTTP_X_TESTIGO']);
             unset($_SESSION['estadoTpv']);
             chdir($directorio);
         }

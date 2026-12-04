@@ -17,7 +17,7 @@ final class ConversionEstadoRegularizacionIntegracionTest extends CasoIntegracio
 {
     protected bool $compartirConexionConElProducto = true;
 
-    private const FICHERO = RUTA_TPVFOX . '/BD/Update/install_update_v0.4.4.155.sql';
+    private const FICHERO = RUTA_TPVFOX . '/BD/Update/install_update_v0.4.4.300.sql';
 
     private Siembra $siembra;
 

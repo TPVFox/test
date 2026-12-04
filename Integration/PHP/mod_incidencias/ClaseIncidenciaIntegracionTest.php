@@ -76,7 +76,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
             $estados[$codigo] = $this->fila($respuesta['id'])['estado'];
         }
 
-        self::assertSame(['0' => 'No resuelto', '1' => 'Resuelto', '2' => 'Pendiente', '9' => 'No resuelto'], $estados);
+        self::assertSame(['0' => 'Abierta', '1' => 'Resuelta', '2' => 'En espera', '9' => 'Abierta'], $estados);
     }
 
     /** @comportamiento Dos incidencias nuevas dadas de alta con la misma clase toman números seguidos. */
@@ -90,7 +90,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:118-119
      *
      * @group defecto
@@ -153,7 +153,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
         $deEstaPrueba = array_filter($listado['NItems'], static fn ($fila) => in_array((int) $fila['num_incidencia'], [$numero, $otro], true));
         self::assertCount(2, $deEstaPrueba);
         $deLaPrimera = array_values(array_filter($deEstaPrueba, static fn ($fila) => (int) $fila['num_incidencia'] === $numero));
-        self::assertSame(['Resuelta ya', 'Resuelto'], [$deLaPrimera[0]['mensaje'], $deLaPrimera[0]['estado']]);
+        self::assertSame(['Resuelta ya', 'Resuelta'], [$deLaPrimera[0]['mensaje'], $deLaPrimera[0]['estado']]);
         self::assertArrayHasKey('nombre', $deLaPrimera[0]);
     }
 
@@ -178,11 +178,11 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
         self::assertSame('Por identificador', $this->incidencias()->datosIncidencia($id)['mensaje']);
     }
 
-    /** @comportamiento Las incidencias sin resolver de un usuario son las suyas en estado «No resuelto». */
+    /** @comportamiento Las incidencias sin resolver de un usuario son las que tiene asignadas y no están resueltas. */
     public function test_lasSinResolverSonLasDelUsuarioEnEseEstado(): void
     {
-        $this->siembra->incidencia('mod_incidencia', [], 'Sin resolver');
-        $this->siembra->incidencia('mod_incidencia', [], 'Resuelta', ['estado' => 'Resuelto']);
+        $this->siembra->incidencia('mod_incidencia', ['usuarioSelec' => (string) $this->idUsuario], 'Sin resolver');
+        $this->siembra->incidencia('mod_incidencia', ['usuarioSelec' => (string) $this->idUsuario], 'Resuelta', ['estado' => 'Resuelta']);
 
         $sinResolver = $this->incidencias()->incidenciasSinResolverUsuario($this->idUsuario);
 
@@ -266,7 +266,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:11-13
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:118-123
      *
@@ -311,7 +311,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
      */
     public function test_unAltaQueLaBaseRechazaDevuelveElError(): void
     {
-        [$respuesta, $error] = self::capturando(fn () => $this->incidencias()->addIncidencia('mod_incidencia', '{}', str_repeat('a', 300), '0', 0));
+        [$respuesta, $error] = self::capturando(fn () => $this->incidencias()->addIncidencia('mod_incidencia', '{}', str_repeat('a', 2001), '0', 0));
 
         self::assertNull($error, 'El alta no puede terminar la petición.');
         self::assertArrayHasKey('error', $respuesta);
@@ -341,7 +341,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:224
      *
      * @group defecto
@@ -363,7 +363,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:160-167
      *
      * @group defecto
@@ -387,7 +387,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:194-198
      *
      * @group defecto
@@ -408,7 +408,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:9
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:146
      *
@@ -440,7 +440,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado BD/BDtpv/tpvfox_V_0_4-2.84.sql:1206-1210
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:124-125
      *
@@ -464,7 +464,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:218-221
      * @codigo-afectado BD/BDtpv/tpvfox_V_0_4-2.84.sql:1206
      *
@@ -494,7 +494,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:168-175
      *
      * @group defecto
@@ -517,7 +517,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:181
      *
      * @group defecto
@@ -540,7 +540,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:168-175
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:204-215
      *
@@ -596,7 +596,7 @@ final class ClaseIncidenciaIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php:242
      *
      * @group defecto

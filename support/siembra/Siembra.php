@@ -857,16 +857,36 @@ final class Siembra
     /** Una incidencia de un documento, tal como la deja `ClaseIncidencia::addIncidencia()`. */
     public function incidencia(string $dedonde, array $datos, string $mensaje, array $opciones = []): int
     {
-        $numero = $this->siguienteNumero('modulo_incidencia', 'num_incidencia');
+        // El número, como el alta: el siguiente al mayor de las cabeceras y de las anotaciones
+        $numero = (int) $this->db->query('SELECT GREATEST((SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat), (SELECT COALESCE(MAX(num_incidencia), 0) FROM modulo_incidencia)) + 1')->fetch_row()[0];
+        $estado = $opciones['estado'] ?? 'Abierta';
+        $fecha = $this->momento($opciones['fecha'] ?? '2026-01-01');
+        // Como la deja el alta: el documento, si el identificador es un número mayor que cero, y el responsable,
+        // en sus columnas; y la cabecera de la incidencia.
+        $documento = isset($datos['idReal'], $datos['vista']) && preg_match('/^[0-9]+$/', (string) $datos['idReal']) === 1 && (int) $datos['idReal'] > 0;
+        $asignado = isset($datos['usuarioSelec']) && preg_match('/^[0-9]+$/', (string) $datos['usuarioSelec']) === 1 && (int) $datos['usuarioSelec'] > 0
+            ? (int) $datos['usuarioSelec'] : null;
+        $this->insertar('modulo_incidenciat', [
+            'id'              => $numero,
+            'estado'          => $estado,
+            'id_responsable'  => $asignado,
+            'id_usuario'      => $this->usuarioPorDefecto(),
+            'fecha_creacion'  => $fecha,
+            'origen'          => $dedonde,
+            'fecha_actividad' => $fecha,
+        ]);
 
         return $this->insertar('modulo_incidencia', [
             'num_incidencia' => $numero,
-            'fecha_creacion' => $this->momento($opciones['fecha'] ?? '2026-01-01'),
+            'fecha_creacion' => $fecha,
             'id_usuario'     => $this->usuarioPorDefecto(),
             'dedonde'        => $dedonde,
             'mensaje'        => $mensaje,
             'datos'          => json_encode($datos),
-            'estado'         => $opciones['estado'] ?? 'No resuelto',
+            'estado'         => $estado,
+            'id_asignado'    => $asignado,
+            'vista'          => $documento ? (string) $datos['vista'] : null,
+            'id_documento'   => $documento ? (int) $datos['idReal'] : null,
         ]);
     }
 

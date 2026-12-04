@@ -11,7 +11,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { iniciarSesion } = require('../../fixtures/autenticacion');
-const { LISTA, PREFIJO, filaDeTarea, leerTarea } = require('../../fixtures/tareasCron');
+const { LISTA, EJECUCION, PREFIJO, filaDeTarea, leerTarea, marcarTarea } = require('../../fixtures/tareasCron');
 
 const ENLACE = 'a[href$="/modulos/mod_tareas_cron/index.php"]';
 
@@ -28,7 +28,7 @@ test.describe('Tareas programadas — pantallas', () => {
     await expect(page.locator('h2')).toHaveText('Listados de tareas');
     const celdas = filaDeTarea(page, PREFIJO + 'Para listar').locator('td');
     await expect(celdas.nth(2)).toHaveText('1 Días');
-    await expect(celdas.nth(3)).toHaveText('AcumuladoComprasTarea');
+    await expect(celdas.nth(3)).toHaveText('Calcula el coste medio de cada artículo con sus compras, y el acumulado de compras por mes');
     await expect(celdas.nth(4)).toHaveText('01/01/2020');
     await expect(celdas.nth(5)).toHaveText('');
     await expect(celdas.nth(6)).toHaveText('activo');
@@ -40,13 +40,13 @@ test.describe('Tareas programadas — pantallas', () => {
     const nombre = PREFIJO + 'Creada desde la ficha';
     await iniciarSesion(page, LISTA);
 
-    await page.getByRole('link', { name: 'Nueva' }).click();
+    await page.getByRole('link', { name: 'Añadir' }).click();
     await expect(page.locator('h2')).toHaveText('Crear Tarea');
     await page.fill('#nombre', nombre);
     await page.fill('#periodo', '3');
     await page.selectOption('#select_tipo_periodo', '2');
-    await page.fill('#fecha_inicio', '2030-01-15');
-    await page.fill('#nombre_clase', 'UltimoPrecioCompraTarea');
+    await page.fill('#fecha_inicio', '2030-01-15T00:00');
+    await page.selectOption('#nombre_clase', 'UltimoPrecioCompraTarea');
     await page.getByRole('button', { name: 'Guardar' }).click();
 
     await expect(page).toHaveURL(/ListaTareasCron\.php$/);
@@ -54,7 +54,7 @@ test.describe('Tareas programadas — pantallas', () => {
     expect(leerTarea(nombre)).toMatchObject({
       cantidad_periodo: 3,
       tipo_periodo: 2,
-      inicio_ejecucion: '2030-01-15',
+      inicio_ejecucion: '2030-01-15 00:00:00',
       nombre_clase: 'UltimoPrecioCompraTarea',
       estado: 1,
     });
@@ -63,13 +63,29 @@ test.describe('Tareas programadas — pantallas', () => {
   test('T3 «Ejecutar» solo está disponible en las tareas activas', {
     tag: ['@estado-actual', '@tareas', '@estados'],
     annotation: [
-      { type: 'Comportamiento', description: 'La lista desactiva «Ejecutar» en una tarea que no está activa. Es la única comprobación de estado de la ejecución manual: tareas.php no la repite.' },
+      { type: 'Comportamiento', description: '«Ejecutar», en las opciones generales, solo pide la ejecución de una tarea activa: con una que no lo está, avisa y no pide nada. Es la única comprobación de estado de la ejecución manual: tareas.php no la repite.' },
     ],
   }, async ({ page }) => {
+    const pedidas = [];
+    await page.route('**/' + EJECUCION, (ruta) => {
+      pedidas.push(ruta.request().postData());
+      return ruta.fulfill({ status: 200, contentType: 'text/html; charset=UTF-8', body: '{"mensaje":"ejecutado","error":0}' });
+    });
     await iniciarSesion(page, LISTA);
 
-    await expect(filaDeTarea(page, PREFIJO + 'Para listar').getByRole('button', { name: 'Ejecutar' })).toBeEnabled();
-    await expect(filaDeTarea(page, PREFIJO + 'De baja').getByRole('button', { name: 'Ejecutar' })).toBeDisabled();
+    await marcarTarea(page, PREFIJO + 'De baja');
+    await page.getByRole('button', { name: 'Ejecutar' }).click();
+    // El aviso, en la ventana de avisos de TPVFox
+    const ventana = page.locator('#ventanaModal');
+    await expect(ventana.getByText('Solo se pueden ejecutar las tareas activas.')).toBeVisible();
+    expect(pedidas).toEqual([]);
+    await ventana.locator('.close, [data-dismiss="modal"]').first().click();
+    await expect(ventana).toBeHidden();
+
+    await filaDeTarea(page, PREFIJO + 'De baja').locator('input.Check').uncheck();
+    await marcarTarea(page, PREFIJO + 'Para listar');
+    await page.getByRole('button', { name: 'Ejecutar' }).click();
+    await expect.poll(() => pedidas.length).toBe(1);
   });
 
   test('T4 una tarea se borra desde la lista, tras confirmarlo', {
@@ -79,8 +95,10 @@ test.describe('Tareas programadas — pantallas', () => {
     expect(leerTarea(nombre), 'La siembra tiene que dejar la tarea').not.toBeNull();
     await iniciarSesion(page, LISTA);
 
-    page.once('dialog', (dialogo) => dialogo.accept());
-    await filaDeTarea(page, nombre).getByRole('button', { name: 'Eliminar' }).click();
+    await marcarTarea(page, nombre);
+    await page.getByRole('button', { name: 'Eliminar' }).click();
+    // La confirmación, en la ventana de avisos de TPVFox
+    await page.locator('#ventanaModal').getByRole('button', { name: 'Eliminar' }).click();
 
     await expect(filaDeTarea(page, nombre)).toHaveCount(0);
     expect(leerTarea(nombre)).toBeNull();

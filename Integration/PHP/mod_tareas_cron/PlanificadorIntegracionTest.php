@@ -28,6 +28,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
 
     private int $diarioPrevio;
 
+    private int $incidenciaPrevia;
+
     private string $ficheroDeAvisos;
 
     private string $ficheroDeAvisosPrevio;
@@ -42,6 +44,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $this->siembra = new EscenarioTareasCron($this->db);
         $this->siembra->soloLasDelCaso();
         $this->diarioPrevio = $this->siembra->ultimaEntradaDelDiario();
+        $this->incidenciaPrevia = (int) $this->db->query('SELECT COALESCE(MAX(id), 0) FROM modulo_incidenciat')->fetch_row()[0];
 
         // El planificador avisa con error_log de la tarea que no encuentra o no carga: los avisos van
         // a un fichero del caso, que se lee después y no ensucia la consola.
@@ -69,13 +72,13 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Con un periodo de 60 minutos, una tarea que se ejecutó hace 61 se lanza, y una
-     *   que se ejecutó hace 59 espera.
+     * @comportamiento Con un periodo de 60 minutos, a una tarea le toca a su hora de inicio y cada 60
+     *   minutos desde ella. Ejecutada a su hora de inicio, hace 61 minutos, se lanza; hace 59, espera.
      */
     public function test_T2_unaTareaSeLanzaCuandoHaPasadoSuPeriodoEnMinutos(): void
     {
-        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'ultima' => self::hace(61)]);
-        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'ultima' => self::hace(59)]);
+        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60] + self::ejecutadaEnSuInicio(61));
+        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60] + self::ejecutadaEnSuInicio(59));
 
         $this->pasada();
 
@@ -84,17 +87,17 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El periodo en horas y en días se pasa a minutos: cada 2 horas son 120 minutos,
-     *   y cada día, 1.440.
+     * @comportamiento El periodo en horas y en días cuenta desde la hora de inicio: cada 2 horas son
+     *   120 minutos, y cada día, 1.440.
      */
     public function test_T3_elPeriodoEnHorasYEnDiasSeMideEnSusMinutos(): void
     {
         $horas = ['cantidad' => 2, 'tipo' => \MTareasCron::PERIODO_HORAS];
         $dias = ['cantidad' => 1, 'tipo' => \MTareasCron::PERIODO_DIAS];
-        $horasVencida = $this->tarea('TareaQueAnota', $horas + ['ultima' => self::hace(121)]);
-        $horasEnPlazo = $this->tarea('TareaQueAnota', $horas + ['ultima' => self::hace(119)]);
-        $diasVencida = $this->tarea('TareaQueAnota', $dias + ['ultima' => self::hace(1441)]);
-        $diasEnPlazo = $this->tarea('TareaQueAnota', $dias + ['ultima' => self::hace(1439)]);
+        $horasVencida = $this->tarea('TareaQueAnota', $horas + self::ejecutadaEnSuInicio(121));
+        $horasEnPlazo = $this->tarea('TareaQueAnota', $horas + self::ejecutadaEnSuInicio(119));
+        $diasVencida = $this->tarea('TareaQueAnota', $dias + self::ejecutadaEnSuInicio(1441));
+        $diasEnPlazo = $this->tarea('TareaQueAnota', $dias + self::ejecutadaEnSuInicio(1439));
 
         $this->pasada();
 
@@ -105,7 +108,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:26-31
      *
      * @group esperado
@@ -114,8 +117,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
      *
      * @que-ocurre-hoy Una tarea mensual se lanza en cada pasada: su periodo se cuenta como minutos, y
      *   un minuto ya ha pasado siempre.
-     * @que-deberia-ocurrir Que una tarea mensual que se ejecutó hace dos días espere a que pase el
-     *   mes.
+     * @que-deberia-ocurrir Que una tarea mensual que empezó y se ejecutó hace dos días espere a que
+     *   llegue ese día del mes siguiente.
      * @por-que-ocurre La conversión a minutos tiene dos casos para el tipo 3, días, y ninguno para el
      *   4, meses: el segundo no se alcanza nunca, y el mes se queda en la cantidad sin convertir.
      * @como-deberia-funcionar Convertir el tipo 4, meses, en sus minutos.
@@ -125,8 +128,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $id = $this->tarea('TareaQueAnota', [
             'cantidad' => 1,
             'tipo' => \MTareasCron::PERIODO_MESES,
-            'ultima' => self::hace(2 * 1440),
-        ]);
+        ] + self::ejecutadaEnSuInicio(2 * 1440));
 
         $this->pasada();
 
@@ -134,7 +136,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:73-75
      *
      * @group esperado
@@ -159,7 +161,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:52-54
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:70-71
      *
@@ -214,7 +216,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:82-83
      *
      * @group esperado
@@ -241,7 +243,8 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento Cada pasada empieza el diario con dos entradas sin tarea. Antes de lanzar una
-     *   tarea escribe tres más, atadas a ella: que la ejecuta, la ruta de su fichero y su nombre.
+     *   tarea escribe tres más, atadas a ella: que la ejecuta, la ruta de su fichero y su nombre; al
+     *   terminar, una con cómo acabó.
      */
     public function test_T10_elDiarioAnunciaLaPasadaYCadaTareaQueLanza(): void
     {
@@ -255,11 +258,12 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
             ['descripcion' => 'ejecutar', 'tarea_id' => $id],
             ['descripcion' => 'estoy:' . RegistroDeTareas::raiz() . '/modulos/mod_tareas_cron/tareas/TareaQueAnota.php', 'tarea_id' => $id],
             ['descripcion' => 'Ejecuta tarea Tarea que anota', 'tarea_id' => $id],
+            ['descripcion' => 'Termina tarea Tarea que anota: ok', 'tarea_id' => $id],
         ], $this->siembra->diarioDesde($this->diarioPrevio));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:87-88
      *
      * @group esperado
@@ -285,10 +289,11 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento El planificador no anota la ejecución de la tarea: lo deja a la propia tarea.
-     *   Una que no la anota sigue sin última ejecución y se lanza en cada pasada.
+     * @comportamiento El planificador anota la ejecución al terminar, aunque la tarea no lo haga: la
+     *   tarea vuelve a activa con su última ejecución, y la pasada siguiente no la relanza hasta su
+     *   próxima hora.
      */
-    public function test_T12_elPlanificadorDejaAnotarLaEjecucionALaTarea(): void
+    public function test_T12_elPlanificadorAnotaLaEjecucionAlTerminar(): void
     {
         $id = $this->tarea('TareaQueAnota');
 
@@ -296,13 +301,13 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $this->pasada();
 
         $fila = $this->siembra->filaDeTarea($id);
-        self::assertNull($fila['ultima_ejecucion']);
+        self::assertNotNull($fila['ultima_ejecucion']);
         self::assertSame(\MTareasCron::ESTADO_ACTIVO, (int) $fila['estado']);
-        self::assertSame(2, RegistroDeTareas::vecesQueSeEjecuto($id));
+        self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($id));
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:87-88
      *
      * @group esperado
@@ -332,7 +337,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:43-47
      *
      * @group esperado
@@ -358,7 +363,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/DiarioCron.php:12
      *
      * @group esperado
@@ -444,7 +449,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/TareaCron.php:89
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:52-54
      *
@@ -511,7 +516,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:43-47
      * @codigo-afectado modulos/mod_tareas_cron/clases/CTareasCron.php:44-70
      *
@@ -539,7 +544,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:48-49
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:81
      *
@@ -567,7 +572,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:59
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:63
      * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php:68
@@ -578,22 +583,24 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
      *
      * @que-ocurre-hoy Cuando a una tarea no le toca, el diario anota los minutos de su periodo, los
      *   transcurridos y el motivo de no lanzarla, pero sin la tarea: con varias tareas, no se sabe de
-     *   cuál habla cada entrada.
+     *   cuál habla cada entrada. Con la hora fija, lo que cuenta es la hora a la que le toca.
      * @que-deberia-ocurrir Que toda entrada que trata de una tarea lleve la tarea.
      * @por-que-ocurre Esas tres entradas se escriben sin pasar el identificador de la tarea.
      * @como-deberia-funcionar Pasar el identificador de la tarea en todas las entradas que tratan de
-     *   ella.
+     *   ella, con la hora a la que le toca.
      */
     public function test_T23_lasEntradasDelDiarioDeUnaTareaQueNoTocaLlevanLaTarea(): void
     {
-        $id = $this->tarea('TareaQueAnota', ['nombre' => 'En plazo', 'cantidad' => 60, 'ultima' => self::hace(10)]);
+        $enPlazo = self::ejecutadaEnSuInicio(10);
+        $id = $this->tarea('TareaQueAnota', ['nombre' => 'En plazo', 'cantidad' => 60] + $enPlazo);
 
         $this->pasada();
 
         $entradas = $this->siembra->diarioDesde($this->diarioPrevio);
         $deLaTarea = array_slice($entradas, 2);
-        self::assertSame(['minutos periodo-->60', 'minutos-->10', 'No ejecuta tarea En plazo:No ha pasado periodo de 60 minutos'], array_column($deLaTarea, 'descripcion'));
-        self::assertSame([$id, $id, $id], array_column($deLaTarea, 'tarea_id'), 'Cada entrada sobre la tarea tiene que llevarla.');
+        $siguiente = date('d-m-Y H:i', strtotime($enPlazo['inicio']) + 3600);
+        self::assertSame(['No le toca hasta el ' . $siguiente], array_column($deLaTarea, 'descripcion'));
+        self::assertSame([$id], array_column($deLaTarea, 'tarea_id'), 'Cada entrada sobre la tarea tiene que llevarla.');
     }
 
     /**
@@ -614,7 +621,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/DiarioCron.php:12
      *
      * @group esperado
@@ -655,7 +662,7 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
         $fila = $this->db->query(
             'SELECT COUNT(*) AS n, MAX(ABS(TIMESTAMPDIFF(SECOND, ejecucion, NOW()))) AS desfase FROM diario_cron WHERE id > ' . $this->diarioPrevio
         )->fetch_assoc();
-        self::assertSame(5, (int) $fila['n']);
+        self::assertSame(6, (int) $fila['n']);
         self::assertLessThanOrEqual(60, (int) $fila['desfase']);
     }
 
@@ -674,19 +681,209 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un tipo de periodo que no es ninguno de los cuatro queda sin convertir, y el
-     *   periodo se cuenta como minutos. Es lo que hace la pasada con una tarea que llega a la base con
+     * @comportamiento Un tipo de periodo que no es ninguno de los cuatro se cuenta como minutos. Es lo que hace la pasada con una tarea que llega a la base con
      *   ese tipo; la ficha no debería admitirlo.
      */
     public function test_T28_unTipoDePeriodoQueNoExisteSeCuentaComoMinutos(): void
     {
-        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9, 'ultima' => self::hace(61)]);
-        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9, 'ultima' => self::hace(59)]);
+        $vencida = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9] + self::ejecutadaEnSuInicio(61));
+        $enPlazo = $this->tarea('TareaQueAnota', ['cantidad' => 60, 'tipo' => 9] + self::ejecutadaEnSuInicio(59));
 
         $this->pasada();
 
         self::assertSame(1, RegistroDeTareas::vecesQueSeEjecuto($vencida));
         self::assertSame(0, RegistroDeTareas::vecesQueSeEjecuto($enPlazo));
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group alto
+     *
+     * @que-ocurre-hoy Una tarea que falla pasa a error y lo anota en el diario, pero nadie se entera
+     *   si no abre la lista.
+     * @que-deberia-ocurrir Que deje una incidencia para el responsable de las tareas, firmada por quien la
+     *   activó, con el nombre de la tarea y el error.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Al pasar una tarea a error, crear una incidencia con origen `mod_tareas_cron`.
+     */
+    public function test_T29_unaTareaQueFallaDejaUnaIncidenciaParaElResponsable(): void
+    {
+        [$responsable, $activador] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Tarea que falla']);
+        $this->activadaPor($id, $activador);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias, 'Una incidencia por el fallo');
+        self::assertSame([(string) $responsable, (string) $activador], [$incidencias[0]['id_responsable'], $incidencias[0]['id_usuario']]);
+        self::assertStringContainsString('La tarea Tarea que falla ha fallado', $incidencias[0]['mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea colgada pasa a error sin que nadie se entere.
+     * @que-deberia-ocurrir Que deje su incidencia, que dice que se quedó colgada.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Crear la incidencia también al dar una tarea por colgada.
+     */
+    public function test_T30_unaTareaColgadaDejaSuIncidencia(): void
+    {
+        [$responsable, $activador] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueAnota', ['nombre' => 'Tarea colgada', 'estado' => \MTareasCron::ESTADO_EN_PROCESO]);
+        $this->activadaPor($id, $activador);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias);
+        self::assertStringContainsString('La tarea Tarea colgada se ha quedado colgada', $incidencias[0]['mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy El planificador no crea incidencias.
+     * @que-deberia-ocurrir Que la incidencia de una tarea cuyo activador ya no está activo la firme el
+     *   administrador, el usuario 1.
+     * @por-que-ocurre El planificador no crea incidencias.
+     * @como-deberia-funcionar Firmar con quien activó la tarea solo si sigue activo; si no, con el usuario 1.
+     */
+    public function test_T31_conQuienLaActivoDeBajaFirmaElAdministrador(): void
+    {
+        [$responsable] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('tareas_de_baja', 'sin-uso', '2020-01-01', 1, 'inactivo', 'De baja')");
+        $deBaja = (int) $this->db->insert_id;
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Activada por uno de baja']);
+        $this->activadaPor($id, $deBaja);
+
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias);
+        self::assertSame('1', $incidencias[0]['id_usuario'], 'Firma el administrador');
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea cuyo fichero falta pasa a «Fichero no encontrado» sin entrada en el diario ni
+     *   incidencia: solo queda en el registro de PHP.
+     * @que-deberia-ocurrir Que lo anote en el diario de la tarea y deje una incidencia para el responsable.
+     * @por-que-ocurre El planificador cambia el estado y solo lo escribe en el registro de PHP.
+     * @como-deberia-funcionar Anotarlo y avisar, como una tarea que falla.
+     */
+    public function test_T32_unaTareaSinFicheroLoAnotaYDejaUnaIncidencia(): void
+    {
+        [$responsable] = $this->dosUsuariosActivos();
+        $this->responsableDeLasTareas($responsable);
+        $id = $this->tarea('TareaQueNoExiste', ['nombre' => 'Tarea sin fichero']);
+
+        $this->pasada();
+
+        self::assertContains('No ejecuta tarea Tarea sin fichero: no se encuentra su fichero', $this->diarioDe($id));
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(1, $incidencias, 'Una incidencia por el fichero que falta');
+        self::assertSame((string) $responsable, $incidencias[0]['id_responsable']);
+        self::assertStringContainsString('La tarea Tarea sin fichero no se puede lanzar: no se encuentra su fichero', $incidencias[0]['mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/clases/TareasCron.php
+     *
+     * @group esperado
+     * @group incidencias
+     * @group medio
+     *
+     * @que-ocurre-hoy La incidencia del fallo de una tarea siempre tiene responsable: el de las tareas o, si está de baja, el usuario 1.
+     * @que-deberia-ocurrir Que con «Sin asignar» en la configuración, o con el responsable de baja, quede sin responsable, para todos.
+     * @por-que-ocurre El responsable de repuesto es el usuario 1.
+     * @como-deberia-funcionar El 0 de la configuración, o un responsable de baja, dejan la incidencia sin asignar.
+     */
+    public function test_T33_conLasTareasSinAsignarLaIncidenciaQuedaSinResponsable(): void
+    {
+        $this->responsableDeLasTareas(0);
+        $id = $this->tarea('TareaQueFalla', ['nombre' => 'Falla sin asignar']);
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('tareas_resp_baja', 'sin-uso', '2020-01-01', 1, 'inactivo', 'De baja')");
+        $deBaja = (int) $this->db->insert_id;
+
+        $this->pasada();
+        $this->responsableDeLasTareas($deBaja);
+        $this->db->query('UPDATE tareas_cron SET estado = 1 WHERE id = ' . $id);
+        $this->pasada();
+
+        $incidencias = $this->incidenciasDeLasTareas();
+        self::assertCount(2, $incidencias, 'Una por cada fallo');
+        self::assertSame([null, null], array_column($incidencias, 'id_responsable'));
+    }
+
+    /** Dos usuarios activos distintos de la base: el responsable y quien activa la tarea. */
+    private function dosUsuariosActivos(): array
+    {
+        $ids = [];
+        $consulta = $this->db->query("SELECT id FROM usuarios WHERE estado = 'activo' AND id <> 1 ORDER BY id LIMIT 2");
+        while ($fila = $consulta->fetch_row()) {
+            $ids[] = (int) $fila[0];
+        }
+        self::assertCount(2, $ids, 'Precondición: dos usuarios activos en la base');
+
+        return $ids;
+    }
+
+    /** El responsable de las tareas en la configuración de la instalación, dentro del caso. */
+    private function responsableDeLasTareas(int $idUsuario): void
+    {
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        (new \ConfiguracionTareas())->guardar(['responsable' => (string) $idUsuario]);
+    }
+
+    /** Quién activó la tarea. */
+    private function activadaPor(int $idTarea, int $idUsuario): void
+    {
+        $this->db->query('UPDATE tareas_cron SET id_usuario_activa = ' . $idUsuario . ' WHERE id = ' . $idTarea);
+    }
+
+    /**
+     * Las incidencias que las tareas han creado en el caso, con su responsable, su autor y el mensaje.
+     *
+     * @return list<array<string,string>>
+     */
+    private function incidenciasDeLasTareas(): array
+    {
+        $filas = [];
+        $consulta = $this->db->query(
+            "SELECT c.id_responsable, c.id_usuario, a.mensaje FROM modulo_incidenciat c JOIN modulo_incidencia a ON a.num_incidencia = c.id"
+            . " WHERE c.origen = 'mod_tareas_cron' AND c.id > " . $this->incidenciaPrevia . ' ORDER BY c.id'
+        );
+        while ($fila = $consulta->fetch_assoc()) {
+            $filas[] = $fila;
+        }
+
+        return $filas;
     }
 
     /** Una pasada del planificador sobre la raíz de pruebas, como la lanza el cron. */
@@ -729,6 +926,17 @@ final class PlanificadorIntegracionTest extends CasoIntegracion
     private function avisos(): string
     {
         return (string) file_get_contents($this->ficheroDeAvisos);
+    }
+
+    /**
+     * Una tarea que empezó hace esos minutos y se ejecutó entonces, a su hora de inicio: la fecha de
+     * inicio y la última ejecución, las dos en ese momento.
+     *
+     * @return array{inicio:string,ultima:string}
+     */
+    private static function ejecutadaEnSuInicio(int $minutos): array
+    {
+        return ['inicio' => self::hace($minutos), 'ultima' => self::hace($minutos)];
     }
 
     /** La fecha y hora de hace esos minutos, como la anota una tarea al ejecutarse. */

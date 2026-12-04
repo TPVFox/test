@@ -157,7 +157,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MUltimoPrecioCompra.php:17
      *
      * @group esperado
@@ -196,7 +196,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/clases/MUltimoPrecioCompra.php:15-21
      *
      * @group esperado
@@ -225,7 +225,7 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_tareas_cron/tareas/UltimoPrecioCompraTarea.php:40-50
      *
      * @group esperado
@@ -270,6 +270,39 @@ final class UltimoCosteIntegracionTest extends CasoIntegracion
         $this->ejecutar();
 
         self::assertEqualsWithDelta(123.457, $this->tareas->ultimoCoste($articulo), 0.0000001);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/UltimoPrecioCompraTarea.php
+     *
+     * @group esperado
+     * @group lotes
+     * @group alto
+     *
+     * @que-ocurre-hoy La tarea escribe artículo a artículo, cada uno confirmado por separado.
+     * @que-deberia-ocurrir Que, escribiendo por lotes, el último coste de cada artículo sea el mismo.
+     * @por-que-ocurre No hay escritura por lotes.
+     * @como-deberia-funcionar Escribir el último coste con la escritura por lotes.
+     */
+    public function test_T10_porLotesElResultadoEsElMismo(): void
+    {
+        $ano = $this->ano();
+        $esperados = [];
+        foreach (['A' => 3.0, 'B' => 4.0, 'C' => 5.0] as $nombre => $coste) {
+            $articulo = $this->compras->articulo("Por lotes $nombre");
+            $this->compras->entradaProveedor($articulo, 10, "$ano-01-10", ['coste' => 1.0]);
+            $this->compras->entradaProveedor($articulo, 10, "$ano-02-10", ['coste' => $coste]);
+            $esperados[$articulo] = $coste;
+        }
+
+        $tarea = new \UltimoPrecioCompraTarea($this->idTarea);
+        $tarea->setLotes(2, 0);
+        $tarea->execute();
+
+        foreach ($esperados as $articulo => $coste) {
+            self::assertEqualsWithDelta($coste, $this->tareas->ultimoCoste($articulo), 0.0001);
+        }
     }
 
     /** Una ejecución de la tarea, como la lanza el planificador. */

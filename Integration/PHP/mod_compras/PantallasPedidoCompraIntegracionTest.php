@@ -134,7 +134,7 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @estado rojo
+     * @estado verde
      * @codigo-afectado modulos/mod_compras/pedido.php:80-98
      *
      * @group defecto
@@ -251,6 +251,33 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
     private function articulo(): string
     {
         return "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Pera de compra', 'Activo', NOW(), 2, 'unidad')";
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/pedido.php
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy En «ver», Enter en las cajas del proveedor lanza su búsqueda, que vuelve a enseñar la fila para
+     *   añadir productos y permite grabar un temporal.
+     * @que-deberia-ocurrir En «ver», las cajas del proveedor no llevan eventos de teclado; al editar, sí.
+     * @por-que-ocurre La caja se pinta de solo lectura, pero con su `onkeydown`.
+     * @como-deberia-funcionar Pintar el evento solo cuando no se está viendo.
+     */
+    public function test_enVerLasCajasDelProveedorNoLanzanLaBusqueda(): void
+    {
+        $ver = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'ver'], $this->pedidoGuardado());
+        $editar = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'editar'], $this->pedidoGuardado());
+
+        foreach (['id_proveedor', 'Proveedor'] as $caja) {
+            preg_match('/<input[^>]*id="' . $caja . '"[^>]*>/s', $ver['html'], $enVer);
+            preg_match('/<input[^>]*id="' . $caja . '"[^>]*>/s', $editar['html'], $alEditar);
+            self::assertStringNotContainsString('controlEventos', $enVer[0] ?? 'sin caja', $caja . ', en «ver»');
+            self::assertStringContainsString('controlEventos', $alEditar[0] ?? '', $caja . ', al editar');
+        }
     }
 
     /**

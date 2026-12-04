@@ -137,10 +137,9 @@ final class FacturasVentasLecturaIntegracionTest extends CasoIntegracion
 
     /**
      * La consulta que sirve los albaranes de una factura devuelve la fecha bajo la clave
-     * `Fecha`, mientras que la composicion del documento impreso la busca bajo `fecha`.
-     * El dato viaja, pero con un nombre que su unico consumidor no lee.
+     * `Fecha`, con mayuscula: es la que lee la composicion del documento impreso.
      */
-    public function test_defecto_laFechaDelAlbaranViajaConUnaClaveDistintaDeLaQueSeLee(): void
+    public function test_obtenerAlbaranesFactura_daLaFechaDelAlbaranBajoLaClaveFecha(): void
     {
         $idArticulo = $this->siembra->articulo('Articulo de albaran con fecha');
         $idAlbaran = $this->siembra->ventaAlbaranCliente($idArticulo, 1.0, '2026-01-10');
@@ -148,8 +147,8 @@ final class FacturasVentasLecturaIntegracionTest extends CasoIntegracion
 
         $albaran = $this->facturas->obtenerAlbaranesFactura($idFactura)['Items'][0];
 
-        self::assertArrayHasKey('Fecha', $albaran, 'La consulta la nombra con mayuscula...');
-        self::assertArrayNotHasKey('fecha', $albaran, '... y la impresion la busca con minuscula.');
+        self::assertArrayHasKey('Fecha', $albaran, 'La consulta la nombra con mayuscula');
+        self::assertArrayNotHasKey('fecha', $albaran, 'Y no con minuscula');
     }
 
     // --- Listado y filtro -----------------------------------------------------

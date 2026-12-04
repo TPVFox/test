@@ -71,7 +71,8 @@ final class EscenarioTareasCron
      */
     public function soloLasDelCaso(): void
     {
-        $this->db->query('UPDATE tareas_cron SET estado = 0 WHERE estado = 1');
+        // Las activas y las que estén en proceso: una en proceso la daría por colgada cada pasada
+        $this->db->query('UPDATE tareas_cron SET estado = 0 WHERE estado IN (1, 2)');
     }
 
     /** El identificador de la ultima entrada del diario, o 0 si esta vacio. */
@@ -148,5 +149,71 @@ final class EscenarioTareasCron
         $consulta->execute();
 
         return (int) $consulta->get_result()->fetch_row()[0];
+    }
+
+    /**
+     * Un aviso por fecha: una tarea de la clase de los avisos, con sus valores en `parametros`.
+     *
+     * Por omisión: cada 30 minutos, activa, nunca ejecutada y sin activador.
+     *
+     * @param array<string,mixed> $parametros
+     * @param array{ultima?:?string,activacion?:?string,activador?:?int,estado?:int} $opciones
+     */
+    public function avisoPorFecha(string $nombre, array $parametros, array $opciones = []): int
+    {
+        $json = json_encode($parametros);
+        $ultima = $opciones['ultima'] ?? null;
+        $activacion = $opciones['activacion'] ?? null;
+        $activador = $opciones['activador'] ?? null;
+        $estado = $opciones['estado'] ?? 1;
+        $inicio = date('Y-m-d', strtotime('-30 days'));
+
+        $alta = $this->db->prepare(
+            "INSERT INTO tareas_cron (nombre, cantidad_periodo, tipo_periodo, nombre_clase, inicio_ejecucion, ultima_ejecucion, estado, parametros, id_usuario_activa, fecha_activacion)
+             VALUES (?, 30, 1, 'AvisosPorFechaTarea', ?, ?, ?, ?, ?, ?)"
+        );
+        $alta->bind_param('sssisis', $nombre, $inicio, $ultima, $estado, $json, $activador, $activacion);
+        $alta->execute();
+
+        return (int) $this->db->insert_id;
+    }
+
+    /** Cuándo se creó un documento de compras o ventas. */
+    public function creadoEl(string $tabla, int $idDocumento, string $momento): void
+    {
+        $cambio = $this->db->prepare('UPDATE ' . $tabla . ' SET fechaCreacion = ? WHERE id = ?');
+        $cambio->bind_param('si', $momento, $idDocumento);
+        $cambio->execute();
+    }
+
+    /** Un usuario dado de alta en el caso, activo o no. */
+    public function usuario(string $nombre, string $estado = 'activo'): int
+    {
+        $alta = $this->db->prepare("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES (?, 'sin-uso', '2020-01-01', 1, ?, ?)");
+        $usuario = 'tareas_' . strtolower(str_replace(' ', '_', $nombre));
+        $alta->bind_param('sss', $usuario, $estado, $nombre);
+        $alta->execute();
+
+        return (int) $this->db->insert_id;
+    }
+
+    /**
+     * Las incidencias adjuntas a un documento: por cada paso que lo adjunta, su incidencia con su origen,
+     * su responsable, quien la creó y su primer mensaje, y los datos del paso.
+     *
+     * @return list<array<string,string>>
+     */
+    public function incidenciasAdjuntasA(string $dedonde, string $vista, int $idDocumento): array
+    {
+        $consulta = $this->db->prepare(
+            'SELECT c.id, c.origen, c.id_responsable, c.id_usuario, a.datos,'
+            . ' (SELECT p.mensaje FROM modulo_incidencia p WHERE p.num_incidencia = c.id ORDER BY p.id LIMIT 1) AS primer_mensaje'
+            . ' FROM modulo_incidencia a JOIN modulo_incidenciat c ON c.id = a.num_incidencia'
+            . ' WHERE a.dedonde = ? AND a.vista = ? AND a.id_documento = ? ORDER BY a.id'
+        );
+        $consulta->bind_param('ssi', $dedonde, $vista, $idDocumento);
+        $consulta->execute();
+
+        return $consulta->get_result()->fetch_all(MYSQLI_ASSOC);
     }
 }

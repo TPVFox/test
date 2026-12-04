@@ -95,7 +95,7 @@ describe('enviar una incidencia', () => {
 describe('enviar una incidencia que no se guarda', () => {
   /**
    * @etiquetas esperado guardado bajo
-   * @estado rojo
+   * @estado verde
    * @codigo-afectado modulos/mod_incidencias/funciones.js:28-30
    *
    * @que-ocurre-hoy Si el alta devuelve un error, el aviso sale vacío: enseña «undefined».
@@ -114,7 +114,7 @@ describe('enviar una incidencia que no se guarda', () => {
 
   /**
    * @etiquetas esperado guardado bajo
-   * @estado rojo
+   * @estado verde
    * @codigo-afectado modulos/mod_incidencias/funciones.js:18-39
    *
    * @que-ocurre-hoy Si la petición de alta falla —un error del servidor—, la ventana sigue abierta y
@@ -127,7 +127,8 @@ describe('enviar una incidencia que no se guarda', () => {
     const pagina = paginaDePrueba(VENTANA);
     pagina.contexto.enviarIncidencia();
 
-    expect(typeof pagina.peticion.error, 'La petición tiene que tratar su error').toBe('function');
+    // La petición tiene que tratar su error
+    expect(typeof pagina.peticion.error).toBe('function');
   });
 });
 
@@ -174,5 +175,38 @@ describe('abrir la incidencia marcada', () => {
     expect(una.contexto.window.location.href).toBe('./incidencia.php?id=7');
     expect(varias.contexto.window.location.href).toBe('');
     expect(varias.contexto.alert).toHaveBeenCalled();
+  });
+});
+
+describe('añadir un documento a una incidencia', () => {
+  /** Un jQuery mínimo para la ventana: el desplegable elegido y lo que se escribe en cada campo. */
+  function ventanaConDesplegable(numero, estado) {
+    const escrito = {};
+    const $ = (elemento) => (typeof elemento === 'string'
+      ? {
+        val: (valor) => { escrito[elemento.replace('#', '')] = valor; },
+        prop: (nombre, valor) => { escrito[elemento.replace('#', '') + '.' + nombre] = valor; },
+      }
+      : { val: () => numero, find: () => ({ data: () => estado }) });
+    const contexto = cargarScriptGlobal(FUNCIONES, { $, console: { log() {} } });
+
+    return { contexto, escrito };
+  }
+
+  /**
+   * @etiquetas estado-actual
+   *
+   * @comportamiento Elegir una incidencia abierta en «Añadir a» hace que la ventana guarde como respuesta a ella, con
+   *   su estado de ahora y el estado activo para cambiarlo; elegir «Una nueva», que cree una abierta, con el estado fijo.
+   */
+  test('elegir una incidencia guarda como respuesta a ella, con su estado', () => {
+    const aUna = ventanaConDesplegable('12', 2);
+    const nueva = ventanaConDesplegable('0', '');
+
+    aUna.contexto.elegirIncidenciaParaAnadir({});
+    nueva.contexto.elegirIncidenciaParaAnadir({});
+
+    expect(aUna.escrito).toEqual({ numIncidencia: '12', inci_estado: 2, 'inci_estado.disabled': false });
+    expect(nueva.escrito).toEqual({ numIncidencia: '0', inci_estado: 0, 'inci_estado.disabled': true });
   });
 });
