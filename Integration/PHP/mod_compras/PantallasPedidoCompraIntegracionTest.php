@@ -280,6 +280,34 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
         }
     }
 
+    /** @comportamiento Con el permiso de crear hojas de conteo, el listado y el pedido ofrecen «Contar»; con una hoja abierta del pedido, «Actualizar conteo»; sin el permiso, nada. */
+    public function test_elPedidoOfreceContarSoloConElPermisoDeLaHoja(): void
+    {
+        $permiso = static fn (int $valor): string => "UPDATE permisos SET permiso = {$valor} WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'hojaConteo.php' AND accion = 'Crear'";
+        $con = array_merge($this->pedidoGuardado(), [$permiso(1)]);
+        $sin = array_merge($this->pedidoGuardado(), [$permiso(0)]);
+        $conHoja = array_merge($con, [
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), :tienda, :usuario, 'De un pedido', 'En creación')",
+            "INSERT INTO modulo_incidenciat (estado, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ('Abierta', :usuario, NOW(), 'mod_producto', NOW())",
+            "UPDATE stocksRegularizaciont SET idIncidencia = LAST_INSERT_ID() WHERE tipoConteo = 'De un pedido' AND idIncidencia IS NULL",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES ((SELECT MAX(id) FROM modulo_incidenciat), NOW(), :usuario, 'mod_compras', 'pedido', :ped1, 'Pedido', '{}', '0')",
+        ]);
+
+        $listado = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], $con);
+        $listadoSin = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], $sin);
+        $pedido = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'editar'], $con);
+        $pedidoSin = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'editar'], $sin);
+        $pedidoConHoja = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'editar'], $conHoja);
+        $pedidoVer = $this->pintar('pedido.php', ['id' => ':ped1', 'accion' => 'ver'], $con);
+
+        self::assertStringContainsString("metodoClick('Contar'", $listado['html']);
+        self::assertStringNotContainsString("metodoClick('Contar'", $listadoSin['html']);
+        self::assertStringContainsString('value="Contar" id="bContar"', $pedido['html']);
+        self::assertStringNotContainsString('id="bContar"', $pedidoSin['html']);
+        self::assertStringContainsString('value="Actualizar conteo" id="bContar"', $pedidoConHoja['html']);
+        self::assertStringNotContainsString('id="bContar"', $pedidoVer['html'], 'Al ver, no se cuenta');
+    }
+
     /**
      * Un proveedor con un pedido —el 901, con una línea de pera de 10 € al 4 %— y su desglose.
      *

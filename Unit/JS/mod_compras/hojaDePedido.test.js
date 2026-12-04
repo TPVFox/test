@@ -16,7 +16,11 @@ const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_compra
 
 function paginaDePrueba(marcadosA0 = []) {
   const pagina = { peticiones: [], avisos: [], modales: [], cerrados: 0, window: { location: { href: '' } } };
-  const $ = () => ({ val: () => '' });
+  // Los productos marcados en la pregunta los da la selección de las casillas
+  const $ = (selector) => ({
+    val: () => '',
+    each: (funcion) => { if (selector === '.productoA0:checked') { marcadosA0.forEach((valor) => funcion.call({ value: valor })); } },
+  });
   $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
   $.parseJSON = JSON.parse;
   pagina.contexto = cargarScriptGlobal(FUNCIONES, {
@@ -25,9 +29,8 @@ function paginaDePrueba(marcadosA0 = []) {
     alert: (texto) => { pagina.avisos.push(String(texto)); },
     console: { log() {} },
     window: pagina.window,
-    VerProductosA0: () => { pagina.contexto.productosA0 = marcadosA0; },
     abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
-    cerrarModal: () => { pagina.cerrados += 1; },
+    cerrarPopUp: () => { pagina.cerrados += 1; },
   });
 
   return pagina;

@@ -38,26 +38,33 @@ final class ContarPedidoEnParaleloIntegracionTest extends CasoIntegracion
         $this->db->rollback();
         if ($this->articulos !== []) {
             $lista = implode(',', $this->articulos);
+            // Las hojas y sus incidencias, antes de borrar las líneas que las enlazan a los productos
+            $hojas = [];
+            $numeros = [];
+            foreach ($this->db->query("SELECT DISTINCT h.id, h.idIncidencia FROM stocksRegularizaciont h JOIN stocksRegularizacion r ON r.idstocksRegularizaciont = h.id WHERE r.idArticulo IN ({$lista})")->fetch_all(MYSQLI_ASSOC) as $fila) {
+                $hojas[] = (int) $fila['id'];
+                $numeros[] = (int) $fila['idIncidencia'];
+            }
             $this->db->query('SET FOREIGN_KEY_CHECKS = 0');
             foreach (['stocksRegularizacion', 'historico_precios', 'acumulado_compras', 'articulosStocks', 'articulosTiendas', 'articulosPrecios', 'articulosProveedores', 'articulosFamilias', 'articulosCodigoBarras', 'articulosClientes', 'articulos'] as $tabla) {
                 $this->db->query("DELETE FROM {$tabla} WHERE idArticulo IN ({$lista})");
             }
             if ($this->incidencias !== []) {
-                $numeros = implode(',', $this->incidencias);
-                $this->db->query("DELETE FROM modulo_incidencia WHERE num_incidencia IN ({$numeros})");
-                $this->db->query("DELETE FROM modulo_incidenciat WHERE id IN ({$numeros})");
+                $propias = implode(',', $this->incidencias);
+                $this->db->query("DELETE FROM modulo_incidencia WHERE num_incidencia IN ({$propias})");
+                $this->db->query("DELETE FROM modulo_incidenciat WHERE id IN ({$propias})");
             }
             if ($this->proveedor > 0) {
-                $hojas = array_column($this->db->query("SELECT DISTINCT idstocksRegularizaciont AS h FROM stocksRegularizacion WHERE idArticulo IN ({$lista}) AND idstocksRegularizaciont IS NOT NULL")->fetch_all(MYSQLI_ASSOC), 'h');
-                $incidenciasHojas = $this->db->query("SELECT idIncidencia FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido' AND idIncidencia IS NOT NULL")->fetch_all(MYSQLI_ASSOC);
-                $this->db->query("DELETE FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido' AND id IN (" . ($hojas === [] ? '0' : implode(',', $hojas)) . ')');
-                foreach ($incidenciasHojas as $fila) {
-                    $this->db->query("DELETE FROM modulo_incidencia WHERE num_incidencia = {$fila['idIncidencia']}");
-                    $this->db->query("DELETE FROM modulo_incidenciat WHERE id = {$fila['idIncidencia']}");
-                }
                 $this->db->query("DELETE FROM pedprolinea WHERE idpedpro IN (SELECT id FROM pedprot WHERE idProveedor = {$this->proveedor})");
                 $this->db->query("DELETE FROM pedprot WHERE idProveedor = {$this->proveedor}");
                 $this->db->query("DELETE FROM proveedores WHERE idProveedor = {$this->proveedor}");
+            }
+            foreach ($hojas as $hoja) {
+                $this->db->query("DELETE FROM stocksRegularizaciont WHERE id = {$hoja}");
+            }
+            foreach ($numeros as $numero) {
+                $this->db->query("DELETE FROM modulo_incidencia WHERE num_incidencia = {$numero}");
+                $this->db->query("DELETE FROM modulo_incidenciat WHERE id = {$numero}");
             }
             $this->db->query('SET FOREIGN_KEY_CHECKS = 1');
             $this->db->commit();

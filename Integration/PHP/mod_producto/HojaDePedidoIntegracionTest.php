@@ -18,6 +18,8 @@ use TPVFox\Test\Siembra\Siembra;
 
 final class HojaDePedidoIntegracionTest extends CasoIntegracion
 {
+    protected bool $compartirConexionConElProducto = true;
+
     private Siembra $siembra;
     private \PedidosCompras $pedidos;
     private \ClaseHojasConteo $hojas;
