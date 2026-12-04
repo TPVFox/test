@@ -291,4 +291,54 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertSame('Resuelta', $this->fila($id)['estadoIncidencia']);
         self::assertEquals(10.0, $this->stock());
     }
+
+    /** @comportamiento Anular tras ventas y compras entre medias deshace solo la diferencia: el stock de hoy menos lo anulado, no el del conteo. */
+    public function test_anularConMovimientosEntreMediasDeshaceSoloLaDiferencia(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->db->query("UPDATE articulosStocks SET stockOn = stockOn - 4 + 1 WHERE idArticulo = {$this->articulo}");
+        $antes = $this->stock();
+
+        $this->hojas->anularAplicado($id, '', 'Era un albarán', $this->usuario);
+
+        self::assertEquals($antes + 2.0, $this->stock());
+        self::assertEquals(0.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda));
+    }
+
+    /** @comportamiento Un documentado ya no se anula ni se documenta otra vez, y guardar dos veces el mismo temporal no documenta dos veces. */
+    public function test_unDocumentadoNoSeAnulaNiSeDocumentaOtraVez(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'x', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        $this->guardar($temporal);
+        $stock = $this->stock();
+
+        $anular = $this->hojas->anularAplicado($id, '', 'tarde', $this->usuario);
+        $otra = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'otra', $this->usuario, $this->tienda);
+        $repetido = $this->hojas->documentarPorTemporal('C', $temporal, 1, $this->usuario);
+
+        self::assertFalse($anular['ok'] ?? true);
+        self::assertFalse($otra['ok'] ?? true);
+        self::assertTrue($repetido);
+        self::assertSame('Documentado', $this->fila($id)['estado']);
+        self::assertEquals($stock, $this->stock());
+    }
+
+    /** @comportamiento Si la incidencia no se puede escribir, no queda nada a medias: ni el aplicado ni el stock cambian (anular, entero). */
+    public function test_siFallaLaIncidenciaAnularNoCambiaNada(): void
+    {
+        $id = $this->aplicado(-2.0);
+        ini_set('error_log', sys_get_temp_dir() . '/documentar-aplicados.log');
+        // Un número de incidencia que no existe: la anotación no se puede escribir
+        $this->db->query("UPDATE stocksRegularizacion SET idIncidencia = 987654321 WHERE id = {$id}");
+
+        $respuesta = $this->hojas->anularAplicado($id, '', 'x', $this->usuario);
+
+        $fila = $this->fila($id);
+        self::assertEquals(10.0, $this->stock(), json_encode($respuesta));
+        self::assertFalse($respuesta['ok'] ?? true);
+        self::assertSame('Activo', $fila['estado']);
+        self::assertEquals(0.0, (float) $fila['anulado']);
+    }
 }
