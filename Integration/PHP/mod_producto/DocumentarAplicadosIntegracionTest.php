@@ -107,6 +107,7 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(3.5, $lineas[0]['ultimoCoste']);
         self::assertSame('2026-11-27 00:00:00', $this->db->query("SELECT Fecha FROM albproltemporales WHERE id = {$fila['idTemporal']}")->fetch_row()[0]);
         self::assertEquals(10.0, $this->stock());
+        self::assertEquals(-2.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda), 'Mientras es temporal, la regeneración sigue sumándolo');
     }
 
     /** @comportamiento Guardar el albarán documenta el aplicado en una sola operación: el stock no se mueve y su incidencia se resuelve con el albarán. */
@@ -123,6 +124,7 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertSame('Documentado', $fila['estado']);
         self::assertSame('Resuelta', $fila['estadoIncidencia']);
         self::assertEquals(10.0, $this->stock(), 'El albarán resta 2 y se quita el ajuste de -2');
+        self::assertEquals(0.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda), 'La regeneración lo cuenta ya por el albarán');
         $albaran = $this->db->query("SELECT t.Fecha, l.ncant FROM albprot t JOIN albprolinea l ON l.idalbpro = t.id WHERE t.idProveedor = {$this->especial}")->fetch_assoc();
         self::assertStringStartsWith('2026-11-27', $albaran['Fecha']);
         self::assertEquals(-2.0, $albaran['ncant']);
@@ -269,5 +271,24 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertNull($sinAviso);
         self::assertStringContainsString('Costilla', (string) ($_SESSION['avisoAplicados'] ?? ''));
         self::assertEquals(11.0, $this->stock(), 'El albarán suma 1 y el aplicado sigue abierto: el aviso es para anularlo');
+    }
+
+    /** @comportamiento En ventas, documentar por el temporal deja el aplicado documentado, quita su ajuste y el stock no se mueve. */
+    public function test_documentarPorElTemporalDeVentas(): void
+    {
+        $especial = $this->siembra->cliente('Merma de cliente');
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$especial}");
+        $id = $this->aplicado(3.0);
+        $this->hojas->documentar([$id], 'cliente', $especial, 'Sobraba', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        // El albarán de ventas, al guardarse, resta lo vendido: lo que sobra va como una venta de -3
+        $this->db->query("UPDATE articulosStocks SET stockOn = stockOn + 3 WHERE idArticulo = {$this->articulo}");
+
+        $hecho = $this->hojas->documentarPorTemporal('V', $temporal, 777, $this->usuario);
+
+        self::assertTrue($hecho);
+        self::assertSame('Documentado', $this->fila($id)['estado']);
+        self::assertSame('Resuelta', $this->fila($id)['estadoIncidencia']);
+        self::assertEquals(10.0, $this->stock());
     }
 }
