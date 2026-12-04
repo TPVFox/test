@@ -1,0 +1,190 @@
+/**
+ * La tarjeta de contar desde el móvil (`modulos/mod_producto/funciones.js`, `TQB/CC-2026-013`): «Guardar y siguiente»
+ * solo guarda lo que la persona anotó —el campo vacío no guarda ni avanza, y el 0 se digita o se pulsa «No queda»—, el
+ * aviso de que el producto ya constaba, deslizar a la izquierda salta y a la derecha vuelve sin guardar nada, y la
+ * imagen es una ayuda que puede faltar.
+ *
+ * Se ejecuta en un contexto propio de Node, con un jQuery de prueba que guarda el valor de cada caja por su `#id` y
+ * apunta las peticiones sin enviarlas: el caso responde por la petición.
+ */
+
+'use strict';
+
+const path = require('path');
+const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal');
+
+const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/funciones.js');
+
+const LINEA = { id: 31, idArticulo: 9, articulo_name: 'Tomate', codBarras: '8410000000017' };
+
+function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
+  const pagina = { peticiones: [], html: {}, avisos: [] };
+  const envoltorio = (id) => new Proxy({}, {
+    get: (_, metodo) => {
+      if (metodo === 'val') return (valor) => (valor === undefined ? valores[id] ?? '' : (valores[id] = valor));
+      if (metodo === 'html' || metodo === 'text') return (contenido) => { if (contenido !== undefined) pagina.html[id] = contenido; };
+      if (metodo === 'attr') return (nombre, valor) => { if (valor !== undefined) pagina.html[id + '@' + nombre] = valor; };
+      return () => envoltorio(id);
+    },
+  });
+  const $ = (selector) => envoltorio(typeof selector === 'string' && selector.startsWith('#') ? selector.slice(1) : '');
+  $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
+  $.parseJSON = JSON.parse;
+  pagina.contexto = cargarScriptGlobal(FUNCIONES, {
+    $,
+    jQuery: $,
+    document: {},
+    alert: (texto) => { pagina.avisos.push(String(texto)); },
+    confirm: jest.fn(() => confirmar),
+    prompt: jest.fn(),
+    abrirModal: jest.fn(),
+    cerrarPopUp: jest.fn(),
+    focusAlLanzarModal: jest.fn(),
+    location: { reload: jest.fn() },
+    window: { location: { href: '' }, open: jest.fn() },
+    console: { log() {} },
+  });
+  pagina.responder = (respuesta, indice = pagina.peticiones.length - 1) => pagina.peticiones[indice].success(JSON.stringify(respuesta));
+  pagina.ordenes = () => pagina.peticiones.map((p) => p.data.pulsado);
+  // Abre la tarjeta con un producto, como al pedir el siguiente
+  pagina.abrir = (linea = LINEA) => {
+    pagina.contexto.siguienteConteoMovil(5);
+    pagina.responder({ ok: true, linea });
+  };
+  return pagina;
+}
+
+describe('la tarjeta de contar desde el móvil', () => {
+  /** @comportamiento Abrir la tarjeta pide el siguiente producto de la hoja y lo enseña. */
+  test('pide el siguiente y lo enseña', () => {
+    const pagina = tarjetaDePrueba();
+
+    pagina.abrir();
+
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'siguienteConteoMovil', id: 5 });
+    expect(JSON.stringify(pagina.html)).toContain('Tomate');
+  });
+
+  /** @comportamiento Con el campo vacío, «Guardar y siguiente» no guarda ni avanza, y avisa. */
+  test('con el campo vacío no guarda', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '  ' } });
+    pagina.abrir();
+    const antes = pagina.peticiones.length;
+
+    pagina.contexto.guardarConteoMovil(false);
+
+    expect(pagina.peticiones.length).toBe(antes);
+    expect(pagina.avisos.length).toBe(1);
+  });
+
+  /** @comportamiento Lo anotado se envía con la línea, y al guardar pide el siguiente. */
+  test('guardar envía lo anotado y pide el siguiente', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.contexto.guardarConteoMovil(false);
+    pagina.responder({ ok: true });
+
+    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '8', confirmar: 0 });
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'guardarConteoMovil', 'siguienteConteoMovil']);
+  });
+
+  /** @comportamiento «No queda» guarda un 0 digitado por la persona. */
+  test('No queda guarda 0', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '' } });
+    pagina.abrir();
+
+    pagina.contexto.noQuedaConteoMovil();
+
+    expect(pagina.peticiones[1].data.cantidad).toBe('0');
+    expect(pagina.peticiones[1].data.pulsado).toBe('guardarConteoMovil');
+  });
+
+  /** @comportamiento Deslizar a la izquierda salta el producto y pide el siguiente. */
+  test('izquierda salta', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    pagina.contexto.deslizarConteoMovil(-120);
+    pagina.responder({ ok: true });
+
+    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'saltarConteoMovil', id: 5, idLinea: 31 });
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil', 'siguienteConteoMovil']);
+  });
+
+  /** @comportamiento Deslizar a la derecha vuelve a la tarjeta anterior, sin pedir nada al servidor. */
+  test('derecha vuelve', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+    pagina.contexto.deslizarConteoMovil(-120);
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true, linea: { id: 32, idArticulo: 10, articulo_name: 'Lechuga', codBarras: '' } }, 2);
+    const antes = pagina.peticiones.length;
+
+    pagina.contexto.deslizarConteoMovil(120);
+
+    expect(pagina.peticiones.length).toBe(antes);
+    expect(pagina.html.tarjetaMovil ?? JSON.stringify(pagina.html)).toContain('Tomate');
+  });
+
+  /** @comportamiento Ningún gesto guarda: un deslizamiento corto no hace nada y ninguno envía lo contado. */
+  test('ningún gesto guarda', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.contexto.deslizarConteoMovil(20);
+    pagina.contexto.deslizarConteoMovil(-120);
+    pagina.contexto.deslizarConteoMovil(120);
+
+    expect(pagina.ordenes()).not.toContain('guardarConteoMovil');
+    expect(pagina.peticiones.length).toBe(2);
+  });
+
+  /** @comportamiento Si el producto ya constaba, el aviso enseña quién, cuándo y cuánto; al confirmar se reenvía confirmado. */
+  test('el aviso de que ya constaba', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' }, confirmar: true });
+    pagina.abrir();
+    pagina.contexto.guardarConteoMovil(false);
+
+    pagina.responder({ ok: false, yaConstaba: { quien: 'Ana', cuando: '2026-12-04 10:15:00', cantidad: 5 } });
+
+    expect(pagina.contexto.confirm).toHaveBeenCalledTimes(1);
+    expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('Ana');
+    expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('5');
+    expect(pagina.peticiones[2].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '6', confirmar: 1 });
+  });
+
+  /** @comportamiento Si no se confirma el aviso, no se reenvía nada. */
+  test('sin confirmar no se reenvía', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' }, confirmar: false });
+    pagina.abrir();
+    pagina.contexto.guardarConteoMovil(false);
+
+    pagina.responder({ ok: false, yaConstaba: { quien: 'Ana', cuando: '2026-12-04 10:15:00', cantidad: 5 } });
+
+    expect(pagina.peticiones.length).toBe(2);
+  });
+
+  /** @comportamiento La imagen se pide aparte y, si no hay, la tarjeta funciona igual. */
+  test('sin imagen la tarjeta funciona', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'imagenConteoMovil', idArticulo: 9 });
+    pagina.responder({ ok: true, imagen: '' });
+    pagina.contexto.guardarConteoMovil(false);
+
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'imagenConteoMovil', 'guardarConteoMovil']);
+  });
+
+  /** @comportamiento Cuando no quedan productos, lo dice y no pide más. */
+  test('sin más productos lo dice', () => {
+    const pagina = tarjetaDePrueba();
+
+    pagina.contexto.siguienteConteoMovil(5);
+    pagina.responder({ ok: true, linea: null });
+
+    expect(JSON.stringify(pagina.html)).toContain('No quedan');
+    expect(pagina.peticiones.length).toBe(1);
+  });
+});
