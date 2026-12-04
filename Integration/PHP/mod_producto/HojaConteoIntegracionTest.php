@@ -859,6 +859,91 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('aplicarHojaConteo(', $hoja);
     }
 
+    /** @comportamiento Crear la hoja abre su incidencia «Contar la hoja nº N», sin asignar y con la hoja como documento; la hoja la guarda. */
+    public function test_crearLaHojaAbreSuIncidenciaDelConteoSinAsignar(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'crearHojaConteo'], $this->producto('Kiwi', 5), true, [':p1'], [
+            'incidencia' => "SELECT CONCAT(t.estado, '|', IFNULL(t.id_responsable, 'sin asignar'), '|', (SELECT mensaje FROM modulo_incidencia WHERE num_incidencia = t.id ORDER BY id LIMIT 1))"
+                . ' FROM stocksRegularizaciont h JOIN modulo_incidenciat t ON t.id = h.idIncidencia WHERE h.id = (SELECT MAX(id) FROM stocksRegularizaciont)',
+            'documentos' => "SELECT GROUP_CONCAT(DISTINCT CONCAT(a.vista, ':', a.id_documento)) FROM stocksRegularizaciont h JOIN modulo_incidencia a ON a.num_incidencia = h.idIncidencia WHERE h.id = (SELECT MAX(id) FROM stocksRegularizaciont) AND a.id_documento IS NOT NULL",
+            'hoja' => 'SELECT MAX(id) FROM stocksRegularizaciont',
+            'cuantas' => 'SELECT COUNT(*) FROM modulo_incidenciat',
+        ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores']);
+        self::assertSame('Abierta|sin asignar|Contar la hoja nº ' . $peticion['consultas']['hoja'], $peticion['consultas']['incidencia']);
+        self::assertSame('hoja:' . $peticion['consultas']['hoja'], $peticion['consultas']['documentos']);
+    }
+
+    /** @comportamiento Dar la hoja por terminada o anularla resuelve su incidencia; el modal de la ficha, que nace contada, no abre ninguna. */
+    public function test_terminarOAnularLaHojaResuelveSuIncidencia(): void
+    {
+        $abierta = $this->ejecutar(['pulsado' => 'crearHojaConteo'], $this->producto('Kiwi', 5), true, [':p1'], []);
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5, 'stockFinal' => 2]]),
+            "UPDATE stocksRegularizaciont SET fechaInicio = '2026-11-27 09:00:00', fechaFinal = '2026-11-27 09:30:00' WHERE id = :h"];
+        $conIncidencia = array_merge($preparacion, [
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900001, 'Abierta', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (900001, NOW(), :usuario, 'mod_producto', 'hoja', :h, 'Contar', '{}', 'Abierta')",
+            'UPDATE stocksRegularizaciont SET idIncidencia = 900001 WHERE id = :h',
+        ]);
+        $estado = ['estado' => 'SELECT estado FROM modulo_incidenciat WHERE id = 900001'];
+        $terminar = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'], $conIncidencia, true, [], $estado);
+        $anular = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'], $conIncidencia, true, [], $estado);
+        $modal = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'], $this->producto('Kiwi', 5), true, [], [
+            'cuantas' => 'SELECT COUNT(*) FROM modulo_incidenciat',
+        ]);
+
+        self::assertTrue($abierta['respuesta']['ok'] ?? null, $abierta['errores']);
+        self::assertSame('Resuelta', $terminar['consultas']['estado'], $terminar['errores']);
+        self::assertSame('Resuelta', $anular['consultas']['estado'], $anular['errores']);
+        self::assertSame($modal['consultas']['cuantas'], (string) $this->db->query('SELECT COUNT(*) FROM modulo_incidenciat')->fetch_row()[0], 'El modal no abre incidencia del conteo ni de la diferencia sin aplicar');
+    }
+
+    /** @comportamiento Aplicar abre una incidencia por producto aplicado, con quien aplica, y el producto y la hoja como documentos. */
+    public function test_aplicarAbreUnaIncidenciaPorProducto(): void
+    {
+        $consultas = [
+            'incidencia' => "SELECT CONCAT(t.estado, '|', t.id_responsable) FROM stocksRegularizacion r JOIN modulo_incidenciat t ON t.id = r.idIncidencia WHERE r.idArticulo = :p1 AND r.idConteo IS NOT NULL",
+            'documentos' => "SELECT GROUP_CONCAT(DISTINCT CONCAT(a.vista, ':', a.id_documento) ORDER BY a.vista) FROM stocksRegularizacion r JOIN modulo_incidencia a ON a.num_incidencia = r.idIncidencia WHERE r.idArticulo = :p1 AND r.idConteo IS NOT NULL AND a.id_documento IS NOT NULL",
+            'producto' => 'SELECT :p1',
+            'hoja' => 'SELECT :h',
+        ];
+        $preparacion = [...$this->producto('Kiwi', 8), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])];
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Investigación'], $preparacion, true, [], $consultas);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Abierta|' . $this->idUsuario, $peticion['consultas']['incidencia']);
+        self::assertSame('hoja:' . $peticion['consultas']['hoja'] . ',producto:' . $peticion['consultas']['producto'], $peticion['consultas']['documentos']);
+    }
+
+    /** @comportamiento «Aplicar la hoja» abre una incidencia por cada producto que aplica y ninguna por el que salta; el modal, solo con el permiso. */
+    public function test_aplicarLaHojaYElModalAbrenSoloLasQueAplican(): void
+    {
+        $uno = ['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'];
+        $igual = ['stockActual' => 4, 'stockFinal' => 4, 'estado' => 'Contado'];
+        $consultas = ['incidencias' => 'SELECT COUNT(*) FROM stocksRegularizacion WHERE idIncidencia IS NOT NULL', 'nuevas' => 'SELECT COUNT(DISTINCT idIncidencia) FROM stocksRegularizacion WHERE idIncidencia IS NOT NULL'];
+        $hoja = $this->ejecutar(['pulsado' => 'aplicarHojaConteo', 'id' => ':h', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 4), ...$this->hoja('Contada', [':p1', ':p2'], [$uno, $igual])], true, [], $consultas);
+        $conPermiso = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'], $this->producto('Kiwi', 5), true, [], $consultas);
+        $sinPermiso = $this->ejecutar(['pulsado' => 'grabarRegularizacion', 'idarticulo' => ':p1', 'stockReal' => '8'],
+            [...$this->producto('Kiwi', 5), "UPDATE permisos SET permiso = 0 WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaProductos.php' AND accion = 'regularizar'"], true, [], $consultas);
+
+        self::assertSame('1', $hoja['consultas']['incidencias'], $hoja['errores']);
+        self::assertSame('1', $conPermiso['consultas']['incidencias'], $conPermiso['errores']);
+        self::assertSame('0', $sinPermiso['consultas']['incidencias']);
+    }
+
+    /** @comportamiento Si aplicar se rechaza no queda ninguna incidencia suelta. */
+    public function test_unaAplicacionRechazadaNoDejaIncidencia(): void
+    {
+        $ajuste = ['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'];
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 8), ...$this->hoja('Contada', [':p1'], [$ajuste]), $this->ajusteAntiguo()], true, [], ['cuantas' => 'SELECT COUNT(*) FROM modulo_incidencia WHERE dedonde = \'mod_producto\'']);
+
+        self::assertFalse($peticion['respuesta']['ok'] ?? false);
+        self::assertSame('0', $peticion['consultas']['cuantas']);
+    }
+
     /** La acción Anular es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción. */
     private function permisoAnular(int $valor): array
     {

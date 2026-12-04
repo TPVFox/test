@@ -156,6 +156,24 @@ final class NombresDocumentosIncidenciasIntegracionTest extends CasoIntegracion
         return (string) $this->db->query("SELECT $columna FROM $tabla WHERE id = $id")->fetch_row()[0];
     }
 
+    /**
+     * @comportamiento Los documentos del stock se nombran con lo que se reconoce: un producto, con su nombre, y una hoja
+     *   de conteo, con su número; los dos con su enlace y sin proveedor ni cliente.
+     */
+    public function test_elProductoYLaHojaDeConteoSeNombranConSuNombreYSuNumero(): void
+    {
+        $nombre = (string) $this->db->query("SELECT articulo_name FROM articulos WHERE idArticulo = {$this->idArticulo}")->fetch_row()[0];
+        $this->db->query("INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES (NOW(), {$this->siembra->tiendaPorDefecto()}, {$this->siembra->usuarioPorDefecto()}, 'A mano', 'En creación')");
+        $hoja = (int) $this->db->insert_id;
+        $incidencia = new \ClaseIncidencia($this->db);
+
+        self::assertSame('Producto ' . $nombre, $incidencia->nombreDocumento('mod_producto', 'producto', $this->idArticulo)['nombre']);
+        self::assertSame('modulos/mod_producto/producto.php?id=' . $this->idArticulo, $incidencia->nombreDocumento('mod_producto', 'producto', $this->idArticulo)['enlace']);
+        self::assertSame('Hoja de conteo nº ' . $hoja, $incidencia->nombreDocumento('mod_producto', 'hoja', $hoja)['nombre']);
+        self::assertSame('modulos/mod_producto/hojaConteo.php?id=' . $hoja, $incidencia->nombreDocumento('mod_producto', 'hoja', $hoja)['enlace']);
+        self::assertSame([], $incidencia->terceroDe('mod_producto', 'producto', $this->idArticulo));
+    }
+
     private function nombreProveedor(): string
     {
         return (string) $this->db->query("SELECT COALESCE(NULLIF(nombrecomercial, ''), razonsocial) FROM proveedores WHERE idProveedor = {$this->idProveedor}")->fetch_row()[0];
