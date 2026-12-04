@@ -341,4 +341,32 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertSame('Activo', $fila['estado']);
         self::assertEquals(0.0, (float) $fila['anulado']);
     }
+
+    /** @comportamiento El consumo interno, con su cliente definido en los parámetros del módulo, documenta a coste 0; si el cliente es Especial, se rechaza. */
+    public function test_elConsumoInternoVaACosteCeroConSuClienteDefinido(): void
+    {
+        $normal = $this->siembra->cliente('Consumo interno');
+        $this->db->query("UPDATE clientes SET estado = 'Activo' WHERE idClientes = {$normal}");
+        $fichero = sys_get_temp_dir() . '/parametros-consumo-' . bin2hex(random_bytes(3)) . '.xml';
+        file_put_contents($fichero, "<parametros><configuracion><consumo_interno>{$normal}</consumo_interno></configuracion></parametros>");
+        $this->hojas->ficheroParametros = $fichero;
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], 'consumo', 0, 'Comida del personal', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $fila = $this->fila($id);
+        self::assertSame('V', $fila['tipoTemporal']);
+        $lineas = json_decode((string) $this->db->query("SELECT Productos FROM albcliltemporales WHERE id = {$fila['idTemporal']}")->fetch_row()[0], true);
+        self::assertEquals(2.0, $lineas[0]['ncant'], 'Lo que falta, en un cliente, sale como una venta');
+        self::assertEquals(0.0, $lineas[0]['pvpSiva']);
+        self::assertEquals(0.0, $lineas[0]['importe']);
+        self::assertEquals(10.0, $this->stock());
+
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$normal}");
+        $otro = $this->aplicado(-1.0, '2026-11-28');
+        $rechazado = $this->hojas->documentar([$otro], 'consumo', 0, 'x', $this->usuario, $this->tienda);
+        self::assertFalse($rechazado['ok'] ?? true, 'El cliente del consumo interno no puede ser Especial');
+        unlink($fichero);
+    }
 }
