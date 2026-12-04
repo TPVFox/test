@@ -1,0 +1,122 @@
+<?php
+
+/**
+ * La pantalla de la configuración de la hoja de conteo del local (`TQB/CC-2026-013`): la lista de hojas la ofrece solo con
+ * el permiso de configurar; la pantalla, sin el permiso, no se pinta, y con él no enseña el token guardado; guardar pide
+ * el testigo de la pantalla.
+ *
+ * Cada una se pinta en un PHP aparte, desde la carpeta del módulo, con la sesión del usuario de pruebas y una transacción
+ * en su conexión que no se confirma.
+ */
+
+declare(strict_types=1);
+
+namespace TPVFox\Test\Integration\ModProducto;
+
+use TPVFox\Test\CasoIntegracion;
+use TPVFox\Test\Siembra\Siembra;
+
+final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
+{
+    private int $idUsuario;
+
+    private int $idTienda;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $siembra = new Siembra($this->db);
+        $this->idUsuario = $siembra->usuarioPorDefecto();
+        $this->idTienda = $siembra->tiendaPorDefecto();
+    }
+
+    /** @return list<string> El permiso de configurar y una configuración guardada con token. */
+    private function preparacion(bool $puedeConfigurar): array
+    {
+        return [
+            'UPDATE permisos SET permiso = ' . ($puedeConfigurar ? 1 : 0) . " WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Configurar'",
+            "DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'",
+            "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"imagenes_url\":\"https://web.ejemplo/index.php\",\"imagenes_token\":\"secreto-de-prueba\",\"reserva_conteo_minutos\":\"10\",\"consumo_interno\":\"0\"}', NOW())",
+        ];
+    }
+
+    /** @comportamiento La lista de hojas ofrece «Configuración» solo con el permiso de configurar. */
+    public function test_laListaOfreceConfiguracionSoloConElPermiso(): void
+    {
+        $con = $this->pintar('ListaArticulosRegularizacion.php', $this->preparacion(true));
+        $sin = $this->pintar('ListaArticulosRegularizacion.php', $this->preparacion(false));
+
+        self::assertStringContainsString('ConfiguracionConteo.php', $con['html'], $con['errores']);
+        self::assertStringNotContainsString('ConfiguracionConteo.php', $sin['html'], $sin['errores']);
+    }
+
+    /** @comportamiento Sin el permiso la pantalla no se pinta; con él, dice que hay token sin enseñarlo. */
+    public function test_laPantallaPideElPermisoYNoEnsenaElToken(): void
+    {
+        $sin = $this->pintar('ConfiguracionConteo.php', $this->preparacion(false));
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true));
+
+        self::assertStringNotContainsString('formConfiguracionConteo', $sin['html']);
+        self::assertStringContainsString('formConfiguracionConteo', $con['html'], $con['errores']);
+        self::assertStringContainsString('https://web.ejemplo/index.php', $con['html']);
+        self::assertStringContainsString('Hay un token guardado', $con['html']);
+        self::assertStringNotContainsString('secreto-de-prueba', $con['html'] . $con['errores']);
+    }
+
+    /** @comportamiento Guardar desde la pantalla, con su testigo, guarda; sin el testigo, no guarda nada. */
+    public function test_guardarPideElTestigo(): void
+    {
+        $formulario = ['accion' => 'guardar', 'imagenes_url' => 'https://otra.ejemplo/index.php', 'imagenes_token' => '', 'reserva_conteo_minutos' => '20', 'consumo_interno' => '0'];
+
+        $sinTestigo = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true), $formulario + ['testigo' => 'inventado']);
+        $conTestigo = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true), $formulario, true);
+
+        self::assertSame('https://web.ejemplo/index.php', $sinTestigo['guardada']['imagenes_url'] ?? null, $sinTestigo['errores']);
+        self::assertSame('https://otra.ejemplo/index.php', $conTestigo['guardada']['imagenes_url'] ?? null, $conTestigo['errores']);
+        self::assertSame('20', (string) ($conTestigo['guardada']['reserva_conteo_minutos'] ?? ''));
+        self::assertSame('secreto-de-prueba', $conTestigo['guardada']['imagenes_token'] ?? null, 'El token vacío conserva el guardado');
+        self::assertStringNotContainsString('secreto-de-prueba', $conTestigo['html']);
+    }
+
+    /**
+     * Pinta una pantalla del módulo en un PHP aparte, con lo preparado; con formulario, lo envía, con el testigo de la
+     * pantalla si se pide. Devuelve también la configuración guardada al terminar.
+     *
+     * @param list<string> $preparacion
+     * @param array<string, string> $formulario
+     * @return array{html: string, errores: string, guardada: array<string, mixed>|null}
+     */
+    private function pintar(string $fichero, array $preparacion, array $formulario = [], bool $conTestigo = false): array
+    {
+        $sesion = [
+            'estadoTpv' => 'Correcto',
+            'usuarioTpv' => ['id' => $this->idUsuario, 'group_id' => 1, 'login' => 'pruebas', 'nombre' => 'Usuario de pruebas'],
+            'tiendaTpv' => ['idTienda' => $this->idTienda, 'razonsocial' => 'Tienda de pruebas'],
+        ];
+        $guion = '$_SESSION = ' . var_export($sesion, true) . ';'
+            . ' $_SERVER["DOCUMENT_ROOT"] = ""; $_SERVER["PHP_SELF"] = $_SERVER["REQUEST_URI"] = ' . var_export("/TPVFox/modulos/mod_producto/{$fichero}", true) . ';'
+            . ' chdir(' . var_export(RUTA_TPVFOX . '/modulos/mod_producto', true) . ');'
+            . ' require "./../../inicial.php";'
+            . ' $BDTpv->begin_transaction();'
+            . ' require_once $RutaServidor . $HostNombre . "/modulos/claseModeloP.php";'
+            . ' ModeloP::usarConexion($BDTpv);'
+            . ' new ClasePermisos($Usuario, $BDTpv);'
+            . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_producto\'");'
+            . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"];'
+            . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids)); }'
+            . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);'
+            . ' $_POST = ' . var_export($formulario, true) . ';'
+            . ($conTestigo ? ' include_once $URLCom . "/clases/ClaseTestigo.php"; $_POST["testigo"] = (new ClaseTestigo())->crear("conteo_configuracion");' : '')
+            . ' register_shutdown_function(function () use ($BDTpv) { $fila = $BDTpv->query("SELECT configuracion FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = \'mod_producto_conteo\'")->fetch_row();'
+            . ' echo "\n@@GUARDADA@@" . ($fila ? $fila[0] : "null"); });'
+            . ' include ' . var_export($fichero, true) . ';';
+
+        $errores = (string) tempnam(sys_get_temp_dir(), 'confconteo');
+        exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=stderr -d log_errors=0 -r ' . escapeshellarg($guion) . ' 2>' . escapeshellarg($errores), $salida);
+        [$html, $guardada] = array_pad(explode('@@GUARDADA@@', implode("\n", $salida), 2), 2, 'null');
+        $pintada = ['html' => trim($html), 'errores' => (string) file_get_contents($errores), 'guardada' => json_decode(trim($guardada), true)];
+        unlink($errores);
+
+        return $pintada;
+    }
+}

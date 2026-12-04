@@ -35,6 +35,8 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         $this->tienda = $this->siembra->tiendaPorDefecto();
         $this->usuario = $this->siembra->usuarioPorDefecto();
         $this->otro = $this->usuario + 1000;
+        // Sin configuración guardada del local, dentro de la transacción del caso
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'");
         $this->hojas = new \ClaseHojasConteo();
     }
 
@@ -372,12 +374,11 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         self::assertSame('Sin contar', $this->linea($reservada)['estado']);
     }
 
-    /** Un fichero de parámetros con las imágenes configuradas. */
+    /** La configuración del local con las imágenes configuradas. */
     private function conImagenes(): void
     {
-        $fichero = sys_get_temp_dir() . '/parametros-imagenes-' . bin2hex(random_bytes(3)) . '.xml';
-        file_put_contents($fichero, '<parametros><configuracion><imagenes_web><url>https://web.ejemplo/index.php</url><token>token-de-prueba</token></imagenes_web></configuracion></parametros>');
-        $this->hojas->ficheroParametros = $fichero;
+        $respuesta = $this->hojas->guardarConfiguracionConteo(['imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0']);
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
     }
 
     private function productoConEan(string $nombre, string $ean): int
