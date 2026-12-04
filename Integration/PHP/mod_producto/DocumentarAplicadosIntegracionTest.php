@@ -241,4 +241,33 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(10.0, $this->stock());
         self::assertSame(0, (int) $this->db->query("SELECT COUNT(*) FROM albprot WHERE idProveedor = {$this->especial}")->fetch_row()[0]);
     }
+
+    /** Un temporal de compras de un proveedor normal con una línea de un producto, para guardarlo como un albarán cualquiera. */
+    private function temporalNormalCon(int $articulo): int
+    {
+        $proveedor = $this->siembra->proveedor('Proveedor normal');
+        $linea = [['idArticulo' => $articulo, 'cref' => 'x', 'ccodbar' => '', 'cdetalle' => 'Producto', 'ncant' => 1, 'nunidades' => 1, 'ultimoCoste' => 2.0,
+            'importe' => 2.0, 'iva' => 10, 'estado' => 'Activo', 'ref_prov' => '', 'idpedpro' => 0]];
+        $this->db->query("INSERT INTO albproltemporales (Su_numero, estadoAlbPro, idTienda, idUsuario, Fecha, idProveedor, Productos, Pedidos) VALUES ('', 'Nuevo', {$this->tienda}, {$this->usuario}, '2026-11-30 00:00:00', {$proveedor}, '"
+            . $this->db->real_escape_string(json_encode($linea)) . "', '[]')");
+
+        return (int) $this->db->insert_id;
+    }
+
+    /** @comportamiento Guardar un albarán con un producto que tiene un aplicado abierto lo avisa; sin aplicado, no avisa; y el stock sigue lo que dice el albarán. */
+    public function test_guardarUnAlbaranConUnAplicadoAbiertoAvisa(): void
+    {
+        $this->aplicado(-2.0);
+        $sinAplicado = $this->siembra->articulo('Sin aplicado', ['iva' => 10]);
+        $this->siembra->existenciaRegistrada($sinAplicado, 1.0);
+
+        unset($_SESSION['avisoAplicados']);
+        $this->guardar($this->temporalNormalCon($sinAplicado));
+        $sinAviso = $_SESSION['avisoAplicados'] ?? null;
+        $this->guardar($this->temporalNormalCon($this->articulo));
+
+        self::assertNull($sinAviso);
+        self::assertStringContainsString('Costilla', (string) ($_SESSION['avisoAplicados'] ?? ''));
+        self::assertEquals(11.0, $this->stock(), 'El albarán suma 1 y el aplicado sigue abierto: el aviso es para anularlo');
+    }
 }
