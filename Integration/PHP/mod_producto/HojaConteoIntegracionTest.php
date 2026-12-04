@@ -933,6 +933,23 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('0', $sinPermiso['consultas']['incidencias']);
     }
 
+    /** @comportamiento La hoja enseña el botón de sus incidencias solo si tiene alguna, y la tarea las lista. */
+    public function test_laHojaEnseñaSusIncidencias(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])];
+        $conIncidencia = array_merge($preparacion, [
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900002, 'Abierta', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (900002, NOW(), :usuario, 'mod_producto', 'hoja', :h, 'Contar la hoja', '{}', '0')",
+        ]);
+        $sin = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h']);
+        $con = $this->pintar('hojaConteo.php', $conIncidencia, ['id' => ':h']);
+        $lista = $this->ejecutar(['pulsado' => 'abrirIncidenciasAdjuntas', 'id' => ':h'], $conIncidencia);
+
+        self::assertStringNotContainsString('abrirIncidenciasHojaConteo', $sin);
+        self::assertStringContainsString('abrirIncidenciasHojaConteo', $con);
+        self::assertStringContainsString('900002', (string) ($lista['respuesta']['html'] ?? ''), $lista['errores']);
+    }
+
     /** @comportamiento Si aplicar se rechaza no queda ninguna incidencia suelta. */
     public function test_unaAplicacionRechazadaNoDejaIncidencia(): void
     {
