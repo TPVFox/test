@@ -44,12 +44,19 @@ function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
     window: { location: { href: '' }, open: jest.fn() },
     console: { log() {} },
   });
-  pagina.responder = (respuesta, indice = pagina.peticiones.length - 1) => pagina.peticiones[indice].success(JSON.stringify(respuesta));
-  pagina.ordenes = () => pagina.peticiones.map((p) => p.data.pulsado);
+  // La imagen se pide aparte, al enseñar cada tarjeta: las demás peticiones van sin ella
+  pagina.llamadas = () => pagina.peticiones.filter((p) => p.data.pulsado !== 'imagenConteoMovil');
+  pagina.imagenes = () => pagina.peticiones.filter((p) => p.data.pulsado === 'imagenConteoMovil');
+  pagina.valores = valores;
+  pagina.responder = (respuesta, indice = pagina.llamadas().length - 1) => pagina.llamadas()[indice].success(JSON.stringify(respuesta));
+  pagina.ordenes = () => pagina.llamadas().map((p) => p.data.pulsado);
   // Abre la tarjeta con un producto, como al pedir el siguiente
   pagina.abrir = (linea = LINEA) => {
+    const anotado = valores.cantidadMovil;
     pagina.contexto.siguienteConteoMovil(5);
     pagina.responder({ ok: true, linea });
+    // Pintar la tarjeta deja la caja vacía: lo anotado lo escribe la persona después
+    if (anotado !== undefined) { valores.cantidadMovil = anotado; }
   };
   return pagina;
 }
@@ -61,7 +68,7 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     pagina.abrir();
 
-    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'siguienteConteoMovil', id: 5 });
+    expect(pagina.llamadas()[0].data).toEqual({ pulsado: 'siguienteConteoMovil', id: 5 });
     expect(JSON.stringify(pagina.html)).toContain('Tomate');
   });
 
@@ -69,11 +76,11 @@ describe('la tarjeta de contar desde el móvil', () => {
   test('con el campo vacío no guarda', () => {
     const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '  ' } });
     pagina.abrir();
-    const antes = pagina.peticiones.length;
+    const antes = pagina.llamadas().length;
 
     pagina.contexto.guardarConteoMovil(false);
 
-    expect(pagina.peticiones.length).toBe(antes);
+    expect(pagina.llamadas().length).toBe(antes);
     expect(pagina.avisos.length).toBe(1);
   });
 
@@ -85,7 +92,7 @@ describe('la tarjeta de contar desde el móvil', () => {
     pagina.contexto.guardarConteoMovil(false);
     pagina.responder({ ok: true });
 
-    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '8', confirmar: 0 });
+    expect(pagina.llamadas()[1].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '8', confirmar: 0 });
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'guardarConteoMovil', 'siguienteConteoMovil']);
   });
 
@@ -96,8 +103,8 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     pagina.contexto.noQuedaConteoMovil();
 
-    expect(pagina.peticiones[1].data.cantidad).toBe('0');
-    expect(pagina.peticiones[1].data.pulsado).toBe('guardarConteoMovil');
+    expect(pagina.llamadas()[1].data.cantidad).toBe('0');
+    expect(pagina.llamadas()[1].data.pulsado).toBe('guardarConteoMovil');
   });
 
   /** @comportamiento Deslizar a la izquierda salta el producto y pide el siguiente. */
@@ -108,7 +115,7 @@ describe('la tarjeta de contar desde el móvil', () => {
     pagina.contexto.deslizarConteoMovil(-120);
     pagina.responder({ ok: true });
 
-    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'saltarConteoMovil', id: 5, idLinea: 31 });
+    expect(pagina.llamadas()[1].data).toEqual({ pulsado: 'saltarConteoMovil', id: 5, idLinea: 31 });
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil', 'siguienteConteoMovil']);
   });
 
@@ -118,13 +125,13 @@ describe('la tarjeta de contar desde el móvil', () => {
     pagina.abrir();
     pagina.contexto.deslizarConteoMovil(-120);
     pagina.responder({ ok: true });
-    pagina.responder({ ok: true, linea: { id: 32, idArticulo: 10, articulo_name: 'Lechuga', codBarras: '' } }, 2);
-    const antes = pagina.peticiones.length;
+    pagina.responder({ ok: true, linea: { id: 32, idArticulo: 10, articulo_name: 'Lechuga', codBarras: '' } });
+    const antes = pagina.llamadas().length;
 
     pagina.contexto.deslizarConteoMovil(120);
 
-    expect(pagina.peticiones.length).toBe(antes);
-    expect(pagina.html.tarjetaMovil ?? JSON.stringify(pagina.html)).toContain('Tomate');
+    expect(pagina.llamadas().length).toBe(antes);
+    expect(pagina.html.nombreMovil).toBe('Tomate');
   });
 
   /** @comportamiento Ningún gesto guarda: un deslizamiento corto no hace nada y ninguno envía lo contado. */
@@ -136,8 +143,7 @@ describe('la tarjeta de contar desde el móvil', () => {
     pagina.contexto.deslizarConteoMovil(-120);
     pagina.contexto.deslizarConteoMovil(120);
 
-    expect(pagina.ordenes()).not.toContain('guardarConteoMovil');
-    expect(pagina.peticiones.length).toBe(2);
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
   });
 
   /** @comportamiento Si el producto ya constaba, el aviso enseña quién, cuándo y cuánto; al confirmar se reenvía confirmado. */
@@ -151,7 +157,7 @@ describe('la tarjeta de contar desde el móvil', () => {
     expect(pagina.contexto.confirm).toHaveBeenCalledTimes(1);
     expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('Ana');
     expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('5');
-    expect(pagina.peticiones[2].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '6', confirmar: 1 });
+    expect(pagina.llamadas()[2].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '6', confirmar: 1 });
   });
 
   /** @comportamiento Si no se confirma el aviso, no se reenvía nada. */
@@ -162,7 +168,7 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     pagina.responder({ ok: false, yaConstaba: { quien: 'Ana', cuando: '2026-12-04 10:15:00', cantidad: 5 } });
 
-    expect(pagina.peticiones.length).toBe(2);
+    expect(pagina.llamadas().length).toBe(2);
   });
 
   /** @comportamiento La imagen se pide aparte y, si no hay, la tarjeta funciona igual. */
@@ -170,11 +176,12 @@ describe('la tarjeta de contar desde el móvil', () => {
     const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
     pagina.abrir();
 
-    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'imagenConteoMovil', idArticulo: 9 });
-    pagina.responder({ ok: true, imagen: '' });
+    expect(pagina.imagenes()[0].data).toEqual({ pulsado: 'imagenConteoMovil', idArticulo: 9 });
+    pagina.imagenes()[0].success(JSON.stringify({ ok: true, imagen: '' }));
     pagina.contexto.guardarConteoMovil(false);
 
-    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'imagenConteoMovil', 'guardarConteoMovil']);
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'guardarConteoMovil']);
+    expect(pagina.html['imagenMovil@src']).toBeUndefined();
   });
 
   /** @comportamiento Cuando no quedan productos, lo dice y no pide más. */
@@ -185,6 +192,6 @@ describe('la tarjeta de contar desde el móvil', () => {
     pagina.responder({ ok: true, linea: null });
 
     expect(JSON.stringify(pagina.html)).toContain('No quedan');
-    expect(pagina.peticiones.length).toBe(1);
+    expect(pagina.llamadas().length).toBe(1);
   });
 });

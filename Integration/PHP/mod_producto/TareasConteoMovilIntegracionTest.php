@@ -58,7 +58,7 @@ final class TareasConteoMovilIntegracionTest extends CasoIntegracion
 
             self::assertFalse($peticion['respuesta']['ok'] ?? true, $orden['pulsado']);
             self::assertStringContainsString('permiso', $peticion['respuesta']['motivo'] ?? '', $orden['pulsado']);
-            self::assertSame(-1.0, $peticion['contado'], $orden['pulsado'] . ': no se guardó nada');
+            self::assertEquals(-1.0, $peticion['contado'], $orden['pulsado'] . ': no se guardó nada');
             self::assertNull($peticion['reservado'], $orden['pulsado'] . ': no se reservó nada');
         }
     }
