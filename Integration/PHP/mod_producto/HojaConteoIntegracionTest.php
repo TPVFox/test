@@ -454,8 +454,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un ajuste antiguo se borra con su acción: queda «Borrado», sin quitar la fila. Uno que es
-     *   de una hoja no se borra así, y sin la acción se rechaza.
+     * @comportamiento Un ajuste antiguo se borra con su acción: se anula entero, con lo escrito, y se deshace su
+     *   efecto en el stock, sin quitar la fila. Uno que es de una hoja no se borra así, y sin la acción se rechaza.
      */
     public function test_borrarUnAjusteAntiguoLoDejaBorrado(): void
     {
@@ -463,21 +463,23 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         $permiso = fn (int $valor) => ["DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Borrar'",
             "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', 'Borrar', {$valor})"];
         $preparacion = [...$this->producto('Kiwi', 5), $this->ajusteAntiguo(), ...$this->hoja('En creación', [':p1'])];
-        $consultas = ['ajuste' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1', 'deHoja' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2'];
+        $consultas = ['ajuste' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1', 'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1', 'deHoja' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2'];
 
-        $bien = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
-        $deHoja = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l2'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
-        $sinPermiso = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1'], [...$preparacion, ...$permiso(0)], true, [], $consultas);
+        $bien = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1', 'texto' => 'Se regularizó dos veces'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
+        $deHoja = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l2', 'texto' => 'x'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
+        $sinPermiso = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1', 'texto' => 'x'], [...$preparacion, ...$permiso(0)], true, [], $consultas);
         $preparacion = [...$preparacion, ...$permiso(1)];
         $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
 
         self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
-        self::assertSame('Borrado', $bien['consultas']['ajuste']);
+        self::assertSame('Anulado', $bien['consultas']['ajuste']);
+        self::assertEquals(6.0, $bien['consultas']['stock']);
         self::assertFalse($deHoja['respuesta']['ok'] ?? null);
         self::assertSame('Sin contar', $deHoja['consultas']['deHoja']);
         self::assertFalse($sinPermiso['respuesta']['ok'] ?? null);
         self::assertStringContainsString('permiso', $sinPermiso['respuesta']['motivo'] ?? '');
         self::assertSame('Activo', $sinPermiso['consultas']['ajuste']);
+        self::assertEquals(5.0, $sinPermiso['consultas']['stock']);
         self::assertStringContainsString('borrarAjusteAntiguo(', $pantalla);
     }
 
@@ -948,6 +950,80 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('abrirIncidenciasHojaConteo', $sin);
         self::assertStringContainsString('abrirIncidenciasHojaConteo', $con);
         self::assertStringContainsString('900002', (string) ($lista['respuesta']['html'] ?? ''), $lista['errores']);
+    }
+
+    /** Un aplicado abierto de -5 con su incidencia, sobre un producto con stock 3, y el permiso de anular. */
+    private function aplicadoAbierto(): array
+    {
+        return [...$this->producto('Kiwi', 3), ...$this->permisoAnular(1),
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900003, 'Abierta', :usuario, :usuario, NOW(), 'mod_producto', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (900003, NOW(), :usuario, 'mod_producto', 'producto', :p1, 'Averiguar', '{}', '0')",
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idIncidencia) VALUES (:p1, :tienda, NOW(), 8, -5, 3, :usuario, 'Activo', 'Directo', 900003)"];
+    }
+
+    private function consultasAnular(): array
+    {
+        return ['estado' => 'SELECT estado FROM stocksRegularizacion WHERE idIncidencia = 900003', 'anulado' => 'SELECT anulado FROM stocksRegularizacion WHERE idIncidencia = 900003',
+            'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1', 'incidencia' => 'SELECT estado FROM modulo_incidenciat WHERE id = 900003',
+            'texto' => 'SELECT resolucion FROM stocksRegularizacion WHERE idIncidencia = 900003',
+            'id' => 'SELECT id FROM stocksRegularizacion WHERE idIncidencia = 900003', 'suma' => 'SELECT COALESCE(SUM(stockModif - anulado), 0) FROM stocksRegularizacion WHERE idArticulo = :p1 AND estado = \'Activo\' AND idstocksRegularizaciont IS NULL'];
+    }
+
+    /** @comportamiento Anular un aplicado entero suma al stock lo que se había quitado, lo deja «Anulado» y resuelve su incidencia con lo escrito. */
+    public function test_anularUnAplicadoEnteroDeshaceLaDiferencia(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '', 'texto' => 'Faltaba el albarán'], $this->aplicadoAbierto(), true, [], $this->consultasAnular());
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Anulado', $peticion['consultas']['estado']);
+        self::assertEquals(8.0, $peticion['consultas']['stock']);
+        self::assertEquals(0.0, $peticion['consultas']['suma']);
+        self::assertSame('Resuelta', $peticion['consultas']['incidencia']);
+        self::assertStringContainsString('Faltaba el albarán', $peticion['consultas']['texto']);
+    }
+
+    /** @comportamiento Anular en parte deshace solo esas unidades: el aplicado sigue abierto con lo que queda, y su incidencia, abierta. */
+    public function test_anularUnAplicadoEnParteDejaLoQueQueda(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '-2', 'texto' => 'Esas dos eran un albarán'], $this->aplicadoAbierto(), true, [], $this->consultasAnular());
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Activo', $peticion['consultas']['estado']);
+        self::assertEquals(-2.0, $peticion['consultas']['anulado']);
+        self::assertEquals(5.0, $peticion['consultas']['stock']);
+        self::assertEquals(-3.0, $peticion['consultas']['suma']);
+        self::assertSame('Abierta', $peticion['consultas']['incidencia']);
+    }
+
+    /** @comportamiento Anular se rechaza sin cambiar nada: sin texto, de más, con otro signo, sin permiso o sin sesión. */
+    public function test_anularSeRechazaSinCambiarNada(): void
+    {
+        $casos = [
+            'sin texto' => [['unidades' => '', 'texto' => ' '], $this->aplicadoAbierto(), true],
+            'de más' => [['unidades' => '-6', 'texto' => 'x'], $this->aplicadoAbierto(), true],
+            'otro signo' => [['unidades' => '2', 'texto' => 'x'], $this->aplicadoAbierto(), true],
+            'sin número' => [['unidades' => 'dos', 'texto' => 'x'], $this->aplicadoAbierto(), true],
+            'sin permiso' => [['unidades' => '', 'texto' => 'x'], [...$this->aplicadoAbierto(), ...$this->permisoAnular(0)], true],
+            'sin sesión' => [['unidades' => '', 'texto' => 'x'], $this->aplicadoAbierto(), false],
+        ];
+        foreach ($casos as $nombre => [$formulario, $preparacion, $sesion]) {
+            $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1'] + $formulario, $preparacion, $sesion, [], $this->consultasAnular());
+            self::assertNotTrue($peticion['respuesta']['ok'] ?? null, $nombre);
+            self::assertSame('Activo', $peticion['consultas']['estado'] ?? 'Activo', $nombre);
+            self::assertEquals(3.0, $peticion['consultas']['stock'] ?? 3.0, $nombre);
+            self::assertSame('Abierta', $peticion['consultas']['incidencia'] ?? 'Abierta', $nombre);
+        }
+    }
+
+    /** @comportamiento Un aplicado ya anulado no se anula otra vez: la doble pulsación no deshace dos veces la diferencia. */
+    public function test_unAplicadoYaAnuladoNoSeAnulaOtraVez(): void
+    {
+        $yaAnulado = [...$this->aplicadoAbierto(), "UPDATE stocksRegularizacion SET estado = 'Anulado', anulado = -5 WHERE idIncidencia = 900003"];
+        $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '', 'texto' => 'otra vez'], $yaAnulado, true, [], $this->consultasAnular());
+
+        self::assertFalse($peticion['respuesta']['ok'] ?? null);
+        self::assertEquals(3.0, $peticion['consultas']['stock']);
+        self::assertSame('Abierta', $peticion['consultas']['incidencia']);
     }
 
     /** @comportamiento Si aplicar se rechaza no queda ninguna incidencia suelta. */

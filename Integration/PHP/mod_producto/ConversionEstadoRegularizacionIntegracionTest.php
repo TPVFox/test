@@ -92,7 +92,8 @@ final class ConversionEstadoRegularizacionIntegracionTest extends CasoIntegracio
 
     /**
      * @comportamiento Las regularizaciones que ya había conservan su estado al convertirlo: la de 1 pasa a
-     *   «Activo» y la de 2 a «Borrado», con el resto de sus valores igual. Convertir otra vez no cambia nada.
+     *   «Activo» y la de 2 —un ajuste sin hoja que se dejó borrado— a «Anulado», con el resto de sus valores igual.
+     *   Convertir otra vez no cambia nada.
      */
     public function test_T2_laConversionPasaElUnoAActivoYElDosABorradoYSePuedeRepetir(): void
     {
@@ -107,7 +108,7 @@ final class ConversionEstadoRegularizacionIntegracionTest extends CasoIntegracio
             }
 
             self::assertSame(array_merge($deUno, ['estado' => 'Activo']), $this->fila((int) $deUno['id']), "Vez {$vez}");
-            self::assertSame(array_merge($deDos, ['estado' => 'Borrado']), $this->fila((int) $deDos['id']), "Vez {$vez}");
+            self::assertSame(array_merge($deDos, ['estado' => 'Anulado']), $this->fila((int) $deDos['id']), "Vez {$vez}");
         }
     }
 

@@ -19,7 +19,7 @@ const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_produc
 const ACCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/js/AccionesDirectas.js');
 
 /** Una hoja de prueba: `valores` da el valor de cada caja por su id, y `marcadas`, las casillas marcadas. */
-function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true } = {}) {
+function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuestas = [] } = {}) {
   const pagina = { peticiones: [], html: {} };
   const envoltorio = (id) => new Proxy({}, {
     get: (_, metodo) => {
@@ -45,6 +45,7 @@ function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true } = {}) {
     document: {},
     alert: jest.fn(),
     confirm: jest.fn(() => confirmar),
+    prompt: jest.fn(() => (respuestas.length ? respuestas.shift() : null)),
     abrirModal: jest.fn(),
     cerrarPopUp: jest.fn(),
     focusAlLanzarModal: jest.fn(),
@@ -422,17 +423,31 @@ describe('las opciones generales de la lista de hojas', () => {
 });
 
 describe('los ajustes antiguos de la lista de hojas', () => {
-  /** @comportamiento Borrar un ajuste pide confirmación; confirmado, manda la orden y recarga. */
-  test('borrar con confirmación', () => {
-    const confirmado = hojaDePrueba();
-    const cancelado = hojaDePrueba({ confirmar: false });
+  /** @comportamiento Borrar un ajuste es anularlo: pide qué pasó; con ello, manda la orden y recarga. */
+  test('borrar pidiendo qué pasó', () => {
+    const escrito = hojaDePrueba({ respuestas: ['Se regularizó dos veces'] });
+    const cancelado = hojaDePrueba();
 
-    confirmado.contexto.borrarAjusteAntiguo(31);
-    confirmado.responder({ ok: true });
+    escrito.contexto.borrarAjusteAntiguo(31);
+    escrito.responder({ ok: true });
     cancelado.contexto.borrarAjusteAntiguo(31);
 
-    expect(confirmado.peticion()).toEqual({ pulsado: 'borrarAjusteAntiguo', idLinea: 31 });
-    expect(confirmado.contexto.location.reload).toHaveBeenCalled();
+    expect(escrito.peticion()).toEqual({ pulsado: 'borrarAjusteAntiguo', idLinea: 31, texto: 'Se regularizó dos veces' });
+    expect(escrito.contexto.location.reload).toHaveBeenCalled();
     expect(cancelado.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Anular un aplicado pide las unidades y qué pasó; sin lo segundo, no manda nada. */
+  test('anular pidiendo unidades y qué pasó', () => {
+    const anulado = hojaDePrueba({ respuestas: ['-2', 'Faltaba el albarán'] });
+    const sinTexto = hojaDePrueba({ respuestas: ['-2', null] });
+
+    anulado.contexto.anularAplicado(31, -5);
+    anulado.responder({ ok: true });
+    sinTexto.contexto.anularAplicado(31, -5);
+
+    expect(anulado.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 31, unidades: '-2', texto: 'Faltaba el albarán' });
+    expect(anulado.contexto.location.reload).toHaveBeenCalled();
+    expect(sinTexto.peticiones).toHaveLength(0);
   });
 });
