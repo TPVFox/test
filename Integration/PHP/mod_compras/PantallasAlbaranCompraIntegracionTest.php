@@ -379,6 +379,27 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Al modificar un albarán guardado que tiene incidencias, la pantalla avisa de que documentar
+     *   aplicados de conteo desaparecería con él (TQB/CC-2026-011, FM-142); sin incidencias, no avisa.
+     */
+    public function test_modificarUnAlbaranConIncidenciasAvisa(): void
+    {
+        $sin = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], $this->albaranGuardado());
+        $con = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], array_merge($this->albaranGuardado(), [
+            "INSERT INTO modulo_incidenciat (estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ('Abierta', :usuario, :usuario, NOW(), 'mod_compras', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), :usuario, 'mod_compras', 'albaran', :alb1, 'Revisar', '{}', '0')",
+        ]));
+        $enVer = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'ver'], array_merge($this->albaranGuardado(), [
+            "INSERT INTO modulo_incidenciat (estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ('Abierta', :usuario, :usuario, NOW(), 'mod_compras', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), :usuario, 'mod_compras', 'albaran', :alb1, 'Revisar', '{}', '0')",
+        ]));
+
+        self::assertStringNotContainsString('tiene incidencias. Si documenta aplicados', $sin['html']);
+        self::assertStringContainsString('Este albarán tiene incidencias. Si documenta aplicados de conteo', $con['html']);
+        self::assertStringNotContainsString('tiene incidencias. Si documenta aplicados', $enVer['html'], 'Solo al modificar, no al ver');
+    }
+
+    /**
      * Un proveedor con un pedido por estado —el primero, el 901— y un temporal de albarán que los lleva.
      *
      * @param list<string> $estados

@@ -160,6 +160,24 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertCount(2, $this->lineasDelTemporal($temporal));
     }
 
+    /** @comportamiento Con el albarán del Especial de ese día ya facturado no se toca: se crea un temporal nuevo, sin albarán, del mismo día. */
+    public function test_conElAlbaranDelDiaFacturadoSeCreaOtro(): void
+    {
+        $facturado = $this->siembra->entradaProveedor($this->articulo, 1.0, '2026-11-27', ['idProveedor' => $this->especial, 'coste' => 2.0]);
+        $this->db->query("UPDATE albprot SET estado = 'Facturado' WHERE id = {$facturado}");
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Faltaba', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        $fila = $this->db->query("SELECT Numalbpro, DATE(Fecha) FROM albproltemporales WHERE id = {$temporal}")->fetch_row();
+        self::assertSame(0, (int) $fila[0], 'No abre el albarán facturado');
+        self::assertSame('2026-11-27', $fila[1], 'Con la fecha del conteo');
+        self::assertCount(1, $this->lineasDelTemporal($temporal), 'Solo la línea del aplicado, no las del facturado');
+        self::assertSame('Facturado', $this->db->query("SELECT estado FROM albprot WHERE id = {$facturado}")->fetch_row()[0]);
+    }
+
     /** @comportamiento Quitar la línea del temporal deja el aplicado abierto y se puede anular; guardar sin ella no lo documenta. */
     public function test_quitarLaLineaDejaElAplicadoComoEstaba(): void
     {
