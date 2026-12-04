@@ -82,7 +82,7 @@ describe('enviar una incidencia', () => {
     desdeElListado.contexto.enviarIncidencia();
     desdeElListado.peticion.success('{"id":12}');
 
-    const desdeLaFicha = paginaDePrueba({ ...VENTANA, inci_dedonde: 'incidencia' });
+    const desdeLaFicha = paginaDePrueba({ ...VENTANA, inci_datos: '{"vista":"incidencia"}', numIncidencia: '13' });
     desdeLaFicha.contexto.enviarIncidencia();
     desdeLaFicha.peticion.success('{"id":13}');
 
