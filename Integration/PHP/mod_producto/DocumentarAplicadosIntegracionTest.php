@@ -1,0 +1,244 @@
+<?php
+/**
+ * Documentar un aplicado abierto con el albarán Especial del día del conteo (TQB/CC-2026-011).
+ *
+ * En cada pausa, el stock del programa es lo que dan los documentos más los aplicados abiertos: documentar lleva las
+ * líneas al temporal sin tocar el stock, y guardar el albarán documenta el aplicado en una sola operación sin moverlo.
+ * Cada caso corre en un proceso aparte, dentro de una transacción que se deshace.
+ */
+
+declare(strict_types=1);
+
+namespace TPVFox\Test\Integration\ModProducto;
+
+use TPVFox\Test\CasoIntegracion;
+use TPVFox\Test\Siembra\Siembra;
+
+/**
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
+ */
+final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
+{
+    protected bool $compartirConexionConElProducto = true;
+
+    private Siembra $siembra;
+    private int $tienda;
+    private int $usuario;
+    private int $especial;
+    private int $articulo;
+    private \ClaseHojasConteo $hojas;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->incluirTPVFox('/modulos/mod_compras/clases/ClaseCompras.php');
+        $this->incluirTPVFox('/modulos/mod_producto/clases/ClaseArticulosStocks.php');
+        $this->incluirTPVFox('/modulos/mod_producto/clases/ClaseHojasConteo.php');
+        // El albarán de compras se incluye con rutas relativas a su módulo, como al cargarlo la pantalla
+        chdir(RUTA_TPVFOX . '/modulos/mod_compras');
+        $GLOBALS['URLCom'] = RUTA_TPVFOX;
+        $this->incluirTPVFox('/modulos/mod_compras/clases/albaranesCompras.php');
+        $this->siembra = new Siembra($this->db);
+        $this->tienda = $this->siembra->tiendaPorDefecto();
+        $this->usuario = $this->siembra->usuarioPorDefecto();
+        $this->especial = $this->siembra->proveedor('Mermas del obrador');
+        $this->db->query("UPDATE proveedores SET estado = 'Especial' WHERE idProveedor = {$this->especial}");
+        $this->articulo = $this->siembra->articulo('Costilla', ['iva' => 10]);
+        $this->siembra->existenciaRegistrada($this->articulo, 10.0);
+        // Una compra anterior al conteo: su coste es el de las líneas del albarán Especial
+        $this->siembra->entradaProveedor($this->articulo, 5.0, '2026-11-01', ['coste' => 3.5]);
+        $this->db->query("UPDATE articulosStocks SET stockOn = 10 WHERE idArticulo = {$this->articulo}");
+        $this->hojas = new \ClaseHojasConteo();
+    }
+
+    /** Un aplicado abierto del producto, de una fecha de conteo, con su incidencia sin resolver. */
+    private function aplicado(float $diferencia, string $dia = '2026-11-27', ?int $articulo = null): int
+    {
+        $articulo ??= $this->articulo;
+        $numero = (int) $this->db->query('SELECT COALESCE(MAX(id), 0) + 1 FROM modulo_incidenciat')->fetch_row()[0] + 1000;
+        $this->db->query("INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ({$numero}, 'Abierta', {$this->usuario}, {$this->usuario}, NOW(), 'mod_producto', NOW())");
+        $this->db->query("INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES ({$numero}, NOW(), {$this->usuario}, 'mod_producto', 'producto', {$articulo}, 'Averiguar', '{}', '0')");
+        $this->db->query("INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idIncidencia) VALUES ({$articulo}, {$this->tienda}, '{$dia} 10:00:00', 0, {$diferencia}, {$diferencia}, {$this->usuario}, 'Activo', 'Directo', {$numero})");
+
+        return (int) $this->db->insert_id;
+    }
+
+    private function fila(int $id): array
+    {
+        return $this->db->query("SELECT r.*, i.estado AS estadoIncidencia FROM stocksRegularizacion r LEFT JOIN modulo_incidenciat i ON i.id = r.idIncidencia WHERE r.id = {$id}")->fetch_assoc();
+    }
+
+    private function stock(?int $articulo = null): float
+    {
+        return (float) $this->db->query('SELECT stockOn FROM articulosStocks WHERE idArticulo = ' . ($articulo ?? $this->articulo) . " AND idTienda = {$this->tienda}")->fetch_row()[0];
+    }
+
+    private function lineasDelTemporal(int $id): array
+    {
+        return json_decode((string) $this->db->query("SELECT Productos FROM albproltemporales WHERE id = {$id}")->fetch_row()[0], true);
+    }
+
+    private function guardar(int $idTemporal): array
+    {
+        $_SESSION['tiendaTpv'] = ['idTienda' => $this->tienda];
+        $_SESSION['usuarioTpv'] = ['id' => $this->usuario];
+        $_POST = ['idTemporal' => $idTemporal, 'estado' => 'Nuevo', 'suNumero' => '', 'formaVenci' => '', 'fechaVenci' => '', 'fecha' => '27-11-2026', 'hora' => ''];
+        $errores = @(new \AlbaranesCompras($this->db))->guardarAlbaran();
+        $_POST = [];
+
+        return $errores;
+    }
+
+    /** @comportamiento Documentar lleva una línea al temporal del Especial, con el signo, el coste anterior al conteo y la fecha del conteo; el stock no cambia. */
+    public function test_documentarLlevaLaLineaAlTemporalSinMoverElStock(): void
+    {
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Se rompió en cámara', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $fila = $this->fila($id);
+        self::assertSame('Activo', $fila['estado']);
+        self::assertSame('C', $fila['tipoTemporal']);
+        $lineas = $this->lineasDelTemporal((int) $fila['idTemporal']);
+        self::assertCount(1, $lineas);
+        self::assertEquals(-2.0, $lineas[0]['ncant']);
+        self::assertEquals(3.5, $lineas[0]['ultimoCoste']);
+        self::assertSame('2026-11-27 00:00:00', $this->db->query("SELECT Fecha FROM albproltemporales WHERE id = {$fila['idTemporal']}")->fetch_row()[0]);
+        self::assertEquals(10.0, $this->stock());
+    }
+
+    /** @comportamiento Guardar el albarán documenta el aplicado en una sola operación: el stock no se mueve y su incidencia se resuelve con el albarán. */
+    public function test_guardarElAlbaranDocumentaYDejaElStockIgual(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Se rompió en cámara', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+
+        $errores = $this->guardar($temporal);
+
+        self::assertSame([], $errores, json_encode($errores));
+        $fila = $this->fila($id);
+        self::assertSame('Documentado', $fila['estado']);
+        self::assertSame('Resuelta', $fila['estadoIncidencia']);
+        self::assertEquals(10.0, $this->stock(), 'El albarán resta 2 y se quita el ajuste de -2');
+        $albaran = $this->db->query("SELECT t.Fecha, l.ncant FROM albprot t JOIN albprolinea l ON l.idalbpro = t.id WHERE t.idProveedor = {$this->especial}")->fetch_assoc();
+        self::assertStringStartsWith('2026-11-27', $albaran['Fecha']);
+        self::assertEquals(-2.0, $albaran['ncant']);
+        self::assertSame(0, (int) $this->db->query("SELECT COUNT(*) FROM albproltemporales WHERE id = {$temporal}")->fetch_row()[0]);
+    }
+
+    /** @comportamiento Dos aplicados del mismo día y causa van al mismo temporal; de otro día, a otro. */
+    public function test_unAlbaranPorCausaYDia(): void
+    {
+        $otro = $this->siembra->articulo('Chuleta', ['iva' => 10]);
+        $this->siembra->existenciaRegistrada($otro, 4.0);
+        $a = $this->aplicado(-1.0);
+        $b = $this->aplicado(2.0, '2026-11-27', $otro);
+        $c = $this->aplicado(-1.0, '2026-11-28');
+
+        $this->hojas->documentar([$a, $b, $c], 'proveedor', $this->especial, 'Mermas', $this->usuario, $this->tienda);
+
+        self::assertSame($this->fila($a)['idTemporal'], $this->fila($b)['idTemporal']);
+        self::assertNotSame($this->fila($a)['idTemporal'], $this->fila($c)['idTemporal']);
+        self::assertCount(2, $this->lineasDelTemporal((int) $this->fila($a)['idTemporal']));
+    }
+
+    /** @comportamiento Con un albarán del Especial ya guardado ese día, se abre su temporal y se le añade la línea. */
+    public function test_conUnAlbaranDelDiaSeAbreSuTemporal(): void
+    {
+        $guardado = $this->siembra->entradaProveedor($this->articulo, 1.0, '2026-11-27', ['idProveedor' => $this->especial, 'coste' => 2.0]);
+        $id = $this->aplicado(-2.0);
+
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Faltaba', $this->usuario, $this->tienda);
+
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        self::assertSame($guardado, (int) $this->db->query("SELECT Numalbpro FROM albproltemporales WHERE id = {$temporal}")->fetch_row()[0]);
+        self::assertCount(2, $this->lineasDelTemporal($temporal));
+    }
+
+    /** @comportamiento Quitar la línea del temporal deja el aplicado abierto y se puede anular; guardar sin ella no lo documenta. */
+    public function test_quitarLaLineaDejaElAplicadoComoEstaba(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'x', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        $rechazado = $this->hojas->anularAplicado($id, '', 'No', $this->usuario);
+        $this->db->query("UPDATE albproltemporales SET Productos = '[]' WHERE id = {$temporal}");
+        $anulado = $this->hojas->anularAplicado($id, '', 'Era un error', $this->usuario);
+
+        self::assertFalse($rechazado['ok'] ?? true, 'En un temporal no se anula');
+        self::assertTrue($anulado['ok'] ?? false, json_encode($anulado));
+        self::assertSame('Anulado', $this->fila($id)['estado']);
+        self::assertEquals(12.0, $this->stock());
+    }
+
+    /** @comportamiento Se rechaza sin cambiar nada: sin texto, causa que no es Especial, consumo interno sin definir, ya documentado o en un temporal. */
+    public function test_documentarSeRechazaSinCambiarNada(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $habitual = $this->siembra->proveedor('Habitual');
+        $this->db->query("UPDATE proveedores SET estado = 'Activo' WHERE idProveedor = {$habitual}");
+        $clienteNormal = $this->siembra->cliente('Cliente normal');
+        $this->db->query("UPDATE clientes SET estado = 'Activo' WHERE idClientes = {$clienteNormal}");
+
+        $temporalesAntes = (int) $this->db->query('SELECT COUNT(*) FROM albproltemporales')->fetch_row()[0];
+        $casos = [
+            'sin texto' => $this->hojas->documentar([$id], 'proveedor', $this->especial, ' ', $this->usuario, $this->tienda),
+            'proveedor normal' => $this->hojas->documentar([$id], 'proveedor', $habitual, 'x', $this->usuario, $this->tienda),
+            'cliente normal' => $this->hojas->documentar([$id], 'cliente', $clienteNormal, 'x', $this->usuario, $this->tienda),
+            'consumo sin definir' => $this->hojas->documentar([$id], 'consumo', 0, 'x', $this->usuario, $this->tienda),
+            'sin causa' => $this->hojas->documentar([$id], 'proveedor', 0, 'x', $this->usuario, $this->tienda),
+            'sin aplicados' => $this->hojas->documentar([], 'proveedor', $this->especial, 'x', $this->usuario, $this->tienda),
+        ];
+        foreach ($casos as $nombre => $respuesta) {
+            self::assertFalse($respuesta['ok'] ?? true, $nombre);
+        }
+        self::assertNull($this->fila($id)['idTemporal']);
+        self::assertSame($temporalesAntes, (int) $this->db->query('SELECT COUNT(*) FROM albproltemporales')->fetch_row()[0]);
+        self::assertEquals(10.0, $this->stock());
+
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Primera', $this->usuario, $this->tienda);
+        $otra = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Otra vez', $this->usuario, $this->tienda);
+        self::assertFalse($otra['ok'] ?? true, 'El mismo aplicado en dos temporales');
+    }
+
+    /** @comportamiento Un cliente Especial: lo que falta sale con el signo de cliente; el consumo interno, un cliente que no es Especial, va a coste 0. */
+    public function test_documentarEnUnClienteEspecialYElConsumoInterno(): void
+    {
+        $especial = $this->siembra->cliente('Merma de cliente');
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$especial}");
+        $sobra = $this->aplicado(3.0);
+
+        $respuesta = $this->hojas->documentar([$sobra], 'cliente', $especial, 'Sobraba', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $fila = $this->fila($sobra);
+        self::assertSame('V', $fila['tipoTemporal']);
+        $lineas = json_decode((string) $this->db->query("SELECT Productos FROM albcliltemporales WHERE id = {$fila['idTemporal']}")->fetch_row()[0], true);
+        self::assertEquals(-3.0, $lineas[0]['ncant'], 'Lo que sobra, en un cliente, resta');
+        self::assertEquals(3.5, $lineas[0]['pvpSiva']);
+        self::assertEquals(10.0, $this->stock());
+    }
+
+    /** @comportamiento Lo que no se puede completar no deja nada a medias: si el albarán se guarda con un error, ni el estado ni el stock ni la incidencia cambian. */
+    public function test_unGuardadoQueFallaNoDejaNadaAMedias(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'x', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        // El temporal sin su línea de conteo y sin más productos: guardar se rechaza
+        $this->db->query("UPDATE albproltemporales SET Productos = '[]' WHERE id = {$temporal}");
+
+        // El fallo se apunta en el registro del servidor: aquí, en un fichero aparte
+        ini_set('error_log', sys_get_temp_dir() . '/documentar-aplicados.log');
+        $errores = $this->guardar($temporal);
+
+        self::assertNotSame([], $errores);
+        self::assertSame('Activo', $this->fila($id)['estado']);
+        self::assertSame('Abierta', $this->fila($id)['estadoIncidencia']);
+        self::assertEquals(10.0, $this->stock());
+        self::assertSame(0, (int) $this->db->query("SELECT COUNT(*) FROM albprot WHERE idProveedor = {$this->especial}")->fetch_row()[0]);
+    }
+}
