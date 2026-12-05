@@ -189,6 +189,47 @@ describe('la pregunta de los productos de peso a 0', () => {
     expect(pagina.peticiones[0].data).toEqual({ pulsado: 'hojaDeCeros', idPedido: 12, productos: ['3'] });
   });
 
+  /** @comportamiento Al crear la hoja, la ventana dice la hoja creada, con su enlace, y que el stock pasó a 0 si se aplicó (`TQB/CC-2026-024`). */
+  test('la ventana dice la hoja creada y el stock a 0', () => {
+    const pagina = paginaDePrueba(['3']);
+
+    pagina.contexto.crearHojaDeCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40, aplicados: 2 }));
+
+    const [titulo, html] = pagina.modales[pagina.modales.length - 1];
+    expect(titulo).toMatch(/a 0/);
+    expect(html).toContain('hoja nº 40');
+    expect(html).toContain('hojaConteo.php?id=40');
+    expect(html).toContain('ha pasado a 0');
+    expect(html).toContain('2 producto');
+  });
+
+  /** @comportamiento Sin permiso para aplicar, dice que la hoja se creó y que el stock no ha cambiado. */
+  test('la ventana dice que el stock no cambia si no se aplicó', () => {
+    const pagina = paginaDePrueba(['3']);
+
+    pagina.contexto.crearHojaDeCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 41, aplicados: 0 }));
+
+    const html = pagina.modales[pagina.modales.length - 1][1];
+    expect(html).toContain('hoja nº 41');
+    expect(html).toContain('No se ha cambiado el stock');
+  });
+
+  /** @comportamiento Si el servidor no crea ninguna hoja (id 0 o sin id), lo dice. */
+  test('la ventana dice que no se ha creado ninguna hoja', () => {
+    for (const respuesta of [{ ok: true, id: 0, aplicados: 0 }, { ok: true }]) {
+      const pagina = paginaDePrueba(['3']);
+
+      pagina.contexto.crearHojaDeCeros(12);
+      pagina.peticiones[0].success(JSON.stringify(respuesta));
+
+      const html = pagina.modales[pagina.modales.length - 1][1];
+      expect(html).toContain('No se ha creado ninguna hoja');
+      expect(html).not.toContain('hojaConteo.php');
+    }
+  });
+
   /** @comportamiento Cerrar sin marcar ningún producto no crea nada: no pide la orden. */
   test('cerrarla sin marcar no crea nada', () => {
     const pagina = paginaDePrueba([]);
