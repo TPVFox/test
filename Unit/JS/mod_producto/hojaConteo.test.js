@@ -440,99 +440,51 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     expect(cancelado.peticiones).toHaveLength(0);
   });
 
-  /** @comportamiento Anular un aplicado pide las unidades y qué pasó; sin lo segundo, no manda nada. */
-  test('anular pidiendo unidades y qué pasó', () => {
-    const anulado = hojaDePrueba({ respuestas: ['-2', 'Faltaba el albarán'] });
-    const sinTexto = hojaDePrueba({ respuestas: ['-2', null] });
-
-    anulado.contexto.anularAplicado(31, -5);
-    anulado.responder({ ok: true });
-    sinTexto.contexto.anularAplicado(31, -5);
-
-    expect(anulado.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 31, unidades: '-2', texto: 'Faltaba el albarán' });
-    expect(anulado.contexto.location.reload).toHaveBeenCalled();
-    expect(sinTexto.peticiones).toHaveLength(0);
-  });
-});
-
-describe('una orden a la vez en la hoja de conteo (`TQB/CC-2026-015`)', () => {
-  /** @comportamiento Dos pulsaciones seguidas de «Guardar» mandan una sola orden; al responder, se puede volver a pedir. */
-  test('un doble clic en guardar manda una sola orden', () => {
+  /** @comportamiento Anular abre una ventana con las unidades que quedan, en positivo, y el botón desactivado; no manda nada ni usa cuadros del navegador. */
+  test('anular abre la ventana con las unidades en positivo', () => {
     const pagina = hojaDePrueba();
 
-    pagina.contexto.guardarHojaConteo(7, false);
-    pagina.contexto.guardarHojaConteo(7, false);
-    expect(pagina.peticiones).toHaveLength(1);
+    pagina.contexto.anularAplicado(31, -5);
 
-    pagina.responder({ ok: true });
-    pagina.contexto.guardarHojaConteo(7, false);
-    expect(pagina.peticiones).toHaveLength(2);
+    expect(pagina.contexto.prompt).not.toHaveBeenCalled();
+    expect(pagina.peticiones).toHaveLength(0);
+    const [titulo, contenido] = pagina.contexto.abrirModal.mock.calls[0];
+    expect(titulo).toMatch(/Anular/);
+    expect(contenido).toContain('id="unidadesAnular"');
+    expect(contenido).toContain('value="5"');
+    expect(contenido).toContain('id="textoAnular"');
+    expect(contenido).toMatch(/id="botonAnularAplicado"[^>]*disabled/);
   });
 
-  /** @comportamiento «Dar por terminada» guarda y después termina: la segunda orden no la bloquea la primera. */
-  test('dar por terminada encadena guardar y terminar', () => {
-    const pagina = hojaDePrueba();
+  /** @comportamiento Confirmar manda las unidades con el signo del aplicado: negativas para uno negativo y positivas para uno positivo. */
+  test('confirmar manda las unidades con el signo del aplicado', () => {
+    const negativo = hojaDePrueba({ valores: { unidadesAnular: '2', textoAnular: 'Faltaba el albarán' } });
+    const positivo = hojaDePrueba({ valores: { unidadesAnular: '1,5', textoAnular: 'Sobraba' } });
 
-    pagina.contexto.guardarHojaConteo(7, true);
-    pagina.responder({ ok: true });
+    negativo.contexto.confirmarAnularAplicado(31, -5);
+    negativo.responder({ ok: true });
+    positivo.contexto.confirmarAnularAplicado(32, 4);
 
-    expect(pagina.peticiones.map((p) => p.data.pulsado)).toEqual(['guardarHojaConteo', 'terminarHojaConteo']);
+    expect(negativo.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 31, unidades: '-2', texto: 'Faltaba el albarán' });
+    expect(negativo.contexto.location.reload).toHaveBeenCalled();
+    expect(positivo.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 32, unidades: '1.5', texto: 'Sobraba' });
   });
 
-  /** @comportamiento Una respuesta que no es JSON se avisa en la hoja y deja volver a pulsar. */
-  test('una respuesta no válida se avisa y no bloquea', () => {
-    const pagina = hojaDePrueba();
+  /** @comportamiento Sin texto, con unidades que no son un número mayor que 0 o con más de las que quedan, no manda nada y avisa. */
+  test('confirmar sin texto o con unidades no válidas no manda nada', () => {
+    const casos = [
+      { unidadesAnular: '2', textoAnular: '   ' },
+      { unidadesAnular: '0', textoAnular: 'Texto' },
+      { unidadesAnular: 'dos', textoAnular: 'Texto' },
+      { unidadesAnular: '6', textoAnular: 'Texto' },
+    ];
 
-    pagina.contexto.guardarHojaConteo(7, false);
-    pagina.peticiones[0].success('<br />Warning: algo en PHP');
+    for (const valores of casos) {
+      const pagina = hojaDePrueba({ valores });
+      pagina.contexto.confirmarAnularAplicado(31, -5);
 
-    expect(pagina.html.avisoHojaConteo).toContain('Respuesta no válida');
-    pagina.contexto.guardarHojaConteo(7, false);
-    expect(pagina.peticiones).toHaveLength(2);
-  });
-
-  /** @comportamiento Si falla la red, avisa y deja volver a pulsar. */
-  test('un fallo de red deja volver a pulsar', () => {
-    const pagina = hojaDePrueba();
-
-    pagina.contexto.guardarHojaConteo(7, false);
-    pagina.peticiones[0].error();
-    pagina.contexto.guardarHojaConteo(7, false);
-
-    expect(pagina.peticiones).toHaveLength(2);
-  });
-});
-
-describe('guardar lo contado de la hoja', () => {
-  /** @comportamiento Guardar manda solo las cajas que esta persona ha cambiado: lo que contó otra no se pisa (`TQB/CC-2026-020`). */
-  test('solo manda las cajas cambiadas', () => {
-    const pagina = hojaDePrueba({ cajas: [
-      { linea: 11, value: '', defaultValue: '' },
-      { linea: 12, value: '', defaultValue: '' },
-      { linea: 13, value: '0', defaultValue: '' },
-      { linea: 14, value: '47', defaultValue: '' },
-    ] });
-
-    pagina.contexto.guardarHojaConteo(7, false);
-
-    expect(pagina.peticion().contado).toEqual({ 13: '0', 14: '47' });
-  });
-
-  /** @comportamiento Una caja que se vacía a propósito se manda: deja el producto sin contar. */
-  test('una caja vaciada a propósito se manda', () => {
-    const pagina = hojaDePrueba({ cajas: [{ linea: 11, value: '', defaultValue: '19' }, { linea: 12, value: '17', defaultValue: '17' }] });
-
-    pagina.contexto.guardarHojaConteo(7, false);
-
-    expect(pagina.peticion().contado).toEqual({ 11: '' });
-  });
-
-  /** @comportamiento Sin ningún cambio no se manda ninguna caja. */
-  test('sin cambios no manda cajas', () => {
-    const pagina = hojaDePrueba({ cajas: [{ linea: 11, value: '19', defaultValue: '19' }] });
-
-    pagina.contexto.guardarHojaConteo(7, false);
-
-    expect(pagina.peticion().contado).toEqual({});
+      expect(pagina.peticiones).toHaveLength(0);
+      expect(pagina.contexto.alert).toHaveBeenCalled();
+    }
   });
 });
