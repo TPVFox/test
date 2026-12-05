@@ -911,6 +911,126 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Aplicar rechaza un producto con un ticket, un albarán de venta o un albarán de compra con fecha entre
+     *   la hora de inicio y la de fin de la hoja: la diferencia contaría ese movimiento dos veces. El stock no cambia, no
+     *   queda aplicado y el motivo lo dice.
+     */
+    public function test_aplicarSeRechazaSiElProductoTuvoUnMovimientoDuranteElConteo(): void
+    {
+        foreach (['un ticket' => 'ticket', 'un albarán de venta' => 'albaranVenta', 'un albarán de compra' => 'albaranCompra'] as $caso => $tipo) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+                [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]), ...$this->movimiento($tipo, '2026-11-27 09:30:00')], true, [], [
+                    'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                    'aplicados' => 'SELECT COUNT(*) FROM stocksRegularizacion WHERE idConteo = :l1',
+                    'movimientos' => 'SELECT ' . $this->lineasDeMovimiento(),
+                ]);
+
+            self::assertSame('1', $peticion['consultas']['movimientos'], $caso . ': el movimiento se sembró');
+            self::assertFalse($peticion['respuesta']['ok'] ?? true, $caso . ': ' . json_encode($peticion['respuesta']));
+            self::assertStringContainsString('Durante el conteo hubo un movimiento', (string) ($peticion['respuesta']['motivo'] ?? ''), $caso);
+            self::assertSame(5.0, (float) $peticion['consultas']['stock'], $caso);
+            self::assertSame('0', $peticion['consultas']['aplicados'], $caso);
+        }
+    }
+
+    /**
+     * @comportamiento Un movimiento anterior al inicio o posterior al fin de la hoja no impide aplicar: el conteo ya estaba
+     *   hecho, o aún no había empezado, y la diferencia se suma al stock de hoy como siempre.
+     */
+    public function test_aplicarSeAplicaSiElMovimientoEsAntesODespuesDelConteo(): void
+    {
+        foreach (['antes' => '2026-11-27 08:00:00', 'después' => '2026-11-27 11:00:00'] as $caso => $fecha) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+                [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+                    ...$this->movimiento('ticket', $fecha), ...$this->movimiento('albaranCompra', $fecha, 9002)], true, [], [
+                    'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                    'movimientos' => 'SELECT ' . $this->lineasDeMovimiento(),
+                ]);
+
+            self::assertSame('2', $peticion['consultas']['movimientos'], $caso . ': los dos movimientos se sembraron');
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $caso . ': ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame(3.0, (float) $peticion['consultas']['stock'], $caso);
+        }
+    }
+
+    /**
+     * @comportamiento La fecha de un albarán de compra la teclea quien lo guarda: si su fecha cae fuera de la ventana pero
+     *   se guardó —`fechaModificacion`— durante el conteo, también cuenta.
+     */
+    public function test_unAlbaranDeCompraGuardadoDuranteElConteoTambienCuenta(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+                ...$this->movimiento('albaranCompra', '2026-11-26 00:00:00', 9001, ['fechaModificacion' => '2026-11-27 09:30:00'])], true, [], [
+                'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                'movimientos' => 'SELECT ' . $this->lineasDeMovimiento(),
+            ]);
+
+        self::assertSame('1', $peticion['consultas']['movimientos'], 'El movimiento se sembró');
+        self::assertFalse($peticion['respuesta']['ok'] ?? true, json_encode($peticion['respuesta']));
+        self::assertSame(5.0, (float) $peticion['consultas']['stock']);
+    }
+
+    /**
+     * @comportamiento No cuentan una línea de ticket que no está «Activo» ni un movimiento de otra tienda: se aplica.
+     */
+    public function test_lasLineasInactivasYLasDeOtraTiendaNoCuentan(): void
+    {
+        $consultas = ['stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1', 'movimientos' => 'SELECT ' . $this->lineasDeMovimiento()];
+        $casos = [
+            'línea de ticket no activa' => $this->movimiento('ticket', '2026-11-27 09:30:00', 9001, ['estadoLinea' => 'Borrada']),
+            'ticket de otra tienda' => [...$this->otraTienda(), ...$this->movimiento('ticket', '2026-11-27 09:30:00', 9001, ['tienda' => '(SELECT MAX(idTienda) FROM tiendas)'])],
+        ];
+        foreach ($casos as $caso => $movimiento) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+                [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]), ...$movimiento], true, [], $consultas);
+
+            self::assertSame('1', $peticion['consultas']['movimientos'], $caso . ': el movimiento se sembró');
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $caso . ': ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame(3.0, (float) $peticion['consultas']['stock'], $caso);
+        }
+    }
+
+    /**
+     * @comportamiento Una hoja sin hora de inicio o de fin no tiene ventana: no se comprueba nada y se aplica como siempre.
+     */
+    public function test_unaHojaSinHorasNoComprueba(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]), ...$this->movimiento('ticket', '2026-11-27 09:30:00')], true, [], [
+                'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                'movimientos' => 'SELECT ' . $this->lineasDeMovimiento(),
+            ]);
+
+        self::assertSame('1', $peticion['consultas']['movimientos'], 'El movimiento se sembró');
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame(3.0, (float) $peticion['consultas']['stock']);
+    }
+
+    /**
+     * @comportamiento Aplicar la hoja aplica el producto sin movimientos y salta el que los tuvo durante el conteo, con el
+     *   motivo y su nombre.
+     */
+    public function test_aplicarLaHojaSaltaElProductoConMovimientosYDiceElPorQue(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarHojaConteo', 'id' => ':h', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 4),
+                ...$this->hojaConHoras([':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 4, 'stockFinal' => 2, 'estado' => 'Contado']]),
+                ...$this->movimiento('ticket', '2026-11-27 09:30:00', 9001, ['producto' => ':p1'])], true, [], [
+                'kiwi' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+                'pera' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p2',
+                'movimientos' => 'SELECT ' . $this->lineasDeMovimiento(),
+            ]);
+
+        self::assertSame('1', $peticion['consultas']['movimientos'], 'El movimiento se sembró');
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame([1, 1], [$peticion['respuesta']['aplicados'] ?? null, $peticion['respuesta']['saltados'] ?? null]);
+        self::assertSame(['Durante el conteo hubo un movimiento de este producto: cuéntalo otro día.' => ['Kiwi']], $peticion['respuesta']['saltadosPorMotivo'] ?? null);
+        self::assertSame(5.0, (float) $peticion['consultas']['kiwi']);
+        self::assertSame(2.0, (float) $peticion['consultas']['pera']);
+    }
+
+    /**
      * @comportamiento El modal de la ficha registra siempre el conteo, como una hoja «Ficha» contada; con el permiso de
      *   regularizar, además lo aplica, como Directo; sin él, o con un aplicado abierto del producto, no toca el stock.
      */
@@ -1147,6 +1267,52 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /** Un ajuste antiguo: una regularización activa del último producto, sin hoja. */
+    /** Cuántas líneas de movimiento tiene el primer producto, para comprobar que la preparación las sembró. */
+    private function lineasDeMovimiento(): string
+    {
+        return '(SELECT COUNT(*) FROM ticketslinea WHERE idArticulo = :p1) + (SELECT COUNT(*) FROM albclilinea WHERE idArticulo = :p1) + (SELECT COUNT(*) FROM albprolinea WHERE idArticulo = :p1)';
+    }
+
+    /** Una hoja contada, de las 09:00 a las 10:00 del 2026-11-27, con sus horas de inicio y de fin. */
+    private function hojaConHoras(array $productos, array $lineas): array
+    {
+        return [...$this->hoja('Contada', $productos, $lineas),
+            "UPDATE stocksRegularizaciont SET fechaInicio = '2026-11-27 09:00:00', fechaFinal = '2026-11-27 10:00:00' WHERE id = :h"];
+    }
+
+    /** Una segunda tienda, para un movimiento que no es de la de la sesión. */
+    private function otraTienda(): array
+    {
+        return ["INSERT INTO tiendas (tipoTienda, razonsocial, nif, telefono, estado, NombreComercial, direccion, ano) VALUES ('principal', 'Otra tienda', 'X0000000Y', '000000000', 'Activo', 'Otra tienda', 'Sin direccion', '2026')"];
+    }
+
+    /**
+     * Un movimiento del producto —un ticket, un albarán de venta o uno de compra—, con una línea, en la fecha indicada.
+     * Opciones: `producto` (por defecto el último), `tienda`, `estadoLinea` y, en el de compra, `fechaModificacion`.
+     */
+    private function movimiento(string $tipo, string $fecha, int $numero = 9001, array $opciones = []): array
+    {
+        $producto = $opciones['producto'] ?? ':pN';
+        $tienda = $opciones['tienda'] ?? ':tienda';
+        $estadoLinea = $opciones['estadoLinea'] ?? 'Activo';
+        $cliente = '(SELECT idClientes FROM clientes ORDER BY idClientes DESC LIMIT 1)';
+        $alta = "INSERT INTO clientes (Nombre, estado) VALUES ('Cliente de pruebas', 'Activo')";
+        if ($tipo === 'ticket') {
+            return [$alta,
+                "INSERT INTO ticketst (Numticket, Numtempticket, Fecha, idTienda, idUsuario, idCliente, estado, formaPago, entregado, total) VALUES ({$numero}, {$numero}, '{$fecha}', {$tienda}, :usuario, {$cliente}, 'Cerrado', 'Efectivo', 0, 0)",
+                "INSERT INTO ticketslinea (idticketst, Numticket, idArticulo, cref, ccodbar, cdetalle, ncant, nunidades, precioCiva, iva, nfila, estadoLinea) VALUES ((SELECT MAX(id) FROM ticketst), {$numero}, {$producto}, '', '', '', 1, 1, 1, 21, 1, '{$estadoLinea}')"];
+        }
+        if ($tipo === 'albaranVenta') {
+            return [$alta,
+                "INSERT INTO albclit (Numalbcli, Fecha, idTienda, idUsuario, idCliente, estado, formaPago, entregado, total) VALUES ({$numero}, '{$fecha}', {$tienda}, :usuario, {$cliente}, 'Guardado', 'Efectivo', 0, 0)",
+                "INSERT INTO albclilinea (idalbcli, Numalbcli, idArticulo, cdetalle, ncant, nunidades, estadoLinea, pvpSiva, precioCiva, iva, nfila) VALUES ((SELECT MAX(id) FROM albclit), {$numero}, {$producto}, 'Linea', 1, 1, '{$estadoLinea}', 1, 1, 21, 1)"];
+        }
+        $modificado = isset($opciones['fechaModificacion']) ? "'{$opciones['fechaModificacion']}'" : 'NULL';
+        return ["INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('Proveedor mov', 'Proveedor mov SL', 'X8', 'Sin direccion', NOW(), 'Activo')",
+            "INSERT INTO albprot (Numalbpro, Su_numero, Fecha, idTienda, idUsuario, idProveedor, estado, formaPago, entregado, total_siniva, total, fechaModificacion) VALUES ({$numero}, '', '{$fecha}', {$tienda}, :usuario, :v, 'Guardado', 'Efectivo', 0, 0, 0, {$modificado})",
+            "INSERT INTO albprolinea (idalbpro, Numalbpro, idArticulo, ncant, nunidades, estadoLinea, ref_prov, costeSiva, iva, nfila) VALUES ((SELECT MAX(id) FROM albprot), {$numero}, {$producto}, 1, 1, '{$estadoLinea}', '', 1, 21, 1)"];
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";
