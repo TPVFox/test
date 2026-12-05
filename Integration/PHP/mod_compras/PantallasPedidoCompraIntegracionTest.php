@@ -308,6 +308,22 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('id="bContar"', $pedidoVer['html'], 'Al ver, no se cuenta');
     }
 
+    /** @comportamiento El listado de pedidos ofrece «Hojas de conteo» (a la lista de hojas) solo a quien puede abrir esa vista (`TQB/CC-2026-027`). */
+    public function test_elListadoDePedidosOfreceLasHojasDeConteoSoloConSuPermiso(): void
+    {
+        $permisos = static fn (int $valor): array => [
+            "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista IN ('', 'ListaArticulosRegularizacion.php') AND accion = ''",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', '', '', {$valor})",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', '', {$valor})",
+        ];
+
+        $con = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], array_merge($this->pedidoGuardado(), $permisos(1)));
+        $sin = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], array_merge($this->pedidoGuardado(), $permisos(0)));
+
+        self::assertStringContainsString('href="../mod_producto/ListaArticulosRegularizacion.php">Hojas de conteo</a>', $con['html'], $con['errores']);
+        self::assertStringNotContainsString('ListaArticulosRegularizacion.php', $sin['html'], $sin['errores']);
+    }
+
     /**
      * Un proveedor con un pedido —el 901, con una línea de pera de 10 € al 4 %— y su desglose.
      *
