@@ -14,7 +14,7 @@ const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal')
 
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_compras/funciones.js');
 
-function paginaDePrueba(marcadosA0 = []) {
+function paginaDePrueba(marcadosA0 = [], respuestaConfirm = true) {
   const pagina = { peticiones: [], avisos: [], modales: [], cerrados: 0, window: { location: { href: '' } } };
   // Los productos marcados en la pregunta los da la selección de las casillas
   const $ = (selector) => ({
@@ -27,6 +27,7 @@ function paginaDePrueba(marcadosA0 = []) {
     $,
     jQuery: $,
     alert: (texto) => { pagina.avisos.push(String(texto)); },
+    confirm: () => respuestaConfirm,
     console: { log() {} },
     window: pagina.window,
     abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
@@ -46,6 +47,37 @@ describe('contar desde un pedido de compras', () => {
 
     expect(pagina.peticiones[0].data).toEqual({ pulsado: 'contarPedido', idPedido: 12, idTemporal: 0 });
     expect(pagina.window.location.href).toContain('hojaConteo.php?id=40');
+  });
+
+  /** @comportamiento La hoja recién creada desde el pedido se abre para contarla, no solo para verla (`TQB/CC-2026-019`). */
+  test('la hoja creada se abre para editar', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40, creada: true }));
+
+    expect(pagina.window.location.href).toContain('hojaConteo.php?id=40&accion=editar');
+  });
+
+  /** @comportamiento Si el pedido cambió y se elige no actualizar, la hoja que había se abre igualmente para editar. */
+  test('la hoja que ya había se abre para editar al no actualizar', () => {
+    const pagina = paginaDePrueba([], false);
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40, creada: false, anadidos: 1, quitados: 0 }));
+
+    expect(pagina.window.location.href).toContain('hojaConteo.php?id=40&accion=editar');
+  });
+
+  /** @comportamiento Tras actualizar el conteo, la hoja se abre para editar. */
+  test('la hoja actualizada se abre para editar', () => {
+    const pagina = paginaDePrueba([], true);
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40, creada: false, anadidos: 1, quitados: 0 }));
+    pagina.peticiones[1].success(JSON.stringify({ ok: true }));
+
+    expect(pagina.window.location.href).toContain('hojaConteo.php?id=40&accion=editar');
   });
 
   /** @comportamiento Si el pedido está en preparación manda su temporal. */
