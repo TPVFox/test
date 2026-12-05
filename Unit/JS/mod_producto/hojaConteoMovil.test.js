@@ -1,6 +1,6 @@
 /**
  * La tarjeta de contar desde el móvil (`modulos/mod_producto/funciones.js`, `TQB/CC-2026-013`): «Guardar y siguiente»
- * solo guarda lo que la persona anotó —el campo vacío no guarda ni avanza, y el 0 se digita o se pulsa «No queda»—, el
+ * solo guarda lo que la persona anotó —el campo vacío no guarda ni avanza, y el 0 se digita o lo pone «No queda», sin guardar—, el
  * aviso de que el producto ya constaba, deslizar a la izquierda salta y a la derecha vuelve sin guardar nada, y la
  * imagen es una ayuda que puede faltar.
  *
@@ -96,15 +96,24 @@ describe('la tarjeta de contar desde el móvil', () => {
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'guardarConteoMovil', 'siguienteConteoMovil']);
   });
 
-  /** @comportamiento «No queda» guarda un 0 digitado por la persona. */
-  test('No queda guarda 0', () => {
+  /**
+   * @comportamiento «No queda» solo pone el 0 en el campo, sin guardar: un toque sin querer no registra nada. Se guarda
+   *   con «Guardar y siguiente».
+   */
+  test('No queda pone 0 y no guarda', () => {
     const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '' } });
     pagina.abrir();
+    const antes = pagina.llamadas().length;
 
     pagina.contexto.noQuedaConteoMovil();
 
-    expect(pagina.llamadas()[1].data.cantidad).toBe('0');
-    expect(pagina.llamadas()[1].data.pulsado).toBe('guardarConteoMovil');
+    expect(pagina.valores.cantidadMovil).toBe('0');
+    expect(pagina.llamadas()).toHaveLength(antes);
+
+    pagina.contexto.guardarConteoMovil(false);
+
+    expect(pagina.llamadas()[antes].data.pulsado).toBe('guardarConteoMovil');
+    expect(pagina.llamadas()[antes].data.cantidad).toBe('0');
   });
 
   /** @comportamiento Deslizar a la izquierda salta el producto y pide el siguiente. */
