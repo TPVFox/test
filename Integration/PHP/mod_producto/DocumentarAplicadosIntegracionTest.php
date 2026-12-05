@@ -147,6 +147,37 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertCount(2, $this->lineasDelTemporal((int) $this->fila($a)['idTemporal']));
     }
 
+    /** @comportamiento Las líneas del temporal llevan su número de fila, consecutivo, y las de compras no llevan un pedido a 0: así la pantalla del albarán las abre sin avisos. */
+    public function test_laLineaDelTemporalLlevaSuNumeroDeFila(): void
+    {
+        $otro = $this->siembra->articulo('Chuleta', ['iva' => 10]);
+        $this->siembra->existenciaRegistrada($otro, 4.0);
+        $a = $this->aplicado(-1.0);
+        $b = $this->aplicado(2.0, '2026-11-27', $otro);
+
+        $this->hojas->documentar([$a], 'proveedor', $this->especial, 'Mermas', $this->usuario, $this->tienda);
+        $this->hojas->documentar([$b], 'proveedor', $this->especial, 'Mermas', $this->usuario, $this->tienda);
+
+        $lineas = $this->lineasDelTemporal((int) $this->fila($a)['idTemporal']);
+        self::assertSame($this->fila($a)['idTemporal'], $this->fila($b)['idTemporal']);
+        self::assertSame([1, 2], array_column($lineas, 'nfila'), 'Al añadir a un temporal con líneas, sigue la cuenta');
+        self::assertArrayNotHasKey('idpedpro', $lineas[0], 'Sin pedido, la línea no lleva uno a 0');
+    }
+
+    /** @comportamiento Lo mismo en ventas: la línea del temporal del cliente Especial lleva su número de fila. */
+    public function test_laLineaDelTemporalDeVentasLlevaSuNumeroDeFila(): void
+    {
+        $especial = $this->siembra->cliente('Merma de cliente');
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$especial}");
+        $id = $this->aplicado(3.0);
+
+        $this->hojas->documentar([$id], 'cliente', $especial, 'Sobraba', $this->usuario, $this->tienda);
+
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        $lineas = json_decode((string) $this->db->query("SELECT Productos FROM albcliltemporales WHERE id = {$temporal}")->fetch_row()[0], true);
+        self::assertSame([1], array_column($lineas, 'nfila'));
+    }
+
     /** @comportamiento Con un albarán del Especial ya guardado ese día, se abre su temporal y se le añade la línea. */
     public function test_conUnAlbaranDelDiaSeAbreSuTemporal(): void
     {
