@@ -749,8 +749,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertMatchesRegularExpression('#Productos</td>\s*<td>2</td>#', $contada);
         self::assertMatchesRegularExpression('#Contados</td>\s*<td>2</td>#', $contada);
         self::assertMatchesRegularExpression('#Sin contar</td>\s*<td>0</td>#', $contada);
-        self::assertMatchesRegularExpression('#Faltan</td>\s*<td>1</td>#', $contada);
-        self::assertMatchesRegularExpression('#Sobran</td>\s*<td>3</td>#', $contada);
+        self::assertMatchesRegularExpression('#Unidades que faltan</td>\s*<td>1</td>#', $contada);
+        self::assertMatchesRegularExpression('#Unidades que sobran</td>\s*<td>3</td>#', $contada);
         self::assertStringNotContainsString('Guardar (Alt+G)', $contada);
     }
 
