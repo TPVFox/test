@@ -80,6 +80,14 @@ final class ListadoProductosIntegracionTest extends CasoIntegracion
         self::assertSame('', $pantalla['errores']);
     }
 
+    /** @comportamiento La tabla del listado va dentro de un contenedor que se desplaza de lado, para que en el móvil no ensanche la página. */
+    public function test_laTablaDelListadoVaEnUnContenedorQueSeDesplaza(): void
+    {
+        $pantalla = $this->pintar(['buscar' => 'Zqx'], $this->producto('Zqx Kiwi'));
+
+        self::assertMatchesRegularExpression('#<div class="table-responsive">\s*<table[^>]*tablaPrincipal#', $pantalla['html'], $pantalla['errores']);
+    }
+
     /** @comportamiento Con un filtro de estado en la configuración, solo salen los productos de ese estado. */
     public function test_elFiltroDeEstadoEnsenaSoloEsosProductos(): void
     {

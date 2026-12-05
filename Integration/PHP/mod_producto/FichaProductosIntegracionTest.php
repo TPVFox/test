@@ -342,6 +342,14 @@ final class FichaProductosIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('Investigación', $ficha['html']);
     }
 
+    /** @comportamiento La ficha dice, junto a «En almacén», que ese número se cambia con un conteo o una regularización. */
+    public function test_laFichaDiceComoSeCambiaElStock(): void
+    {
+        $ficha = $this->pintar(['id' => ':p1'], [], $this->producto('Kiwi'));
+
+        self::assertStringContainsString('Se cambia con un conteo o una regularización.', $ficha['html'], $ficha['errores']);
+    }
+
     /** @return list<string> Un albarán de compra del primer proveedor sembrado, con una línea del último producto al coste dado. */
     private function compra(float $coste): array
     {
