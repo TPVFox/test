@@ -426,6 +426,30 @@ final class MayorProductosIntegracionTest extends CasoIntegracion
         self::assertSame(0, preg_match('#<input type="checkbox" id="verConteos"[^>]*\bchecked\b#', $oculta['html']));
     }
 
+    /**
+     * @comportamiento El mayor de `mod_productos` enseña el aplicado abierto como el de `mod_producto`: un movimiento
+     *   en su fecha, con su salida, que mueve la existencia y las unidades del total; «Ver conteos» no lo oculta
+     *   (`TQB/CC-2026-014`).
+     */
+    public function test_elAplicadoSaleComoEnElMayorDeMod_producto(): void
+    {
+        $preparacion = [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3),
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, anulado, idUsuario, origen, estado) VALUES (:pN, :tienda, '2026-10-03 11:00:00', 0, -2, 0, 0, :usuario, 'Directo', 'Activo')",
+        ];
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $preparacion);
+        $oculta = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31', 'verConteos' => '0'], $preparacion);
+
+        preg_match_all('#<tr[^>]*>(?:(?!</tr>).)*<td>Aplicado</td>.*?</tr>#s', $con['html'], $m);
+        self::assertCount(1, $m[0], $con['errores']);
+        self::assertStringContainsString('<td></td><td>2</td><td>8</td>', $m[0][0]);
+        self::assertStringContainsString('<td>Aplicado</td><td>Directo</td><td>Abierto</td>', $m[0][0]);
+        self::assertSame(['10', '8', '5'], $this->existencias($con['html']));
+        self::assertSame(['10', '5'], array_slice($this->total($con['html']), 0, 2));
+        self::assertStringContainsString('<td>Aplicado</td>', $oculta['html']);
+        self::assertSame(0, preg_match('#<tr[^>]*display:none[^>]*>(?:(?!</tr>).)*<td>Aplicado</td>#s', $oculta['html']));
+    }
+
     /** @return list<string> La existencia de cada fila de movimiento, en orden. */
     private function existencias(string $html): array
     {

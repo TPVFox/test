@@ -344,6 +344,20 @@ final class HojaDePedidoIntegracionTest extends CasoIntegracion
         self::assertSame('0', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizacion WHERE idArticulo = {$a} AND idstocksRegularizaciont IS NULL AND estado = 'Activo'")->fetch_row()[0]);
     }
 
+    /** @comportamiento Cada producto de la hoja de los 0 dice por qué se cuenta: el pedido en que llegó a 0 (`TQB/CC-2026-014`). */
+    public function test_laHojaDeCerosDicePorQueSeCuentaCadaProducto(): void
+    {
+        $a = $this->producto('Manzana', 5, 'peso');
+        $b = $this->producto('Naranja', 3, 'peso');
+        $pedido = $this->pedidoGuardado([$a, $b]);
+
+        $this->hojas->hojaDeCeros($pedido, [$a, $b], $this->usuario, $this->tienda, false);
+
+        $hoja = $this->hojasDeUnPedido()[0];
+        $motivos = $this->db->query("SELECT DISTINCT porQue FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$hoja['id']}")->fetch_all();
+        self::assertSame([["Llegó a 0 al hacer el pedido nº {$pedido}"]], $motivos);
+    }
+
     /** @comportamiento Un producto que ya está a 0 queda contado y no abre aplicado. */
     public function test_unProductoYaA0QuedaContadoSinAplicado(): void
     {

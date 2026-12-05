@@ -689,27 +689,109 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un ajuste antiguo activo del producto sale en el mayor en su fecha, como una línea «Ajuste» con
-     *   lo que se puso y la diferencia, sin cambiar las cuentas; uno borrado o de una hoja no sale como ajuste.
+     * @comportamiento Un ajuste antiguo activo del producto —sin hoja ni motivo— es un aplicado abierto: sale en su
+     *   fecha como un movimiento, «Aplicado» y «Ajuste antiguo», con su diferencia en la salida, y mueve la
+     *   existencia; uno borrado no sale (`TQB/CC-2026-014`, que cambia lo que decidió la `-004`).
      */
-    public function test_unAjusteAntiguoSaleEnElMayorSinCambiarSusCuentas(): void
+    public function test_unAjusteAntiguoSaleEnElMayorComoUnMovimiento(): void
     {
         $movimientos = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3)];
         $ajustes = [
             "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-10-03 11:00:00', 10, -1, 9, :usuario, 'Activo')",
             "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-10-04 11:00:00', 10, -5, 5, :usuario, 'Borrado')",
         ];
-        $sin = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $movimientos);
         $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [...$movimientos, ...$ajustes]);
 
-        $lineas = $this->conteos($con['html']);
-        self::assertCount(1, $lineas, $con['errores']);
-        self::assertStringContainsString('2026-10-03 11:00:00', $lineas[0]);
-        self::assertStringContainsString('<td>Ajuste</td>', $lineas[0]);
-        self::assertStringContainsString('<td>9</td>', $lineas[0]);
-        self::assertStringContainsString('<td title="Respecto al stock del programa al contar: 10">Faltan 1</td>', $lineas[0]);
-        self::assertSame($this->existencias($sin['html']), $this->existencias($this->sinConteos($con['html'])));
-        self::assertSame($this->total($sin['html']), $this->total($con['html']));
+        self::assertCount(0, $this->conteos($con['html']), $con['errores']);
+        $aplicados = $this->aplicados($con['html']);
+        self::assertCount(1, $aplicados);
+        self::assertStringContainsString('2026-10-03 11:00:00', $aplicados[0]);
+        self::assertStringContainsString('<td></td><td>1</td><td>9</td>', $aplicados[0], 'Sin entrada, salida 1, existencia 9');
+        self::assertStringContainsString('<td>Aplicado</td><td>Ajuste antiguo</td><td>Abierto</td>', $aplicados[0]);
+        self::assertSame(['10', '9', '6'], $this->existencias($con['html']));
+    }
+
+    /**
+     * @comportamiento Un aplicado abierto de una hoja sale en su fecha como un movimiento, con su motivo y el enlace a
+     *   los aplicados abiertos: su diferencia en la salida si resta y en la entrada si suma, y mueve la existencia,
+     *   los subtotales y el total en unidades; los importes, no (`TQB/CC-2026-014`).
+     */
+    public function test_unAplicadoAbiertoMueveLaExistenciaYLasUnidades(): void
+    {
+        $movimientos = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10), ...$this->ticket('2026-10-05 10:00:00', 3)];
+        $sin = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], $movimientos);
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [
+            ...$movimientos, ...$this->aplicado('2026-10-03 11:00:00', -2, 0, 'Activo', 'Directo'), ...$this->aplicado('2026-10-06 11:00:00', 4, 0, 'Activo', 'Merma'),
+        ]);
+
+        $aplicados = $this->aplicados($con['html']);
+        self::assertCount(2, $aplicados, $con['errores']);
+        self::assertStringContainsString('<td></td><td>2</td><td>8</td>', $aplicados[0]);
+        self::assertStringContainsString('<td>Aplicado</td><td>Directo</td><td>Abierto</td>', $aplicados[0]);
+        self::assertStringContainsString('ListaArticulosRegularizacion.php?ajustes=1', $aplicados[0]);
+        self::assertStringContainsString('<td>4</td><td></td><td>9</td>', $aplicados[1]);
+        self::assertSame(['10', '8', '5', '9'], $this->existencias($con['html']));
+        [$entradas, $salidas, $compras, $ventas] = $this->total($con['html']);
+        [, , $comprasSin, $ventasSin] = $this->total($sin['html']);
+        self::assertSame(['14', '5'], [$entradas, $salidas]);
+        self::assertSame([$comprasSin, $ventasSin], [$compras, $ventas]);
+        self::assertSame('', $con['errores']);
+    }
+
+    /**
+     * @comportamiento Un aplicado documentado —su movimiento es el albarán— o anulado del todo no sale; uno anulado
+     *   en parte mueve lo que queda (`TQB/CC-2026-014`).
+     */
+    public function test_soloSaleLoQueQuedaAbiertoDeUnAplicado(): void
+    {
+        $con = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'], [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10),
+            ...$this->aplicado('2026-10-02 11:00:00', -5, 0, 'Documentado', 'Merma'),
+            ...$this->aplicado('2026-10-03 11:00:00', -5, -5, 'Anulado', 'Directo'),
+            ...$this->aplicado('2026-10-04 11:00:00', -4, -1, 'Activo', 'Directo'),
+        ]);
+
+        $aplicados = $this->aplicados($con['html']);
+        self::assertCount(1, $aplicados, $con['errores']);
+        self::assertStringContainsString('2026-10-04 11:00:00', $aplicados[0]);
+        self::assertSame(['10', '7'], $this->existencias($con['html']));
+    }
+
+    /** @comportamiento «Ver conteos» desmarcada oculta las líneas de conteo, no el movimiento del aplicado (`TQB/CC-2026-014`). */
+    public function test_verConteosNoOcultaElAplicado(): void
+    {
+        $oculta = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31', 'verConteos' => '0'], [
+            ...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10),
+            ...$this->hojaContada('2026-10-02 12:00:00', 10, 8), ...$this->aplicado('2026-10-02 12:00:00', -2, 0, 'Activo', 'Directo'),
+        ]);
+
+        self::assertStringContainsString('display:none', $this->conteos($oculta['html'])[0] ?? '', $oculta['errores']);
+        $aplicados = $this->aplicados($oculta['html']);
+        self::assertCount(1, $aplicados);
+        self::assertStringNotContainsString('display:none', $aplicados[0]);
+        self::assertStringNotContainsString('filaConteo', $aplicados[0]);
+    }
+
+    /** @return list<string> Las filas de los aplicados del mayor, en orden. */
+    private function aplicados(string $html): array
+    {
+        preg_match_all('#<tr[^>]*>(?:(?!</tr>).)*<td>Aplicado</td>.*?</tr>#s', $html, $m);
+
+        return $m[0];
+    }
+
+    /**
+     * Un aplicado del último producto sembrado, sin hoja, con su diferencia y lo anulado de ella.
+     *
+     * @return list<string>
+     */
+    private function aplicado(string $fecha, float $diferencia, float $anulado, string $estado, ?string $origen): array
+    {
+        $motivo = $origen === null ? 'NULL' : "'{$origen}'";
+
+        return [
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, anulado, idUsuario, origen, estado) VALUES (:pN, :tienda, '{$fecha}', 0, {$diferencia}, 0, {$anulado}, :usuario, {$motivo}, '{$estado}')",
+        ];
     }
 
     /** @return list<string> Las filas de conteo del mayor, en orden. */
