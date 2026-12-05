@@ -48,6 +48,20 @@ final class AlbaranesVentasGuardadoIntegracionTest extends CasoIntegracion
         self::assertSame('Guardado', $fila['estado']);
     }
 
+    /**
+     * Quien guarda un albarán nuevo necesita su número: documentar los aplicados de un conteo lo apunta en su incidencia
+     * (`TQB/CC-2026-011`). Sin él, la incidencia decía «albarán nº 0».
+     */
+    public function test_addAlbaranGuardado_devuelveElNumeroDelAlbaranNuevo(): void
+    {
+        $idArticulo = $this->siembra->articulo('Articulo de numero de albaran');
+
+        $nuevo = $this->albaranes->AddAlbaranGuardado($this->datosDeGuardado([$this->linea($idArticulo)]), 0);
+        $fila = $this->ultimoAlbaranDe($this->siembra->clientePorDefecto());
+
+        self::assertSame((int) $fila['id'], (int) ($nuevo['id'] ?? 0));
+    }
+
     public function test_addAlbaranGuardado_escribeUnaLineaPorProductoActivo(): void
     {
         $primero = $this->siembra->articulo('Primer producto guardado');
