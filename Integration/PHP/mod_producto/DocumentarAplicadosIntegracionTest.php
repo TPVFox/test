@@ -160,6 +160,29 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertCount(2, $this->lineasDelTemporal($temporal));
     }
 
+    /**
+     * @comportamiento Abrir el temporal de un albarán guardado del día lo pasa a «Sin Guardar» en compras y a «Sin guardar»
+     *   en ventas, como al modificarlo desde su pantalla: si no, la pantalla avisa de que el temporal y su albarán no
+     *   cuadran. Primero se comprueba que no está facturado, después se cambia el estado y al final se crea el temporal.
+     */
+    public function test_abrirElTemporalDeUnAlbaranGuardadoLoPasaASinGuardar(): void
+    {
+        $compra = $this->siembra->entradaProveedor($this->articulo, 1.0, '2026-11-27', ['idProveedor' => $this->especial, 'coste' => 2.0]);
+        $cliente = $this->siembra->cliente('Merma de cliente');
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$cliente}");
+        $venta = $this->siembra->ventaAlbaranCliente($this->articulo, 1.0, '2026-11-27', ['idCliente' => $cliente]);
+        $deCompra = $this->aplicado(-2.0);
+        $deVenta = $this->aplicado(-1.0);
+
+        $this->hojas->documentar([$deCompra], 'proveedor', $this->especial, 'Faltaba', $this->usuario, $this->tienda);
+        $this->hojas->documentar([$deVenta], 'cliente', $cliente, 'Faltaba', $this->usuario, $this->tienda);
+
+        self::assertSame('Sin Guardar', $this->db->query("SELECT estado FROM albprot WHERE id = {$compra}")->fetch_row()[0]);
+        self::assertSame('Sin guardar', $this->db->query("SELECT estado FROM albclit WHERE id = {$venta}")->fetch_row()[0]);
+        $temporalVenta = (int) $this->fila($deVenta)['idTemporal'];
+        self::assertSame($venta, (int) $this->db->query("SELECT Numalbcli FROM albcliltemporales WHERE id = {$temporalVenta}")->fetch_row()[0]);
+    }
+
     /** @comportamiento Con el albarán del Especial de ese día ya facturado no se toca: se crea un temporal nuevo, sin albarán, del mismo día. */
     public function test_conElAlbaranDelDiaFacturadoSeCreaOtro(): void
     {
