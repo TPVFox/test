@@ -26,7 +26,7 @@ final class VersionDelJavascriptTest extends TestCase
                 continue;
             }
             foreach (file($fichero->getPathname()) as $numero => $linea) {
-                if (!preg_match('#<script[^>]*src=[^>]*mod_producto/(js/AccionesDirectas|funciones)\.js#', $linea)) {
+                if (!preg_match('#<script .*src=.*mod_producto/(js/AccionesDirectas|funciones)\.js#', $linea)) {
                     continue;
                 }
                 $total++;
