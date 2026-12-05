@@ -492,6 +492,37 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<td>2026-11-27 09:30:00</td>', $contada, 'Terminada, sí');
     }
 
+    /** Un pedido guardado de un proveedor, con la incidencia de la hoja `:h` apuntando a él, como la deja «Contar». */
+    private function hojaDeUnPedido(): array
+    {
+        return [
+            "INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('Frutas del Norte', 'Frutas SL', 'X9', 'Sin direccion', NOW(), 'Activo')",
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (7, 0, '2026-12-04', :tienda, :usuario, :v, 'Guardado', 1, 1.1)",
+            "UPDATE stocksRegularizaciont SET tipoConteo = 'De un pedido', idIncidencia = 987001 WHERE id = :h",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (987001, NOW(), :usuario, 'mod_compras', 'pedido', (SELECT MAX(id) FROM pedprot), 'Pedido', '{}', '0')",
+        ];
+    }
+
+    /**
+     * @comportamiento La cabecera de la hoja y la lista dicen de qué pedido viene (el Nº que se ve en el listado de pedidos y
+     *   su proveedor), y una hoja a mano no dice nada (`TQB/CC-2026-026`).
+     */
+    public function test_laHojaYLaListaDicenDeQuePedidoVienen(): void
+    {
+        $productos = [...$this->producto('Kiwi', 5)];
+        $deUnPedido = [...$productos, ...$this->hoja('En conteo', [':p1']), ...$this->hojaDeUnPedido()];
+        $aMano = [...$productos, ...$this->hoja('En conteo', [':p1'])];
+
+        $cabecera = $this->pintar('hojaConteo.php', $deUnPedido, ['id' => ':h']);
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $deUnPedido);
+        $sinPedido = $this->pintar('hojaConteo.php', $aMano, ['id' => ':h']);
+
+        self::assertStringContainsString('Pedido nº 7 · Frutas del Norte', $cabecera);
+        self::assertStringContainsString('Pedido nº 7 · Frutas del Norte', $lista);
+        self::assertStringContainsString('<th>PEDIDO</th>', $lista);
+        self::assertStringNotContainsString('Pedido nº', $sinPedido);
+    }
+
     /**
      * @comportamiento Un ajuste antiguo se borra con su acción: se anula entero, con lo escrito, y se deshace su
      *   efecto en el stock, sin quitar la fila. Uno que es de una hoja no se borra así, y sin la acción se rechaza.
