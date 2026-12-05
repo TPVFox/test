@@ -34,7 +34,9 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
     private function preparacion(bool $puedeConfigurar): array
     {
         return [
-            'UPDATE permisos SET permiso = ' . ($puedeConfigurar ? 1 : 0) . " WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Configurar'",
+            // La acción Configurar es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción.
+            "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Configurar'",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', 'Configurar', " . ($puedeConfigurar ? 1 : 0) . ')',
             "DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'",
             "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"imagenes_url\":\"https://web.ejemplo/index.php\",\"imagenes_token\":\"secreto-de-prueba\",\"reserva_conteo_minutos\":\"10\",\"consumo_interno\":\"0\"}', NOW())",
         ];
