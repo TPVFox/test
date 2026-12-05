@@ -137,25 +137,33 @@ final class SinAsignarIncidenciasIntegracionTest extends CasoIntegracion
 
     /**
      * @estado verde
-     * @codigo-afectado modulos/mod_incidencias/clases/ClaseIncidencia.php
+     * @codigo-afectado modulos/mod_menu/menu.php
      *
      * @group esperado
      * @group asignar
      * @group bajo
      *
-     * @que-ocurre-hoy El aviso del menú solo cuenta las mías.
-     * @que-deberia-ocurrir Que cuente aparte las sin asignar, solo si hay alguna.
-     * @por-que-ocurre El menú no conoce las sin asignar.
-     * @como-deberia-funcionar Un segundo número junto a Incidencias: «N sin asignar».
+     * @que-ocurre-hoy El aviso del menú enseña dos números: las mías y, aparte, «N sin asignar».
+     * @que-deberia-ocurrir Un solo número: las mías y las sin asignar, sin resolver, lo mismo que enseña «Mis
+     *   incidencias» (`TQE/CC-2026-025`). Ni las resueltas ni las de otro cuentan.
+     * @por-que-ocurre `TQE/CC-2026-022` las contó aparte.
+     * @como-deberia-funcionar Sumar las sin asignar al número de las mías.
      */
-    public function test_elMenuCuentaAparteLasSinAsignar(): void
+    public function test_elMenuCuentaEnUnSoloNumeroLasMiasYLasSinAsignar(): void
     {
-        $antes = (int) $this->db->query("SELECT COUNT(*) FROM modulo_incidenciat c LEFT JOIN usuarios r ON r.id = c.id_responsable WHERE (c.id_responsable IS NULL OR r.estado <> 'activo') AND c.estado <> 'Resuelta'")->fetch_row()[0];
-        $preparacion = [...$this->incidencia('menu-sin-nadie', 'Abierta', null, $this->idOtro), ...$this->incidencia('menu-sin-nadie-2', 'En espera', null, $this->idOtro)];
+        $antes = (int) $this->db->query("SELECT COUNT(*) FROM modulo_incidenciat c LEFT JOIN usuarios r ON r.id = c.id_responsable WHERE (c.id_responsable IS NULL OR r.estado <> 'activo' OR c.id_responsable = {$this->idUsuario}) AND c.estado <> 'Resuelta'")->fetch_row()[0];
+        $preparacion = [
+            ...$this->incidencia('menu-mia', 'Abierta', $this->idUsuario, $this->idOtro),
+            ...$this->incidencia('menu-sin-nadie', 'Abierta', null, $this->idOtro),
+            ...$this->incidencia('menu-sin-nadie-2', 'En espera', null, $this->idOtro),
+            ...$this->incidencia('menu-sin-nadie-resuelta', 'Resuelta', null, $this->idOtro),
+            ...$this->incidencia('menu-de-otro', 'Abierta', $this->idOtro, $this->idOtro),
+        ];
 
         $html = $this->pintar('mod_incidencias', 'ListadoIncidencias.php', [], $preparacion)['html'];
 
-        self::assertStringContainsString('<span class="badge" title="Sin asignar">' . ($antes + 2) . ' sin asignar</span>', $html);
+        self::assertStringContainsString('<span class="badge">' . ($antes + 3) . '</span>', $html);
+        self::assertStringNotContainsString('sin asignar</span>', $html);
     }
 
     /**
