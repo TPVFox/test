@@ -1067,6 +1067,15 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'hojaConteo.php', 'Anular', {$valor})"];
     }
 
+    /** @comportamiento La lista de aplicados abiertos escribe el nombre del producto como texto, no como HTML (`TQB/CC-2026-015`). */
+    public function test_laListaDeAplicadosEscapaElNombreDelProducto(): void
+    {
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('<b>Kiwi</b>', 5), $this->ajusteAntiguo()], ['ajustes' => '1']);
+
+        self::assertStringNotContainsString('<b>Kiwi</b>', $lista);
+        self::assertStringContainsString('&lt;b&gt;Kiwi&lt;/b&gt;', $lista);
+    }
+
     /** Un ajuste antiguo: una regularización activa del último producto, sin hoja. */
     private function ajusteAntiguo(): string
     {

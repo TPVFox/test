@@ -451,3 +451,51 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     expect(sinTexto.peticiones).toHaveLength(0);
   });
 });
+
+describe('una orden a la vez en la hoja de conteo (`TQB/CC-2026-015`)', () => {
+  /** @comportamiento Dos pulsaciones seguidas de «Guardar» mandan una sola orden; al responder, se puede volver a pedir. */
+  test('un doble clic en guardar manda una sola orden', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarHojaConteo(7, false);
+    pagina.contexto.guardarHojaConteo(7, false);
+    expect(pagina.peticiones).toHaveLength(1);
+
+    pagina.responder({ ok: true });
+    pagina.contexto.guardarHojaConteo(7, false);
+    expect(pagina.peticiones).toHaveLength(2);
+  });
+
+  /** @comportamiento «Dar por terminada» guarda y después termina: la segunda orden no la bloquea la primera. */
+  test('dar por terminada encadena guardar y terminar', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarHojaConteo(7, true);
+    pagina.responder({ ok: true });
+
+    expect(pagina.peticiones.map((p) => p.data.pulsado)).toEqual(['guardarHojaConteo', 'terminarHojaConteo']);
+  });
+
+  /** @comportamiento Una respuesta que no es JSON se avisa en la hoja y deja volver a pulsar. */
+  test('una respuesta no válida se avisa y no bloquea', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarHojaConteo(7, false);
+    pagina.peticiones[0].success('<br />Warning: algo en PHP');
+
+    expect(pagina.html.avisoHojaConteo).toContain('Respuesta no válida');
+    pagina.contexto.guardarHojaConteo(7, false);
+    expect(pagina.peticiones).toHaveLength(2);
+  });
+
+  /** @comportamiento Si falla la red, avisa y deja volver a pulsar. */
+  test('un fallo de red deja volver a pulsar', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarHojaConteo(7, false);
+    pagina.peticiones[0].error();
+    pagina.contexto.guardarHojaConteo(7, false);
+
+    expect(pagina.peticiones).toHaveLength(2);
+  });
+});

@@ -101,6 +101,43 @@ describe('la pregunta de los productos de peso a 0', () => {
     expect(pagina.modales[0][1]).not.toContain('Se cuenta sin contar');
   });
 
+  /** @comportamiento El nombre y el stock se escriben como texto: un nombre con una etiqueta no se ejecuta (`TQB/CC-2026-015`). */
+  test('la ventana escapa el nombre del producto', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.preguntaCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ productos: [{ idArticulo: 3, nombre: '<img src=x onerror=alert(1)>', stock: 5.5 }] }));
+
+    expect(pagina.modales[0][1]).not.toContain('<img');
+    expect(pagina.modales[0][1]).toContain('&lt;img');
+  });
+
+  /** @comportamiento Dos pulsaciones seguidas de «Crear la hoja» mandan una sola orden; al responder, se puede volver a pedir (`TQB/CC-2026-015`). */
+  test('un doble clic en crear la hoja manda una sola orden', () => {
+    const pagina = paginaDePrueba(['3']);
+
+    pagina.contexto.crearHojaDeCeros(12);
+    pagina.contexto.crearHojaDeCeros(12);
+    expect(pagina.peticiones).toHaveLength(1);
+
+    pagina.peticiones[0].success(JSON.stringify({ ok: true }));
+    pagina.contexto.crearHojaDeCeros(12);
+    expect(pagina.peticiones).toHaveLength(2);
+  });
+
+  /** @comportamiento Si falla la red al preguntar o al contar, lo dice en lugar de callar (`TQB/CC-2026-015`). */
+  test('un fallo de red se avisa', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarPedido(12, 0);
+    pagina.contexto.preguntaCeros(12);
+
+    expect(typeof pagina.peticiones[0].error).toBe('function');
+    expect(typeof pagina.peticiones[1].error).toBe('function');
+    pagina.peticiones[0].error();
+    expect(pagina.modales.length + pagina.avisos.length).toBeGreaterThan(0);
+  });
+
   /** @comportamiento Sin productos que ofrecer, no abre ninguna ventana. */
   test('sin productos no pregunta', () => {
     const pagina = paginaDePrueba();

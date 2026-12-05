@@ -180,6 +180,55 @@ describe('la tarjeta de contar desde el móvil', () => {
     expect(pagina.llamadas().length).toBe(2);
   });
 
+  /** @comportamiento Un doble toque en «Guardar y siguiente» manda una sola orden; al responder, la tarjeta sigue (`TQB/CC-2026-015`). */
+  test('un doble toque no repite el guardado', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.contexto.guardarConteoMovil(false);
+    pagina.contexto.guardarConteoMovil(false);
+
+    expect(pagina.ordenes().filter((orden) => orden === 'guardarConteoMovil')).toHaveLength(1);
+    pagina.responder({ ok: true });
+    expect(pagina.ordenes().pop()).toBe('siguienteConteoMovil');
+  });
+
+  /** @comportamiento Dos «Saltar» seguidos piden un solo siguiente (`TQB/CC-2026-015`). */
+  test('un doble saltar no apila dos veces', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    pagina.contexto.saltarConteoMovil();
+    pagina.contexto.saltarConteoMovil();
+
+    expect(pagina.ordenes().filter((orden) => orden === 'saltarConteoMovil')).toHaveLength(1);
+  });
+
+  /** @comportamiento Una respuesta que no es JSON se avisa, y la tarjeta no se queda bloqueada (`TQB/CC-2026-015`). */
+  test('una respuesta no válida se avisa y no bloquea', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.contexto.guardarConteoMovil(false);
+    pagina.llamadas()[pagina.llamadas().length - 1].success('<br />Warning: algo en PHP');
+
+    expect(pagina.avisos.join(' ')).toContain('Respuesta no válida');
+    pagina.contexto.guardarConteoMovil(false);
+    expect(pagina.ordenes().filter((orden) => orden === 'guardarConteoMovil')).toHaveLength(2);
+  });
+
+  /** @comportamiento Si falla la red, avisa y deja volver a pulsar (`TQB/CC-2026-015`). */
+  test('un fallo de red deja volver a pulsar', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.contexto.guardarConteoMovil(false);
+    pagina.llamadas()[pagina.llamadas().length - 1].error();
+    pagina.contexto.guardarConteoMovil(false);
+
+    expect(pagina.ordenes().filter((orden) => orden === 'guardarConteoMovil')).toHaveLength(2);
+  });
+
   /** @comportamiento La imagen se pide aparte y, si no hay, la tarjeta funciona igual. */
   test('sin imagen la tarjeta funciona', () => {
     const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
