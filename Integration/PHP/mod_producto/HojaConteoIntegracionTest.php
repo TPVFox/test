@@ -236,6 +236,25 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('Contada', $peticion['consultas']['estado']);
     }
 
+    /**
+     * @comportamiento La hora de fin se compara con la de inicio al minuto: una hora de fin del mismo minuto que el inicio, que
+     *   lleva segundos, se acepta; la de un minuto anterior se rechaza (`TQB/CC-2026-025`).
+     */
+    public function test_laHoraDeFinDelMismoMinutoSeAcepta(): void
+    {
+        $base = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5, 'stockFinal' => 4]])];
+        $consultas = ['estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h'];
+        $mismoMinuto = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'],
+            [...$base, "UPDATE stocksRegularizaciont SET fechaInicio = DATE_SUB(NOW(), INTERVAL 3 HOUR), fechaFinal = DATE_FORMAT(DATE_SUB(NOW(), INTERVAL 3 HOUR), '%Y-%m-%d %H:%i:00') WHERE id = :h"], true, [], $consultas);
+        $unMinutoAntes = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'],
+            [...$base, "UPDATE stocksRegularizaciont SET fechaInicio = DATE_SUB(NOW(), INTERVAL 3 HOUR), fechaFinal = DATE_FORMAT(DATE_SUB(DATE_SUB(NOW(), INTERVAL 3 HOUR), INTERVAL 1 MINUTE), '%Y-%m-%d %H:%i:00') WHERE id = :h"], true, [], $consultas);
+
+        self::assertTrue($mismoMinuto['respuesta']['ok'] ?? null, $mismoMinuto['respuesta']['motivo'] ?? $mismoMinuto['errores']);
+        self::assertSame('Contada', $mismoMinuto['consultas']['estado']);
+        self::assertFalse($unMinutoAntes['respuesta']['ok'] ?? null);
+        self::assertSame('En conteo', $unMinutoAntes['consultas']['estado']);
+    }
+
     /** @comportamiento Una hoja contada no se edita: quitar, empezar, guardar y terminar se rechazan. */
     public function test_unaHojaContadaNoSeEdita(): void
     {
