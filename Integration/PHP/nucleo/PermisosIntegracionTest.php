@@ -240,6 +240,29 @@ final class PermisosIntegracionTest extends CasoIntegracion
         self::assertSame(['mod_venta|albaran.php|' => 1], $this->filas($usuario['id']));
     }
 
+    /**
+     * @comportamiento La tabla de permisos tiene un índice por usuario, módulo, vista y acción, las
+     *   columnas por las que la busca cada petición: sin él, cada búsqueda recorre la tabla entera.
+     */
+    public function test_laTablaDePermisosTieneUnIndicePorUsuarioModuloVistaYAccion(): void
+    {
+        $indices = [];
+        $resultado = $this->db->query('SHOW INDEX FROM permisos');
+        while ($fila = $resultado->fetch_assoc()) {
+            $indices[$fila['Key_name']][(int) $fila['Seq_in_index']] = $fila['Column_name'];
+        }
+
+        $buscado = ['idUsuario', 'modulo', 'vista', 'accion'];
+        $encontrado = false;
+        foreach ($indices as $columnas) {
+            ksort($columnas);
+            if (array_slice(array_values($columnas), 0, 4) === $buscado) {
+                $encontrado = true;
+            }
+        }
+        self::assertTrue($encontrado, 'Índices de permisos: ' . json_encode($indices));
+    }
+
     /** @return array{id:int, group_id:int} un usuario nuevo del grupo pedido, sin permisos */
     private function usuario(int $grupo): array
     {
