@@ -19,7 +19,7 @@ const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_produc
 const ACCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/js/AccionesDirectas.js');
 
 /** Una hoja de prueba: `valores` da el valor de cada caja por su id, y `marcadas`, las casillas marcadas. */
-function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuestas = [] } = {}) {
+function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuestas = [], cajas = null } = {}) {
   const pagina = { peticiones: [], html: {} };
   const envoltorio = (id) => new Proxy({}, {
     get: (_, metodo) => {
@@ -30,6 +30,9 @@ function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuesta
     },
   });
   const $ = (selector) => {
+    // Las cajas «Contado» de la hoja, si el caso las da: cada una con su valor, el que traía la página y su línea
+    if (cajas && selector === '.contadoHojaConteo') return { each: (funcion) => cajas.forEach((c) => funcion.call(c)) };
+    if (selector && typeof selector === 'object') return { data: () => selector.linea, val: () => selector.value };
     if (typeof selector === 'function') {
       selector();
       return envoltorio('');
@@ -497,5 +500,39 @@ describe('una orden a la vez en la hoja de conteo (`TQB/CC-2026-015`)', () => {
     pagina.contexto.guardarHojaConteo(7, false);
 
     expect(pagina.peticiones).toHaveLength(2);
+  });
+});
+
+describe('guardar lo contado de la hoja', () => {
+  /** @comportamiento Guardar manda solo las cajas que esta persona ha cambiado: lo que contó otra no se pisa (`TQB/CC-2026-020`). */
+  test('solo manda las cajas cambiadas', () => {
+    const pagina = hojaDePrueba({ cajas: [
+      { linea: 11, value: '', defaultValue: '' },
+      { linea: 12, value: '', defaultValue: '' },
+      { linea: 13, value: '0', defaultValue: '' },
+      { linea: 14, value: '47', defaultValue: '' },
+    ] });
+
+    pagina.contexto.guardarHojaConteo(7, false);
+
+    expect(pagina.peticion().contado).toEqual({ 13: '0', 14: '47' });
+  });
+
+  /** @comportamiento Una caja que se vacía a propósito se manda: deja el producto sin contar. */
+  test('una caja vaciada a propósito se manda', () => {
+    const pagina = hojaDePrueba({ cajas: [{ linea: 11, value: '', defaultValue: '19' }, { linea: 12, value: '17', defaultValue: '17' }] });
+
+    pagina.contexto.guardarHojaConteo(7, false);
+
+    expect(pagina.peticion().contado).toEqual({ 11: '' });
+  });
+
+  /** @comportamiento Sin ningún cambio no se manda ninguna caja. */
+  test('sin cambios no manda cajas', () => {
+    const pagina = hojaDePrueba({ cajas: [{ linea: 11, value: '19', defaultValue: '19' }] });
+
+    pagina.contexto.guardarHojaConteo(7, false);
+
+    expect(pagina.peticion().contado).toEqual({});
   });
 });
