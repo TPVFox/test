@@ -84,6 +84,23 @@ describe('la pregunta de los productos de peso a 0', () => {
     expect(pagina.modales[0][1]).toContain('type="checkbox"');
   });
 
+  /**
+   * @comportamiento La ventana explica qué pasa al marcar un producto: se crea una hoja de conteo con él contado a 0, su
+   *   stock pasa a 0 si se tiene el permiso de regularizar, y lo no marcado no cambia.
+   */
+  test('la ventana explica qué pasa al marcar', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.preguntaCeros(12);
+    pagina.peticiones[0].success(JSON.stringify({ productos: [{ idArticulo: 3, nombre: 'Manzana', stock: 5.5 }] }));
+
+    expect(pagina.modales[0][1]).toContain('hoja de conteo');
+    expect(pagina.modales[0][1]).toContain('contados a 0');
+    expect(pagina.modales[0][1]).toContain('permiso de regularizar');
+    expect(pagina.modales[0][1]).toContain('no cambian');
+    expect(pagina.modales[0][1]).not.toContain('Se cuenta sin contar');
+  });
+
   /** @comportamiento Sin productos que ofrecer, no abre ninguna ventana. */
   test('sin productos no pregunta', () => {
     const pagina = paginaDePrueba();
