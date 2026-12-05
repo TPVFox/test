@@ -454,6 +454,26 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento La lista cuenta como contados los productos con valor guardado, como la hoja, aunque la hoja siga en conteo;
+     *   y la hora de fin guardada solo la enseña cuando la hoja ya está terminada.
+     */
+    public function test_laListaDiceLoMismoQueLaHoja(): void
+    {
+        $productos = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3)];
+        $lineas = [['stockActual' => 5, 'stockFinal' => 4], ['stockActual' => 3, 'stockFinal' => 3]];
+        $fechas = "fechaInicio = '2026-11-27 09:00:00', fechaFinal = '2026-11-27 09:30:00'";
+        $enConteo = $this->pintar('ListaArticulosRegularizacion.php', [...$productos, ...$this->hoja('En conteo', [':p1', ':p2'], $lineas),
+            "UPDATE stocksRegularizaciont SET {$fechas} WHERE id = :h"]);
+        $contada = $this->pintar('ListaArticulosRegularizacion.php', [...$productos, ...$this->hoja('Contada', [':p1', ':p2'], [
+            ['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 3, 'estado' => 'Contado']]),
+            "UPDATE stocksRegularizaciont SET {$fechas} WHERE id = :h"]);
+
+        self::assertMatchesRegularExpression('#<td>2</td>\s*<td>2</td>\s*<td>2026-11-27 09:00:00</td>#', $enConteo, 'Dos productos, dos con valor guardado');
+        self::assertStringNotContainsString('2026-11-27 09:30:00', $enConteo, 'En conteo, la hora de fin no se enseña en la lista');
+        self::assertStringContainsString('<td>2026-11-27 09:30:00</td>', $contada, 'Terminada, sí');
+    }
+
+    /**
      * @comportamiento Un ajuste antiguo se borra con su acción: se anula entero, con lo escrito, y se deshace su
      *   efecto en el stock, sin quitar la fila. Uno que es de una hoja no se borra así, y sin la acción se rechaza.
      */
