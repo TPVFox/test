@@ -484,6 +484,29 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Un aplicado documentado que está en un albarán temporal sin guardar lo dice en la lista de aplicados
+     *   abiertos, con el enlace para abrir ese temporal, y no se puede marcar ni anular: lo que documenta es guardarlo
+     *   (`TQB/CC-2026-011`).
+     */
+    public function test_laListaDiceEnQueTemporalEstaUnAplicado(): void
+    {
+        $preparacion = [
+            ...$this->producto('Mango', 5),
+            "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'hojaConteo.php' AND accion IN ('Documentar', 'Anular')",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'hojaConteo.php', 'Documentar', 1), (:usuario, 'mod_producto', 'hojaConteo.php', 'Anular', 1)",
+            "INSERT INTO albcliltemporales (idTienda, idUsuario, fechaInicio, Fecha, idCliente, total, Productos, Pedidos) VALUES (:tienda, :usuario, NOW(), NOW(), 1, 0, '[{\"idArticulo\":\":p1\",\"estadoLinea\":\"Activo\",\"deConteo\":1}]', '[]')",
+            'SET @temporal = LAST_INSERT_ID()',
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idTemporal, tipoTemporal) VALUES (:p1, :tienda, '2026-12-01 10:00:00', 5, -1, 4, :usuario, 'Activo', 'Directo', @temporal, 'V')",
+        ];
+
+        $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
+
+        self::assertMatchesRegularExpression('#En el albarán temporal nº <a href="\.\./mod_venta/albaran\.php\?tActual=\d+">\d+</a> de ventas, sin guardar#', $pantalla);
+        self::assertStringNotContainsString('class="check_aplicado"', $pantalla);
+        self::assertStringNotContainsString('anularAplicado(', $pantalla);
+    }
+
+    /**
      * @comportamiento Anular una hoja en creación, en conteo o contada la deja «Anulada», con quién y cuándo, y sus
      *   productos «Borrado», con lo contado; no se borra ninguna fila.
      */

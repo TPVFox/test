@@ -194,6 +194,22 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(12.0, $this->stock());
     }
 
+    /** @comportamiento Un aplicado en un temporal dice cuál es y su enlace; al quitarle la línea, ya no está en ninguno. */
+    public function test_elAplicadoDiceEnQueTemporalEsta(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'x', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+
+        self::assertSame(
+            ['tipo' => 'compras', 'id' => $temporal, 'enlace' => '../mod_compras/albaran.php?tActual=' . $temporal],
+            $this->hojas->temporalDelAplicado($id)
+        );
+
+        $this->db->query("UPDATE albproltemporales SET Productos = '[]' WHERE id = {$temporal}");
+        self::assertNull($this->hojas->temporalDelAplicado($id));
+    }
+
     /** @comportamiento Se rechaza sin cambiar nada: sin texto, causa que no es Especial, consumo interno sin definir, ya documentado o en un temporal. */
     public function test_documentarSeRechazaSinCambiarNada(): void
     {
