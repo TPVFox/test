@@ -400,6 +400,27 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Un albarán sin guardar con incidencias dice que guardarlo completa la documentación de los aplicados
+     *   (TQB/CC-2026-030); el guardado conserva el aviso de modificarlo; al verlo, ninguno.
+     */
+    public function test_elAlbaranSinGuardarConIncidenciasDiceQueGuardarloLoCompleta(): void
+    {
+        $incidencia = [
+            "INSERT INTO modulo_incidenciat (estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ('Abierta', :usuario, :usuario, NOW(), 'mod_compras', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), :usuario, 'mod_compras', 'albaran', :alb1, 'Revisar', '{}', '0')",
+        ];
+        $sinGuardar = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], array_merge($this->albaranGuardado('Sin Guardar'), $incidencia));
+        $guardado = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], array_merge($this->albaranGuardado(), $incidencia));
+        $enVer = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'ver'], array_merge($this->albaranGuardado('Sin Guardar'), $incidencia));
+
+        self::assertStringContainsString('documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos', $sinGuardar['html'], $sinGuardar['errores']);
+        self::assertStringNotContainsString('su corrección desaparecería', $sinGuardar['html']);
+        self::assertStringContainsString('su corrección desaparecería al modificarlo o eliminarlo', $guardado['html']);
+        self::assertStringNotContainsString('aún no está guardado', $guardado['html']);
+        self::assertStringNotContainsString('aún no está guardado', $enVer['html'], 'Al ver, no se avisa');
+    }
+
+    /**
      * Un proveedor con un pedido por estado —el primero, el 901— y un temporal de albarán que los lleva.
      *
      * @param list<string> $estados
