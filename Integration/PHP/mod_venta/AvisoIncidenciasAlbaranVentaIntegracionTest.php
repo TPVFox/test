@@ -35,7 +35,7 @@ final class AvisoIncidenciasAlbaranVentaIntegracionTest extends CasoIntegracion
         ];
         $incidencia = $conIncidencia
             ? ' $BDTpv->query("INSERT INTO modulo_incidenciat (estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (\'Abierta\', " . $Usuario["id"] . ", " . $Usuario["id"] . ", NOW(), \'mod_venta\', NOW())");'
-            . ' $BDTpv->query("INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), " . $Usuario["id"] . ", \'mod_venta\', \'albaran\', " . $id . ", \'Revisar\', \'{}\', \'0\')");'
+            . ' $BDTpv->query("INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), " . $Usuario["id"] . ", \'mod_ventas\', \'albaran\', " . $id . ", \'Revisar\', \'{}\', \'0\')");'
             : '';
         $guion = '$_SESSION = ' . var_export($sesion, true) . ';'
             . ' $_SERVER["REQUEST_METHOD"] = "GET"; $_SERVER["DOCUMENT_ROOT"] = "";'

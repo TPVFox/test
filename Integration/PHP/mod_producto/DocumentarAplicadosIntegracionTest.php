@@ -521,6 +521,30 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(10.0, $this->stock());
     }
 
+    /** @comportamiento En ventas, el paso del albarán va con el origen de ventas: la incidencia nombra y enlaza el albarán de cliente, y el albarán la enseña (TQB/CC-2026-041). */
+    public function test_elPasoDelAlbaranDeClienteEnlazaAlAlbaran(): void
+    {
+        $especial = $this->siembra->cliente('Merma de cliente');
+        $this->db->query("UPDATE clientes SET estado = 'Especial' WHERE idClientes = {$especial}");
+        $this->db->query("INSERT INTO albclit (Numalbcli, Fecha, idTienda, idUsuario, idCliente, estado, formaPago, entregado, total) VALUES (999041, NOW(), {$this->tienda}, {$this->usuario}, {$especial}, 'Guardado', 'Efectivo', 0, 0)");
+        $albaran = (int) $this->db->insert_id;
+        $id = $this->aplicado(3.0);
+        $this->hojas->documentar([$id], 'cliente', $especial, 'Sobraba', $this->usuario, $this->tienda);
+        $temporal = (int) $this->fila($id)['idTemporal'];
+
+        self::assertTrue($this->hojas->documentarPorTemporal('V', $temporal, $albaran, $this->usuario));
+
+        $numero = (int) $this->fila($id)['idIncidencia'];
+        $paso = $this->db->query("SELECT dedonde, vista, id_documento FROM modulo_incidencia WHERE num_incidencia = {$numero} AND mensaje LIKE 'Documentado en el albarán%'")->fetch_assoc();
+        self::assertSame('mod_ventas', $paso['dedonde']);
+        $incidencias = new \ClaseIncidencia($this->db);
+        $documento = $incidencias->nombreDocumento($paso['dedonde'], $paso['vista'], $paso['id_documento']);
+        self::assertStringStartsWith('Albarán de cliente nº 999041', $documento['nombre']);
+        self::assertSame('modulos/mod_venta/albaran.php?id=' . $albaran, $documento['enlace']);
+        $delAlbaran = $incidencias->incidenciasAdjuntas($albaran, 'mod_ventas', 'albaran');
+        self::assertContains($numero, array_map('intval', array_column($delAlbaran, 'num_incidencia')), 'El panel del albarán de cliente la enseña');
+    }
+
     /** @comportamiento Anular tras ventas y compras entre medias deshace solo la diferencia: el stock de hoy menos lo anulado, no el del conteo. */
     public function test_anularConMovimientosEntreMediasDeshaceSoloLaDiferencia(): void
     {
