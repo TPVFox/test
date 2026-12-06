@@ -151,6 +151,39 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
         self::assertSame('0', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0], 'Guardar no crea hojas');
     }
 
+    /** La pregunta de los 0 desactivada en la configuración del local. */
+    private function sinPreguntaDeCeros(): void
+    {
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'");
+        $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"preguntar_ceros_pedido\":0}', NOW())");
+    }
+
+    /** @comportamiento Con la pregunta desactivada el guardado no apunta nada aunque haya productos de peso, y el pedido se guarda igual (`TQB/CC-2026-038`). */
+    public function test_conLaPreguntaDesactivadaNoSeApuntaPeroElPedidoSeGuarda(): void
+    {
+        $peso = $this->producto('Manzana', 5, 'peso');
+        $this->sinPreguntaDeCeros();
+
+        $guardado = $this->guardar($this->temporal([$peso]));
+
+        self::assertArrayHasKey('id_guardo', $guardado);
+        self::assertArrayNotHasKey('errores', $guardado);
+        self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
+    }
+
+    /** @comportamiento Con la pregunta desactivada, la hoja de 0 de ese pedido se sigue creando a mano. */
+    public function test_conLaPreguntaDesactivadaLaHojaDeCerosSeCreaAMano(): void
+    {
+        $peso = $this->producto('Manzana', 5, 'peso');
+        $this->sinPreguntaDeCeros();
+        $guardado = $this->guardar($this->temporal([$peso]));
+
+        $hoja = $this->hojas->hojaDeCeros((int) $guardado['id_guardo'], [$peso], $this->usuario, $this->tienda, true);
+
+        self::assertTrue($hoja['ok'] ?? false, json_encode($hoja));
+        self::assertSame('1', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0]);
+    }
+
     /** @comportamiento Guardar otra vez el pedido, con su hoja de 0 ya hecha, no vuelve a preguntar por esos productos. */
     public function test_guardarDosVecesNoCreaOtraHojaDeCeros(): void
     {

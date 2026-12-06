@@ -105,6 +105,23 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
         self::assertSame('Rotura en cámara', $sinPermiso['guardada']['que_paso'][0]['texto']);
     }
 
+    /** @comportamiento La pantalla enseña la pregunta de los productos de peso a 0 —«sí» sin nada guardado—, avisa de la hoja a mano, y guardarla, con el testigo, la cambia (`TQB/CC-2026-038`). */
+    public function test_laPantallaEnseñaLaPreguntaDeLosCeros(): void
+    {
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true));
+
+        self::assertStringContainsString('name="preguntar_ceros_pedido"', $con['html'], $con['errores']);
+        self::assertMatchesRegularExpression('/<option value="1" selected[^>]*>/', $con['html'], 'Sin nada guardado, «sí»');
+        self::assertStringContainsString('a mano', $con['html'], 'Avisa de que con «no» la hoja se crea a mano');
+
+        $formulario = ['accion' => 'guardar', 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => '', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0', 'preguntar_ceros_pedido' => '0'];
+        $guardado = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true), $formulario, true);
+        $sinPermiso = $this->pintar('ConfiguracionConteo.php', $this->preparacion(false), $formulario, true);
+
+        self::assertSame('0', (string) ($guardado['guardada']['preguntar_ceros_pedido'] ?? ''), $guardado['errores']);
+        self::assertArrayNotHasKey('preguntar_ceros_pedido', $sinPermiso['guardada'] ?? [], 'Sin el permiso no se guarda');
+    }
+
     /** @comportamiento La pantalla enseña el máximo de aplicados abiertos con su valor guardado y lo explica; guardarlo, con el testigo, lo cambia. */
     public function test_laPantallaEnseñaElMaximo(): void
     {

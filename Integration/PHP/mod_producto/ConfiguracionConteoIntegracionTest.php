@@ -61,7 +61,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
     public function test_sinNadaGuardadoRigenLosValoresPorDefecto(): void
     {
         self::assertSame(
-            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1, 'que_paso' => []],
+            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1],
             $this->hojas->configuracionConteo()
         );
         self::assertStringNotContainsString('token', (string) file_get_contents(RUTA_TPVFOX . '/modulos/mod_producto/parametros.xml'));
@@ -76,7 +76,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
 
         self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
         self::assertSame(
-            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1, 'que_paso' => []],
+            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1],
             (new \ClaseHojasConteo())->configuracionConteo()
         );
         $filas = (int) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'")->fetch_row()[0];
@@ -131,6 +131,56 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
         $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => '3']));
         $this->hojas->guardarConfiguracionConteo($this->datos());
         self::assertSame(3, $this->hojas->configuracionConteo()['max_aplicados_abiertos']);
+    }
+
+    /** @comportamiento La pregunta de los productos de peso a 0 vale «sí» sin nada guardado y en una configuración guardada antes del parámetro (`TQB/CC-2026-038`). */
+    public function test_laPreguntaDeLosCerosVaPorDefectoYSeConservaSiFalta(): void
+    {
+        self::assertSame(1, $this->hojas->configuracionConteo()['preguntar_ceros_pedido']);
+
+        $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"reserva_conteo_minutos\":\"20\"}', NOW())");
+
+        self::assertSame(1, $this->hojas->configuracionConteo()['preguntar_ceros_pedido']);
+        self::assertSame(20, $this->hojas->configuracionConteo()['reserva_conteo_minutos']);
+    }
+
+    /** @comportamiento La pregunta de los 0 se guarda como 0 o 1 y se lee; si el formulario no la trae, conserva lo guardado. */
+    public function test_laPreguntaDeLosCerosSeGuardaYSeLee(): void
+    {
+        foreach (['0' => 0, '1' => 1, '0 ' => 0] as $texto => $valor) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['preguntar_ceros_pedido' => (string) $texto]));
+
+            self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+            self::assertSame($valor, $this->hojas->configuracionConteo()['preguntar_ceros_pedido']);
+        }
+        $this->hojas->guardarConfiguracionConteo($this->datos(['preguntar_ceros_pedido' => '0']));
+        $this->hojas->guardarConfiguracionConteo($this->datos());
+        self::assertSame(0, $this->hojas->configuracionConteo()['preguntar_ceros_pedido'], 'Sin el campo conserva lo guardado');
+    }
+
+    /** @comportamiento Un valor de la pregunta de los 0 que no es 0 ni 1 no guarda nada, ni el resto de la configuración. */
+    public function test_unValorDeLaPreguntaDeLosCerosQueNoEsCeroNiUnoNoGuardaNada(): void
+    {
+        $this->hojas->guardarConfiguracionConteo($this->datos(['preguntar_ceros_pedido' => '0']));
+        $antes = $this->hojas->configuracionConteo();
+        foreach (['2', '-1', 'no', '0.5', ''] as $malo) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['preguntar_ceros_pedido' => $malo, 'reserva_conteo_minutos' => '99']));
+
+            self::assertFalse($respuesta['ok'] ?? true, json_encode($malo));
+            self::assertNotSame('', (string) ($respuesta['error'] ?? ''), json_encode($malo));
+            self::assertSame($antes, $this->hojas->configuracionConteo(), json_encode($malo));
+        }
+    }
+
+    /** @comportamiento Un valor guardado ilegible de la pregunta de los 0 no se interpreta: rige «sí». */
+    public function test_unValorIlegibleDeLaPreguntaDeLosCerosVale1(): void
+    {
+        foreach (['x', '7', '-1'] as $ilegible) {
+            $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'");
+            $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"preguntar_ceros_pedido\":\"{$ilegible}\"}', NOW())");
+
+            self::assertSame(1, $this->hojas->configuracionConteo()['preguntar_ceros_pedido'], $ilegible);
+        }
     }
 
     /** @comportamiento Un máximo que no es un entero de 0 a 50 no guarda nada, ni el resto de la configuración. */
