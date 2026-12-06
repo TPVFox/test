@@ -1970,6 +1970,54 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('deshacerAnulacionHojaConteo(', $contada);
     }
 
+    /** Un aplicado del conteo `:l1` en el estado indicado, con su diferencia de -2 (`TQB/CC-2026-045`). */
+    private function aplicadoDelConteo(string $estado): string
+    {
+        $anulado = $estado === 'Anulado' ? -2 : 0;
+        return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, anulado, idUsuario, estado, origen, idConteo) VALUES (:p1, :tienda, NOW(), 5, -2, 3, {$anulado}, :usuario, '{$estado}', 'Directo', :l1)";
+    }
+
+    /**
+     * @comportamiento Un conteo cuyo aplicado se anuló entero se vuelve a aplicar: suma otra vez su diferencia al stock
+     *   de hoy y deja un aplicado nuevo; con su aplicado documentado, no (`TQB/CC-2026-045`).
+     */
+    public function test_unConteoConSuAplicadoAnuladoSeVuelveAAplicar(): void
+    {
+        $contada = [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])];
+        $consultas = [
+            'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+            'aplicados' => "SELECT GROUP_CONCAT(estado ORDER BY id) FROM stocksRegularizacion WHERE idConteo = :l1",
+        ];
+
+        $anulado = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'], [...$contada, $this->aplicadoDelConteo('Anulado')], true, [], $consultas);
+        $documentado = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'], [...$contada, $this->aplicadoDelConteo('Documentado')], true, [], $consultas);
+
+        self::assertTrue($anulado['respuesta']['ok'] ?? null, $anulado['errores'] . json_encode($anulado['respuesta']));
+        self::assertSame(3.0, (float) $anulado['consultas']['stock']);
+        self::assertSame('Anulado,Activo', $anulado['consultas']['aplicados']);
+        self::assertFalse($documentado['respuesta']['ok'] ?? null);
+        self::assertSame(5.0, (float) $documentado['consultas']['stock']);
+        self::assertSame('Documentado', $documentado['consultas']['aplicados']);
+    }
+
+    /**
+     * @comportamiento En la hoja contada, un producto con su aplicado anulado enlaza al aplicado anulado y vuelve a
+     *   ofrecer «Aplicar» y «Aplicar la hoja»; con su aplicado documentado, solo el enlace (`TQB/CC-2026-045`).
+     */
+    public function test_laHojaOfreceAplicarOtraVezUnConteoConSuAplicadoAnulado(): void
+    {
+        $contada = [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])];
+
+        $anulado = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDelConteo('Anulado')], ['id' => ':h']);
+        $documentado = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDelConteo('Documentado')], ['id' => ':h']);
+
+        self::assertStringContainsString('Aplicado: anulado', $anulado);
+        self::assertMatchesRegularExpression('/onclick="aplicarConteoHoja\(\d+\)">Aplicar</', $anulado);
+        self::assertStringContainsString('Aplicar la hoja', $anulado);
+        self::assertStringContainsString('Aplicado: documentado', $documentado);
+        self::assertDoesNotMatchRegularExpression('/onclick="aplicarConteoHoja\(\d+\)">Aplicar</', $documentado);
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";

@@ -1,0 +1,185 @@
+<?php
+/**
+ * La tarea «Caducar aplicados» (`TQB/CC-2026-045`): anula entero cada aplicado abierto cuya incidencia tiene más días
+ * que el plazo, devuelve el stock y deja la incidencia abierta con el texto de la tarea, firmado por quien la activó y
+ * sin cambiar su responsable. No toca los que están dentro del plazo, documentados, anulados o en un albarán temporal.
+ */
+
+declare(strict_types=1);
+
+namespace TPVFox\Test\Integration\ModTareasCron;
+
+use TPVFox\Test\CasoIntegracion;
+use TPVFox\Test\PrecargaInicial;
+use TPVFox\Test\Siembra\EscenarioTareasCron;
+use TPVFox\Test\Siembra\Siembra;
+
+final class CaducarAplicadosIntegracionTest extends CasoIntegracion
+{
+    protected bool $compartirConexionConElProducto = true;
+
+    private const TEXTO = 'Caducó a los {días} días sin averiguar qué pasó. Se anuló el aplicado nº {aplicado} del producto «{producto}» ({diferencia}, del conteo de la hoja nº {hoja} del {fecha}): el stock vuelve a como estaba antes de aplicarlo. Para decidir: vuelve a contar el producto (Reconteo en la lista de hojas), compara en su mayor el conteo de la hoja nº {hoja} con el nuevo y aplica el que corresponda desde su hoja. El conteo de la hoja nº {hoja} se puede volver a aplicar.';
+
+    private EscenarioTareasCron $tareas;
+    private int $tienda;
+    private int $aplicador;
+    private int $activador;
+    private int $siguienteIncidencia = 910001;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        PrecargaInicial::hacer();
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/TareasCron.php');
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/CTareasCron.php');
+        $siembra = new Siembra($this->db);
+        $this->tienda = $siembra->tiendaPorDefecto();
+        $this->tareas = new EscenarioTareasCron($this->db);
+        $this->tareas->soloLasDelCaso();
+        $this->aplicador = $this->tareas->usuario('Quien aplicó');
+        $this->activador = $this->tareas->usuario('Quien activó la tarea');
+    }
+
+    /** @comportamiento La tarea sale entre las disponibles con sus días (28) y su texto predefinido. */
+    public function test_laTareaSaleEntreLasDisponiblesConSusCampos(): void
+    {
+        $disponibles = (new \CTareasCron())->tareasDisponibles();
+
+        self::assertArrayHasKey('CaducarAplicadosTarea', $disponibles);
+        $campos = array_column($disponibles['CaducarAplicadosTarea']['campos'], null, 'nombre');
+        self::assertSame(['dias', 'texto'], array_keys($campos));
+        self::assertSame(28, $campos['dias']['defecto']);
+        self::assertSame(self::TEXTO, $campos['texto']['defecto']);
+    }
+
+    /**
+     * @comportamiento Un aplicado abierto con la incidencia más vieja que el plazo se anula: el stock vuelve atrás y la
+     *   incidencia sigue abierta, con su responsable, y el texto relleno como paso de quien activó la tarea.
+     */
+    public function test_anulaElAplicadoCaducadoYDejaLaIncidenciaAbierta(): void
+    {
+        $caso = $this->aplicado('Kiwi', 'Activo', 30);
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+
+        $this->ejecutar($tarea);
+
+        self::assertSame(['Anulado', '-2.000000'], $this->estadoYAnulado($caso['aplicado']));
+        self::assertSame(5.0, $this->stock($caso['producto']));
+        $incidencia = $this->db->query('SELECT estado, id_responsable FROM modulo_incidenciat WHERE id = ' . $caso['incidencia'])->fetch_row();
+        self::assertSame(['Abierta', (string) $this->aplicador], $incidencia);
+        $paso = $this->db->query('SELECT mensaje, id_usuario FROM modulo_incidencia WHERE num_incidencia = ' . $caso['incidencia'] . ' ORDER BY id DESC LIMIT 1')->fetch_row();
+        $esperado = strtr(self::TEXTO, ['{días}' => '28', '{aplicado}' => (string) $caso['aplicado'], '{producto}' => 'Kiwi',
+            '{diferencia}' => 'Faltan 2', '{hoja}' => (string) $caso['hoja'], '{fecha}' => '08/11/2026']);
+        self::assertSame([$esperado, (string) $this->activador], $paso);
+    }
+
+    /** @comportamiento No toca los aplicados dentro del plazo, documentados, anulados ni los que están en un albarán temporal. */
+    public function test_noTocaLosQueNoHanCaducadoNiLosCerradosNiLosDeUnTemporal(): void
+    {
+        $dentro = $this->aplicado('Pera', 'Activo', 20);
+        $documentado = $this->aplicado('Higo', 'Documentado', 30);
+        $anulado = $this->aplicado('Lima', 'Anulado', 30);
+        $enTemporal = $this->aplicado('Mango', 'Activo', 30, true);
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+        $diario = $this->tareas->ultimaEntradaDelDiario();
+
+        $this->ejecutar($tarea);
+
+        self::assertSame('Activo', $this->estadoYAnulado($dentro['aplicado'])[0]);
+        self::assertSame('Documentado', $this->estadoYAnulado($documentado['aplicado'])[0]);
+        self::assertSame(['Anulado', '-2.000000'], $this->estadoYAnulado($anulado['aplicado']));
+        self::assertSame('Activo', $this->estadoYAnulado($enTemporal['aplicado'])[0]);
+        foreach ([$dentro, $documentado, $enTemporal] as $caso) {
+            self::assertSame(3.0, $this->stock($caso['producto']));
+        }
+        $entradas = implode("\n", array_column($this->tareas->diarioDesde($diario), 'descripcion'));
+        self::assertStringContainsString('aplicado nº ' . $enTemporal['aplicado'], $entradas);
+    }
+
+    /** @comportamiento Sin unos días válidos la tarea queda en error y no anula nada. */
+    public function test_sinDiasValidosQuedaEnErrorSinAnularNada(): void
+    {
+        $caso = $this->aplicado('Kiwi', 'Activo', 30);
+        $tarea = $this->tarea(['dias' => 0, 'texto' => self::TEXTO]);
+
+        $resultado = $this->lanzar($tarea);
+
+        self::assertSame('error', $resultado['resultado']);
+        self::assertSame('Activo', $this->estadoYAnulado($caso['aplicado'])[0]);
+        self::assertSame(3.0, $this->stock($caso['producto']));
+    }
+
+    /**
+     * Un producto con 3 en el programa, contado en una hoja contada (faltan 2, contado el 08/11/2026), y su aplicado de
+     * -2 en el estado indicado, con su incidencia abierta hace los días indicados a nombre de quien aplicó; si se pide,
+     * en un albarán temporal de ventas.
+     *
+     * @return array{producto:int, hoja:int, aplicado:int, incidencia:int}
+     */
+    private function aplicado(string $nombre, string $estado, int $diasIncidencia, bool $enTemporal = false): array
+    {
+        $this->db->query("INSERT INTO articulos (articulo_name, estado, fecha_creado, ultimoCoste, iva, beneficio, tipo) VALUES ('{$nombre}', 'Activo', '2026-01-01', 1, 21, 0, 'unidad')");
+        $producto = (int) $this->db->insert_id;
+        $this->db->query("INSERT INTO articulosStocks (idArticulo, idTienda, stockOn, stockMin, stockMax) VALUES ({$producto}, {$this->tienda}, 3, 0, 0)");
+        $this->db->query("INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio, fechaFinal) VALUES ('2026-11-08 09:00:00', {$this->tienda}, {$this->aplicador}, 'A mano', 'Contada', '2026-11-08 09:00:00', '2026-11-08 10:00:00')");
+        $hoja = (int) $this->db->insert_id;
+        $this->db->query("INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, stockModif, fechaRegularizacion, estado) VALUES ({$hoja}, {$producto}, {$this->tienda}, 5, 3, -2, '2026-11-08 10:00:00', 'Contado')");
+        $conteo = (int) $this->db->insert_id;
+        $incidencia = $this->siguienteIncidencia++;
+        $this->db->query("INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ({$incidencia}, 'Abierta', {$this->aplicador}, {$this->aplicador}, NOW() - INTERVAL {$diasIncidencia} DAY, 'mod_producto', NOW())");
+        $this->db->query("INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado) VALUES ({$incidencia}, NOW() - INTERVAL {$diasIncidencia} DAY, {$this->aplicador}, 'mod_producto', 'Averiguar la diferencia', '{}', 'Abierta')");
+        $temporal = 'NULL';
+        $tipo = 'NULL';
+        if ($enTemporal) {
+            $this->db->query("INSERT INTO albcliltemporales (idTienda, idUsuario, fechaInicio, Fecha, idCliente, total, Productos, Pedidos) VALUES ({$this->tienda}, {$this->aplicador}, NOW(), NOW(), 1, 0, '[{\"idArticulo\":\"{$producto}\",\"estadoLinea\":\"Activo\",\"deConteo\":1}]', '[]')");
+            $temporal = (string) $this->db->insert_id;
+            $tipo = "'V'";
+        }
+        $anulado = $estado === 'Anulado' ? -2 : 0;
+        $this->db->query("INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, anulado, idUsuario, estado, origen, idConteo, idIncidencia, idTemporal, tipoTemporal)"
+            . " VALUES ({$producto}, {$this->tienda}, NOW() - INTERVAL {$diasIncidencia} DAY, 5, -2, 3, {$anulado}, {$this->aplicador}, '{$estado}', 'Directo', {$conteo}, {$incidencia}, {$temporal}, {$tipo})");
+
+        return ['producto' => $producto, 'hoja' => $hoja, 'aplicado' => (int) $this->db->insert_id, 'incidencia' => $incidencia];
+    }
+
+    /** Una tarea «Caducar aplicados» activa, con sus valores, activada por quien activa. */
+    private function tarea(array $parametros): int
+    {
+        $json = json_encode($parametros, JSON_UNESCAPED_UNICODE);
+        $inicio = date('Y-m-d', strtotime('-30 days'));
+        $alta = $this->db->prepare(
+            "INSERT INTO tareas_cron (nombre, cantidad_periodo, tipo_periodo, nombre_clase, inicio_ejecucion, estado, parametros, id_usuario_activa, fecha_activacion)"
+            . " VALUES ('Caducar aplicados', 1, 3, 'CaducarAplicadosTarea', ?, 1, ?, ?, NOW() - INTERVAL 30 DAY)"
+        );
+        $alta->bind_param('ssi', $inicio, $json, $this->activador);
+        $alta->execute();
+
+        return (int) $this->db->insert_id;
+    }
+
+    /** Lanza la tarea como el planificador. */
+    private function lanzar(int $id): array
+    {
+        $tareaCron = new \MTareasCron();
+
+        return (new \TareasCron(RUTA_TPVFOX))->lanzar($tareaCron, $tareaCron->leer($id),
+            RUTA_TPVFOX . '/modulos/mod_tareas_cron/tareas/CaducarAplicadosTarea.php', \MTareasCron::ESTADO_ACTIVO, date('Y-m-d H:i:s'));
+    }
+
+    private function ejecutar(int $id): void
+    {
+        $resultado = $this->lanzar($id);
+        self::assertSame('ok', $resultado['resultado'], 'La tarea termina bien: ' . $resultado['mensaje']);
+    }
+
+    /** @return array{0:string, 1:string} */
+    private function estadoYAnulado(int $aplicado): array
+    {
+        return $this->db->query('SELECT estado, anulado FROM stocksRegularizacion WHERE id = ' . $aplicado)->fetch_row();
+    }
+
+    private function stock(int $producto): float
+    {
+        return (float) $this->db->query('SELECT stockOn FROM articulosStocks WHERE idArticulo = ' . $producto . ' AND idTienda = ' . $this->tienda)->fetch_row()[0];
+    }
+}
