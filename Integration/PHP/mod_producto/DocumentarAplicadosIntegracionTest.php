@@ -130,6 +130,127 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(-3.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda));
     }
 
+    /** Un proveedor Especial más, con su causa en el formato de la configuración. */
+    private function otroEspecial(string $nombre): int
+    {
+        $id = $this->siembra->proveedor($nombre);
+        $this->db->query("UPDATE proveedores SET estado = 'Especial' WHERE idProveedor = {$id}");
+
+        return $id;
+    }
+
+    /** Deja guardados, en la configuración del local, los «qué pasó» predefinidos: id => [texto, causa]. */
+    private function quePaso(array $opciones): void
+    {
+        $lista = [];
+        foreach ($opciones as $id => [$texto, $causa]) {
+            $lista[] = ['id' => $id, 'texto' => $texto, 'causa' => $causa];
+        }
+        $json = $this->db->real_escape_string(json_encode(['que_paso' => $lista]));
+        $this->db->query("DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'");
+        $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{$json}', NOW())");
+    }
+
+    private function proveedorDelTemporal(int $id): int
+    {
+        return (int) $this->db->query('SELECT idProveedor FROM albproltemporales WHERE id = ' . (int) $this->fila($id)['idTemporal'])->fetch_row()[0];
+    }
+
+    /** @comportamiento Una opción con causa fija documenta con esa causa y con su texto (`TQB/CC-2026-033`). */
+    public function test_unaOpcionConCausaFijaDocumentaConSuCausaYSuTexto(): void
+    {
+        $merma = $this->otroEspecial('Diferencias de peso');
+        $this->quePaso([1 => ['Diferencia de peso, sin causa conocida', 'proveedor:' . $merma]]);
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], '', 0, '', $this->usuario, $this->tienda, 1);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame($merma, $this->proveedorDelTemporal($id));
+        self::assertStringContainsString('Diferencia de peso, sin causa conocida', $this->fila($id)['resolucion']);
+    }
+
+    /** @comportamiento La causa que trae la petición se ignora cuando la opción tiene la suya. */
+    public function test_laCausaDeUnaOpcionFijaNoLaCambiaLaPeticion(): void
+    {
+        $merma = $this->otroEspecial('Diferencias de peso');
+        $this->quePaso([1 => ['Diferencia de peso', 'proveedor:' . $merma]]);
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], 'proveedor', $this->especial, '', $this->usuario, $this->tienda, 1);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame($merma, $this->proveedorDelTemporal($id));
+    }
+
+    /** @comportamiento Una opción sin causa usa la elegida; con comentario, el texto es el de la opción, « — » y el comentario. */
+    public function test_unaOpcionSinCausaUsaLaElegidaYSuComentarioSeAnade(): void
+    {
+        $this->quePaso([2 => ['Rotura en cámara', '']]);
+        $solo = $this->aplicado(-2.0);
+        $con = $this->aplicado(-1.0, '2026-11-26');
+
+        $this->hojas->documentar([$solo], 'proveedor', $this->especial, '', $this->usuario, $this->tienda, 2);
+        $this->hojas->documentar([$con], 'proveedor', $this->especial, 'Se cayó la caja', $this->usuario, $this->tienda, 2);
+
+        self::assertSame($this->especial, $this->proveedorDelTemporal($solo));
+        self::assertSame('Rotura en cámara', trim($this->fila($solo)['resolucion']));
+        self::assertSame('Rotura en cámara — Se cayó la caja', trim($this->fila($con)['resolucion']));
+    }
+
+    /** @comportamiento «Otro» (sin opción) sin comentario se rechaza en el servidor; con comentario se documenta como siempre. */
+    public function test_otroSinComentarioSeRechazaYConComentarioSeDocumenta(): void
+    {
+        $this->quePaso([2 => ['Rotura en cámara', '']]);
+        $id = $this->aplicado(-2.0);
+
+        $sin = $this->hojas->documentar([$id], 'proveedor', $this->especial, '   ', $this->usuario, $this->tienda, 0);
+        self::assertFalse($sin['ok'] ?? true, json_encode($sin));
+        self::assertNull($this->fila($id)['tipoTemporal']);
+
+        $con = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Algo pasó', $this->usuario, $this->tienda, 0);
+        self::assertTrue($con['ok'] ?? false, json_encode($con));
+    }
+
+    /** @comportamiento Una opción que ya no está en la configuración se rechaza, sin documentar nada. */
+    public function test_unaOpcionQueYaNoExisteSeRechaza(): void
+    {
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], 'proveedor', $this->especial, '', $this->usuario, $this->tienda, 7);
+
+        self::assertFalse($respuesta['ok'] ?? true, json_encode($respuesta));
+        self::assertStringContainsString('opción', (string) ($respuesta['motivo'] ?? ''));
+        self::assertNull($this->fila($id)['tipoTemporal']);
+    }
+
+    /** @comportamiento Una opción con causa fija que dejó de ser Especial se rechaza con su motivo: no se documenta contra ella. */
+    public function test_unaOpcionConCausaQueYaNoValeSeRechaza(): void
+    {
+        $merma = $this->otroEspecial('Diferencias de peso');
+        $this->quePaso([1 => ['Diferencia de peso', 'proveedor:' . $merma]]);
+        $this->db->query("UPDATE proveedores SET estado = 'Activo' WHERE idProveedor = {$merma}");
+        $id = $this->aplicado(-2.0);
+
+        $respuesta = $this->hojas->documentar([$id], '', 0, '', $this->usuario, $this->tienda, 1);
+
+        self::assertFalse($respuesta['ok'] ?? true, json_encode($respuesta));
+        self::assertNull($this->fila($id)['tipoTemporal']);
+    }
+
+    /** @comportamiento Cambiar o borrar la opción después no cambia el texto de lo ya documentado: se copió, no se enlazó. */
+    public function test_cambiarOBorrarLaOpcionNoCambiaLoYaDocumentado(): void
+    {
+        $this->quePaso([1 => ['Rotura en cámara', '']]);
+        $id = $this->aplicado(-2.0);
+        $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Caja caída', $this->usuario, $this->tienda, 1);
+
+        $this->quePaso([1 => ['Otro texto distinto', '']]);
+        self::assertSame('Rotura en cámara — Caja caída', trim($this->fila($id)['resolucion']));
+        $this->quePaso([]);
+        self::assertSame('Rotura en cámara — Caja caída', trim($this->fila($id)['resolucion']));
+    }
+
     /** @comportamiento Guardar el albarán documenta el aplicado en una sola operación: el stock no se mueve y su incidencia se resuelve con el albarán. */
     public function test_guardarElAlbaranDocumentaYDejaElStockIgual(): void
     {

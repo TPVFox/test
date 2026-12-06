@@ -1441,6 +1441,52 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertEquals(-1.0, $peticion['consultas']['suma'], 'Queda la suma del otro');
     }
 
+    /** Un proveedor Especial, los permisos de documentar y anular y dos «qué pasó» predefinidos —uno con ese proveedor como causa fija— en la configuración del local. */
+    private function quePasoPredefinidos(): array
+    {
+        $json = str_replace("'", "''", json_encode(['que_paso' => [
+            ['id' => 1, 'texto' => 'Diferencia de peso', 'causa' => 'proveedor::v'],
+            ['id' => 2, 'texto' => 'Rotura en cámara', 'causa' => ''],
+        ]], JSON_UNESCAPED_UNICODE));
+
+        return ["INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('Mermas de peso', 'Mermas de peso SL', 'X9', 'Sin direccion', NOW(), 'Especial')",
+            "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'hojaConteo.php' AND accion IN ('Documentar', 'Anular')",
+            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'hojaConteo.php', 'Documentar', 1), (:usuario, 'mod_producto', 'hojaConteo.php', 'Anular', 1)",
+            "DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'",
+            "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{$json}', NOW())"];
+    }
+
+    /** @comportamiento La lista de aplicados abiertos ofrece los «qué pasó» predefinidos y «Otro», con la causa fija de cada opción; sin opciones, como hoy (`TQB/CC-2026-033`). */
+    public function test_laListaDeAbiertosOfreceLosQuePasoPredefinidos(): void
+    {
+        $con = $this->pintar('ListaArticulosRegularizacion.php', [...$this->aplicadoAbierto(), ...$this->quePasoPredefinidos()], ['ajustes' => '1']);
+        $sin = $this->pintar('ListaArticulosRegularizacion.php', [...$this->aplicadoAbierto(), ...array_slice($this->quePasoPredefinidos(), 0, 3)], ['ajustes' => '1']);
+
+        self::assertStringContainsString('id="quePasoDocumentar"', $con);
+        self::assertStringContainsString('Diferencia de peso', $con);
+        self::assertStringContainsString('Rotura en cámara', $con);
+        self::assertMatchesRegularExpression('/<option value="1" data-causa="proveedor:\d+">Diferencia de peso/', $con);
+        self::assertMatchesRegularExpression('/<option value="2" data-causa="">Rotura en cámara/', $con);
+        self::assertMatchesRegularExpression('/<option value="0"[^>]*>Otro/', $con);
+        self::assertStringContainsString('id="textoDocumentar"', $sin);
+        self::assertStringNotContainsString('id="quePasoDocumentar"', $sin);
+    }
+
+    /** @comportamiento La orden `documentarAplicados` acepta la opción y el comentario: la causa es la de la opción y el texto, el de la opción y el comentario. */
+    public function test_laOrdenDocumentarAplicadosAceptaUnaOpcionYSuComentario(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'documentarAplicados', 'ids' => ':l1', 'causa' => 'proveedor:0', 'opcion' => '1', 'texto' => 'Pesó menos'],
+            [...$this->aplicadoAbierto(), ...$this->quePasoPredefinidos()], true, [], [
+                'resolucion' => 'SELECT resolucion FROM stocksRegularizacion WHERE id = :l1',
+                'causa' => 'SELECT t.idProveedor FROM albproltemporales t JOIN stocksRegularizacion r ON r.idTemporal = t.id WHERE r.id = :l1',
+                'especial' => 'SELECT :v',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame($peticion['consultas']['especial'], $peticion['consultas']['causa'], 'La causa es la de la opción, no la de la petición');
+        self::assertSame('Diferencia de peso — Pesó menos', trim((string) $peticion['consultas']['resolucion']));
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";

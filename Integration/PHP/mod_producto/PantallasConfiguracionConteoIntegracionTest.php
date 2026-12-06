@@ -31,14 +31,15 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
     }
 
     /** @return list<string> El permiso de configurar y una configuración guardada con token. */
-    private function preparacion(bool $puedeConfigurar): array
+    private function preparacion(bool $puedeConfigurar, array $quePaso = []): array
     {
+        $json = json_encode(['imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'secreto-de-prueba', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0', 'que_paso' => $quePaso], JSON_UNESCAPED_UNICODE);
         return [
             // La acción Configurar es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción.
             "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Configurar'",
             "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', 'Configurar', " . ($puedeConfigurar ? 1 : 0) . ')',
             "DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'",
-            "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"imagenes_url\":\"https://web.ejemplo/index.php\",\"imagenes_token\":\"secreto-de-prueba\",\"reserva_conteo_minutos\":\"10\",\"consumo_interno\":\"0\"}', NOW())",
+            "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '" . str_replace("'", "''", $json) . "', NOW())",
         ];
     }
 
@@ -78,6 +79,30 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
         self::assertSame('20', (string) ($conTestigo['guardada']['reserva_conteo_minutos'] ?? ''));
         self::assertSame('secreto-de-prueba', $conTestigo['guardada']['imagenes_token'] ?? null, 'El token vacío conserva el guardado');
         self::assertStringNotContainsString('secreto-de-prueba', $conTestigo['html']);
+    }
+
+    /** @comportamiento La pantalla enseña los «qué pasó» predefinidos guardados en filas, con filas en blanco para añadir, marca la que tiene una causa que ya no vale y guarda las que se envían. */
+    public function test_laPantallaEnsenaYGuardaLosQuePasoPredefinidos(): void
+    {
+        $guardadas = [['id' => 4, 'texto' => 'Rotura en cámara', 'causa' => ''], ['id' => 5, 'texto' => 'Diferencia de peso', 'causa' => 'proveedor:99999999']];
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true, $guardadas));
+
+        self::assertStringContainsString('name="que_paso[0][texto]"', $con['html'], $con['errores']);
+        self::assertStringContainsString('value="Rotura en cámara"', $con['html']);
+        self::assertStringContainsString('value="Diferencia de peso"', $con['html']);
+        self::assertStringContainsString('name="que_paso[2][texto]"', $con['html'], 'Hay filas en blanco para añadir');
+        self::assertStringContainsString('ya no vale', $con['html'], 'La causa que ya no existe se marca');
+
+        $formulario = ['accion' => 'guardar', 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => '', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0', 'max_aplicados_abiertos' => '1',
+            'que_paso' => [['id' => '4', 'texto' => 'Rotura en cámara frigorífica', 'causa' => ''], ['id' => '', 'texto' => 'Merma', 'causa' => ''], ['id' => '', 'texto' => '', 'causa' => '']]];
+        $guardado = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true, $guardadas), $formulario, true);
+        $sinPermiso = $this->pintar('ConfiguracionConteo.php', $this->preparacion(false, $guardadas), $formulario, true);
+
+        $lista = $guardado['guardada']['que_paso'] ?? [];
+        self::assertSame(['Rotura en cámara frigorífica', 'Merma'], array_column($lista, 'texto'), $guardado['errores']);
+        self::assertSame(4, (int) $lista[0]['id']);
+        self::assertCount(2, $sinPermiso['guardada']['que_paso'] ?? [], 'Sin el permiso no se guarda');
+        self::assertSame('Rotura en cámara', $sinPermiso['guardada']['que_paso'][0]['texto']);
     }
 
     /** @comportamiento La pantalla enseña el máximo de aplicados abiertos con su valor guardado y lo explica; guardarlo, con el testigo, lo cambia. */

@@ -61,7 +61,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
     public function test_sinNadaGuardadoRigenLosValoresPorDefecto(): void
     {
         self::assertSame(
-            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1],
+            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1, 'que_paso' => []],
             $this->hojas->configuracionConteo()
         );
         self::assertStringNotContainsString('token', (string) file_get_contents(RUTA_TPVFOX . '/modulos/mod_producto/parametros.xml'));
@@ -76,7 +76,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
 
         self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
         self::assertSame(
-            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1],
+            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1, 'que_paso' => []],
             (new \ClaseHojasConteo())->configuracionConteo()
         );
         $filas = (int) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'")->fetch_row()[0];
@@ -145,6 +145,84 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
             self::assertNotSame('', (string) ($respuesta['error'] ?? ''), json_encode($malo));
             self::assertSame($antes, $this->hojas->configuracionConteo(), json_encode($malo));
         }
+    }
+
+    /** Un proveedor en ese estado, con su causa en el formato de la configuración. */
+    private function causaProveedor(string $nombre, string $estado = 'Especial'): string
+    {
+        $id = $this->siembra->proveedor($nombre);
+        $this->db->query("UPDATE proveedores SET estado = '{$estado}' WHERE idProveedor = {$id}");
+
+        return 'proveedor:' . $id;
+    }
+
+    /** @comportamiento Los «qué pasó» predefinidos se guardan y se leen con su texto, su causa y su identificador; una fila vacía no se guarda; el campo ausente conserva la lista. */
+    public function test_losQuePasoPredefinidosSeGuardanYSeLeen(): void
+    {
+        $causa = $this->causaProveedor('Diferencias de peso');
+        $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['que_paso' => [
+            ['id' => '', 'texto' => 'Diferencia de peso, sin causa conocida', 'causa' => $causa],
+            ['id' => '', 'texto' => '', 'causa' => ''],
+            ['id' => '', 'texto' => 'Rotura en cámara', 'causa' => ''],
+        ]]));
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $lista = $this->hojas->configuracionConteo()['que_paso'];
+        self::assertCount(2, $lista);
+        self::assertSame(['Diferencia de peso, sin causa conocida', $causa], [$lista[0]['texto'], $lista[0]['causa']]);
+        self::assertSame(['Rotura en cámara', ''], [$lista[1]['texto'], $lista[1]['causa']]);
+        self::assertNotSame($lista[0]['id'], $lista[1]['id']);
+
+        // Guardar otra vez, con el identificador de cada una: no cambia; con el campo ausente, la lista se conserva
+        $this->hojas->guardarConfiguracionConteo($this->datos(['que_paso' => [
+            ['id' => (string) $lista[1]['id'], 'texto' => 'Rotura en cámara frigorífica', 'causa' => ''],
+        ]]));
+        $despues = $this->hojas->configuracionConteo()['que_paso'];
+        self::assertCount(1, $despues);
+        self::assertSame($lista[1]['id'], $despues[0]['id']);
+        $this->hojas->guardarConfiguracionConteo($this->datos());
+        self::assertSame($despues, $this->hojas->configuracionConteo()['que_paso']);
+    }
+
+    /** @comportamiento Una opción sin texto, desmedida, con una causa que no existe, no es Especial o no tiene el formato, o más de 20 opciones, no guardan nada. */
+    public function test_unQuePasoNoValidoNoGuardaNada(): void
+    {
+        $buena = $this->causaProveedor('Diferencias de peso');
+        $this->hojas->guardarConfiguracionConteo($this->datos(['que_paso' => [['id' => '', 'texto' => 'Rotura', 'causa' => $buena]]]));
+        $antes = $this->hojas->configuracionConteo();
+        $activo = $this->causaProveedor('Un proveedor normal', 'Activo');
+        $malos = [
+            'sin texto' => [['id' => '', 'texto' => '', 'causa' => $buena]],
+            'texto desmedido' => [['id' => '', 'texto' => str_repeat('a', 101), 'causa' => '']],
+            'causa que no existe' => [['id' => '', 'texto' => 'Rotura', 'causa' => 'proveedor:99999999']],
+            'causa que no es Especial' => [['id' => '', 'texto' => 'Rotura', 'causa' => $activo]],
+            'causa sin formato' => [['id' => '', 'texto' => 'Rotura', 'causa' => 'cualquiera']],
+            'consumo interno sin definir' => [['id' => '', 'texto' => 'Rotura', 'causa' => 'consumo:0']],
+            'más de 20' => array_fill(0, 21, ['id' => '', 'texto' => 'Rotura', 'causa' => '']),
+        ];
+        foreach ($malos as $caso => $lista) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['que_paso' => $lista, 'reserva_conteo_minutos' => '99']));
+
+            self::assertFalse($respuesta['ok'] ?? true, $caso);
+            self::assertNotSame('', (string) ($respuesta['error'] ?? ''), $caso);
+            self::assertSame($antes, $this->hojas->configuracionConteo(), $caso);
+        }
+    }
+
+    /** @comportamiento Los datos de la pantalla marcan la opción cuya causa ya no vale, y dan el nombre de la que sí. */
+    public function test_laPantallaMarcaLaOpcionConCausaQueNoVale(): void
+    {
+        $causa = $this->causaProveedor('Diferencias de peso');
+        $this->hojas->guardarConfiguracionConteo($this->datos(['que_paso' => [
+            ['id' => '', 'texto' => 'Con causa', 'causa' => $causa],
+            ['id' => '', 'texto' => 'Sin causa', 'causa' => ''],
+        ]]));
+        $antes = $this->hojas->configuracionParaPantalla()['que_paso'];
+        self::assertSame([true, true], [$antes[0]['causa_valida'], $antes[1]['causa_valida']]);
+
+        $this->db->query('UPDATE proveedores SET estado = \'Activo\' WHERE idProveedor = ' . (int) substr($causa, 10));
+        $despues = $this->hojas->configuracionParaPantalla()['que_paso'];
+        self::assertSame([false, true], [$despues[0]['causa_valida'], $despues[1]['causa_valida']]);
     }
 
     /** @comportamiento La reserva, la imagen y el consumo interno leen la configuración del local. */
