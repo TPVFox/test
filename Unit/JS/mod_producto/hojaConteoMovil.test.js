@@ -379,9 +379,9 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(contexto.decidirGestoConteoMovil(200, 0, false)).toBe('nada');
   });
 
-  /** @comportamiento El arrastre no empieza sobre el campo, los botones, los selectores ni los enlaces, ni dentro de ellos. */
-  test('el arrastre no empieza sobre el campo ni los botones', () => {
-    ['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'A'].forEach((etiqueta) => {
+  /** @comportamiento El arrastre no empieza sobre el campo, los selectores ni los enlaces, ni dentro de ellos; sobre un botón sí. */
+  test('el arrastre no empieza sobre el campo pero sí sobre los botones', () => {
+    ['INPUT', 'SELECT', 'TEXTAREA', 'A'].forEach((etiqueta) => {
       const pagina = tarjetaDePrueba();
       pagina.abrir();
       arrastrar(pagina, -120, 0, { tagName: etiqueta, parentNode: null });
@@ -391,9 +391,14 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     });
     const dentro = tarjetaDePrueba();
     dentro.abrir();
-    arrastrar(dentro, -120, 0, { tagName: 'SPAN', parentNode: { tagName: 'BUTTON', parentNode: null } });
+    arrastrar(dentro, -120, 0, { tagName: 'SPAN', parentNode: { tagName: 'A', parentNode: null } });
     dentro.cumplir(200);
     expect(dentro.ordenes()).toEqual(['siguienteConteoMovil']);
+    const boton = tarjetaDePrueba();
+    boton.abrir();
+    arrastrar(boton, -120, 0, { tagName: 'BUTTON', parentNode: null });
+    boton.cumplir(200);
+    expect(boton.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
   });
 
   /** @comportamiento Mientras se arrastra, la tarjeta sigue al dedo con un giro y enseña lo que hará según el lado. */
