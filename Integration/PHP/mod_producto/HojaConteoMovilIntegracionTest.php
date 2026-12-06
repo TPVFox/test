@@ -436,6 +436,191 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         }
     }
 
+    /** Una web simulada que da una imagen por EAN, salvo para los EAN de `$fallan`, que no responden. */
+    private function webPorEan(array $fallan = []): void
+    {
+        $this->hojas->respuestaWeb = function ($url) use ($fallan) {
+            preg_match('/keyword=(\d+)/', $url, $e);
+            if (in_array($e[1], $fallan, true)) {
+                return false;
+            }
+
+            return json_encode(['products' => [['image' => 'https://web.ejemplo/img/' . $e[1] . '.jpg']]]);
+        };
+    }
+
+    /** @comportamiento La precarga (`TQB/CC-2026-034`) da primero los productos sin contar de la hoja, en el orden de las tarjetas, sin tocar la web. */
+    public function test_laPrecargaDaLosProductosSinContarEnElOrdenDeLasTarjetasSinTocarLaWeb(): void
+    {
+        $this->conImagenes();
+        $b = $this->productoConEan('Pera', '8410000000100');
+        $a = $this->productoConEan('Manzana', '8410000000101');
+        $c = $this->productoConEan('Uva', '8410000000102');
+        [$hoja, $lineas] = $this->hoja([$a, $b, $c]);
+        $this->hojas->guardarConteo($hoja, $lineas[$c], '1', $this->usuario, $this->tienda, false);
+        $llamadas = 0;
+        $this->hojas->respuestaWeb = function ($url) use (&$llamadas) {
+            $llamadas++;
+
+            return false;
+        };
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame([$a, $b], $respuesta['productos'], 'Manzana antes que Pera, y la contada fuera');
+        self::assertSame(0, $llamadas);
+        self::assertSame($this->hojas->siguienteParaContar($hoja, $this->usuario)['linea']['idArticulo'], (string) $respuesta['productos'][0]);
+    }
+
+    /** @comportamiento Una tanda da la imagen de cada producto con su identificador; sin EAN, vacía. */
+    public function test_unaTandaDaLaImagenDeCadaProductoConSuIdentificador(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000110');
+        $b = $this->productoConEan('Manzana', '8410000000111');
+        $c = $this->producto('Sin código', 1.0);
+        [$hoja] = $this->hoja([$a, $b, $c]);
+        $this->webPorEan();
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja, [$b, $c, $a]);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame([$b => 'https://web.ejemplo/img/8410000000111.jpg', $c => '', $a => 'https://web.ejemplo/img/8410000000110.jpg'], $respuesta['imagenes']);
+    }
+
+    /** @comportamiento Una imagen que falla —sin respuesta o con algo que no es JSON— se da vacía y no impide dar las demás. */
+    public function test_unaImagenQueFallaNoImpideDarLasDemas(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000120');
+        $b = $this->productoConEan('Manzana', '8410000000121');
+        $c = $this->productoConEan('Uva', '8410000000122');
+        [$hoja] = $this->hoja([$a, $b, $c]);
+        $this->hojas->respuestaWeb = function ($url) {
+            if (str_contains($url, '8410000000120')) {
+                return false;
+            }
+            if (str_contains($url, '8410000000121')) {
+                return 'Error: no es JSON';
+            }
+
+            return json_encode(['products' => [['image' => 'https://web.ejemplo/uva.jpg']]]);
+        };
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja, [$a, $b, $c]);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame([$a => '', $b => '', $c => 'https://web.ejemplo/uva.jpg'], $respuesta['imagenes']);
+    }
+
+    /** @comportamiento Una tanda es de 10 productos como máximo y se pide a la web de 4 en 4. */
+    public function test_laTandaPideALaWebDeCuatroEnCuatroYEsDeDiezComoMaximo(): void
+    {
+        $this->conImagenes();
+        $productos = [];
+        for ($i = 0; $i < 12; $i++) {
+            $productos[] = $this->productoConEan('Producto ' . $i, '84100000002' . str_pad((string) $i, 2, '0', STR_PAD_LEFT));
+        }
+        [$hoja] = $this->hoja($productos);
+        $grupos = [];
+        $this->hojas->respuestaVariasWeb = function (array $urls) use (&$grupos) {
+            $grupos[] = count($urls);
+
+            return array_map(fn ($url) => json_encode(['products' => [['image' => 'https://web.ejemplo/x.jpg']]]), $urls);
+        };
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja, $productos);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertCount(10, $respuesta['imagenes']);
+        self::assertSame([4, 4, 2], $grupos);
+    }
+
+    /** @comportamiento Lo que no es un producto de la hoja no se pide a la web ni sale en la respuesta. */
+    public function test_laTandaIgnoraLosProductosQueNoSonDeLaHoja(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000130');
+        $ajeno = $this->productoConEan('Ajeno', '8410000000131');
+        [$hoja] = $this->hoja([$a]);
+        $pedidas = [];
+        $this->hojas->respuestaWeb = function ($url) use (&$pedidas) {
+            $pedidas[] = $url;
+
+            return json_encode(['products' => [['image' => 'https://web.ejemplo/a.jpg']]]);
+        };
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja, [$a, $ajeno]);
+
+        self::assertSame([$a], array_keys($respuesta['imagenes']));
+        self::assertCount(1, $pedidas);
+    }
+
+    /** @comportamiento Sin dirección o sin token todas van vacías y no se consulta. */
+    public function test_laPrecargaSinConfigurarDaVaciasYNoConsulta(): void
+    {
+        $a = $this->productoConEan('Pera', '8410000000140');
+        [$hoja] = $this->hoja([$a]);
+        $llamadas = 0;
+        $this->hojas->respuestaWeb = function ($url) use (&$llamadas) {
+            $llamadas++;
+
+            return false;
+        };
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja, [$a]);
+
+        self::assertSame([$a => ''], $respuesta['imagenes']);
+        self::assertSame(0, $llamadas);
+    }
+
+    /** @comportamiento La precarga solo lee: no reserva ningún producto ni cambia la hoja ni sus líneas. */
+    public function test_laPrecargaNoReservaNiCambiaLaHoja(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000150');
+        $b = $this->productoConEan('Manzana', '8410000000151');
+        [$hoja] = $this->hoja([$a, $b]);
+        $this->webPorEan();
+        $antes = [$this->hojaFila($hoja), $this->db->query("SELECT * FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$hoja} ORDER BY id")->fetch_all(MYSQLI_ASSOC)];
+
+        $this->hojas->imagenesDeLaHoja($hoja);
+        $this->hojas->imagenesDeLaHoja($hoja, [$a, $b]);
+
+        $despues = [$this->hojaFila($hoja), $this->db->query("SELECT * FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$hoja} ORDER BY id")->fetch_all(MYSQLI_ASSOC)];
+        self::assertSame($antes, $despues);
+        self::assertSame(0, (int) $this->db->query("SELECT COUNT(*) FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$hoja} AND idUsuarioCuenta IS NOT NULL")->fetch_row()[0]);
+    }
+
+    /** @comportamiento Una hoja que ya no admite contar —anulada o contada— rechaza la precarga. */
+    public function test_laPrecargaDeUnaHojaQueYaNoAdmiteContarSeRechaza(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000160');
+        [$hoja] = $this->hoja([$a]);
+        $this->hojas->anular($hoja, $this->usuario);
+
+        $respuesta = $this->hojas->imagenesDeLaHoja($hoja);
+
+        self::assertFalse($respuesta['ok'] ?? true, json_encode($respuesta));
+        self::assertNotSame('', (string) ($respuesta['motivo'] ?? ''));
+    }
+
+    /** @comportamiento Ni el token ni la dirección de la consulta salen en lo que da la precarga. */
+    public function test_elTokenNoSaleEnLaPrecarga(): void
+    {
+        $this->conImagenes();
+        $a = $this->productoConEan('Pera', '8410000000170');
+        [$hoja] = $this->hoja([$a]);
+        $this->webPorEan();
+
+        $texto = json_encode([$this->hojas->imagenesDeLaHoja($hoja), $this->hojas->imagenesDeLaHoja($hoja, [$a])]);
+
+        self::assertStringNotContainsString('token-de-prueba', $texto);
+        self::assertStringNotContainsString('results,1-4', $texto);
+    }
+
     /** @comportamiento El token de la web no sale en la imagen ni en el resultado. */
     public function test_elTokenNoSaleEnLaImagen(): void
     {

@@ -68,6 +68,16 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('siguienteConteoMovil(' . self::HOJA . ')', $pantalla['html']);
     }
 
+    /** @comportamiento La página de las tarjetas lanza la precarga de las imágenes de la hoja al entrar; sin permiso o con la hoja terminada, no (`TQB/CC-2026-034`). */
+    public function test_laPaginaDeLasTarjetasLanzaLaPrecargaDeLasImagenes(): void
+    {
+        $con = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
+        $sin = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', false));
+
+        self::assertStringContainsString('precargarImagenesConteoMovil(' . self::HOJA . ')', $con['html'], $con['errores']);
+        self::assertStringNotContainsString('precargarImagenesConteoMovil(', $sin['html']);
+    }
+
     /** @comportamiento Sin el permiso de contar, o con la hoja terminada, la página avisa y no pide nada. */
     public function test_sinPermisoOTerminadaLaPaginaAvisa(): void
     {

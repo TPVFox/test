@@ -63,6 +63,35 @@ final class TareasConteoMovilIntegracionTest extends CasoIntegracion
         }
     }
 
+    /** @comportamiento La orden de la precarga de imágenes (`TQB/CC-2026-034`) pide el permiso de contar; con él, da los productos de la hoja sin reservar ni contar nada. */
+    public function test_laOrdenDeLaPrecargaPideElPermisoYNoReservaNiCuenta(): void
+    {
+        $sin = $this->ejecutar(['pulsado' => 'imagenesConteoMovil', 'id' => ':h1'], $this->hojaConUnProducto(), false);
+        $con = $this->ejecutar(['pulsado' => 'imagenesConteoMovil', 'id' => ':h1'], $this->hojaConUnProducto(), true);
+
+        self::assertFalse($sin['respuesta']['ok'] ?? true);
+        self::assertStringContainsString('permiso', $sin['respuesta']['motivo'] ?? '');
+        self::assertTrue($con['respuesta']['ok'] ?? false, json_encode($con['respuesta']) . $con['errores']);
+        self::assertCount(1, $con['respuesta']['productos']);
+        self::assertNull($con['reservado'], 'No se reservó nada');
+        self::assertEquals(-1.0, $con['contado'], 'No se contó nada');
+    }
+
+    /** @comportamiento La orden de la precarga rechaza una hoja de otra tienda. */
+    public function test_laOrdenDeLaPrecargaRechazaUnaHojaDeOtraTienda(): void
+    {
+        $preparacion = [
+            "INSERT INTO tiendas (tipoTienda, razonsocial, nif, telefono, estado, NombreComercial, direccion, ano) VALUES ('principal', 'Otra tienda', 'X0000000Y', '000000000', 'Activo', 'Otra tienda', 'Sin direccion', '2026')",
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Pera', 'Activo', NOW(), 2, 'unidad')",
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES ('2026-12-04 09:00:00', (SELECT MAX(idTienda) FROM tiendas), :usuario, 'A mano', 'En creación')",
+            "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, estado) VALUES (:h1, :a1, (SELECT MAX(idTienda) FROM tiendas), 'Sin contar')",
+        ];
+
+        $peticion = $this->ejecutar(['pulsado' => 'imagenesConteoMovil', 'id' => ':h1'], $preparacion, true);
+
+        self::assertFalse($peticion['respuesta']['ok'] ?? true, json_encode($peticion['respuesta']));
+    }
+
     /** @return list<string> */
     private function hojaConUnProducto(): array
     {
