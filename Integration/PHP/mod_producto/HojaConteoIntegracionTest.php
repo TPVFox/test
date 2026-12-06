@@ -1545,11 +1545,12 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento El enlace de un aplicado (`?id=N`, el documento «Aplicado» de su incidencia) enseña su fila si
-     *   está abierto y, si ya no lo está, dice que está documentado o anulado (`TQB/CC-2026-040`).
+     *   está abierto y, si ya no lo está, dice que está documentado o anulado y enlaza a su incidencia (`TQB/CC-2026-040`).
      */
     public function test_elEnlaceDeUnAplicadoDiceSuEstadoSiYaNoEstaAbierto(): void
     {
-        $preparacion = [$this->sinAplicados(), ...$this->producto('Kiwi', 5), $this->aplicadoDe('NULL'), $this->aplicadoDe('NULL', 'NULL', 'Documentado'), $this->aplicadoDe('NULL', 'NULL', 'Anulado')];
+        $preparacion = [$this->sinAplicados(), ...$this->producto('Kiwi', 5), $this->incidenciaAbierta(900032, ':usuario'),
+            $this->aplicadoDe('NULL'), $this->aplicadoDe('NULL', '900032', 'Documentado'), $this->aplicadoDe('NULL', 'NULL', 'Anulado')];
 
         $abierto = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['id' => ':l1']);
         $documentado = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['id' => ':l2']);
@@ -1558,6 +1559,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertCount(1, $this->filasDeAplicados($abierto), $abierto);
         self::assertStringNotContainsString('Este aplicado ya está', $abierto);
         self::assertStringContainsString('Este aplicado ya está documentado', $documentado);
+        self::assertStringContainsString('incidencia.php?id=900032', $documentado, 'Su incidencia guarda el albarán y qué pasó');
         self::assertStringContainsString('Este aplicado ya está anulado', $anulado);
     }
 
@@ -1632,7 +1634,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento En la hoja contada, la línea aplicada dice el estado de su aplicado y enlaza a él; el resumen
+     * @comportamiento En la hoja contada, la línea aplicada dice el estado de su aplicado y enlaza a él si está abierto, o
+     *   a su incidencia si ya se documentó o se anuló; el resumen
      *   enlaza a los aplicados abiertos de la hoja con su número; «Aplicar la hoja» solo sale si queda algo que aplicar
      *   (`TQB/CC-2026-040`).
      */
@@ -1642,7 +1645,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             ...$this->hoja('Contada', [':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 2, 'estado' => 'Contado']])];
 
         $aMedias = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDe(':l1')], ['id' => ':h']);
-        $aplicada = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDe(':l1'), $this->aplicadoDe(':l2', 'NULL', 'Documentado', ':p2')], ['id' => ':h']);
+        $aplicada = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDe(':l1'), $this->incidenciaAbierta(900031, ':usuario'),
+            $this->aplicadoDe(':l2', '900031', 'Documentado', ':p2')], ['id' => ':h']);
 
         self::assertStringContainsString('aplicarHojaConteo(', $aMedias);
         self::assertStringContainsString('Aplicado: abierto', $aMedias);
@@ -1651,6 +1655,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('ListaArticulosRegularizacion.php?ajustes=1&amp;hoja=', $aMedias);
         self::assertStringNotContainsString('aplicarHojaConteo(', $aplicada);
         self::assertStringContainsString('Aplicado: documentado', $aplicada);
+        // Uno documentado ya no está en la lista: enlaza a su incidencia, donde quedan el albarán y qué pasó
+        self::assertMatchesRegularExpression('#<a href="\.\./mod_incidencias/incidencia\.php\?id=900031">Aplicado: documentado</a>#', $aplicada);
         self::assertStringContainsString('Ver sus aplicados abiertos (1)', $aplicada);
     }
 
