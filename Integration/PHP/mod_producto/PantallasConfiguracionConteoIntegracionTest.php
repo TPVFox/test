@@ -80,6 +80,23 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('secreto-de-prueba', $conTestigo['html']);
     }
 
+    /** @comportamiento La pantalla enseña el máximo de aplicados abiertos con su valor guardado y lo explica; guardarlo, con el testigo, lo cambia. */
+    public function test_laPantallaEnseñaElMaximo(): void
+    {
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true));
+
+        self::assertStringContainsString('Máximo de aplicados abiertos por producto', $con['html'], $con['errores']);
+        self::assertStringContainsString('name="max_aplicados_abiertos"', $con['html']);
+        self::assertMatchesRegularExpression('/name="max_aplicados_abiertos"[^>]*value="1"/', $con['html'], 'Sin nada guardado enseña el 1');
+
+        $formulario = ['accion' => 'guardar', 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => '', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0', 'max_aplicados_abiertos' => '3'];
+        $guardado = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true), $formulario, true);
+        $sinPermiso = $this->pintar('ConfiguracionConteo.php', $this->preparacion(false), $formulario, true);
+
+        self::assertSame('3', (string) ($guardado['guardada']['max_aplicados_abiertos'] ?? ''), $guardado['errores']);
+        self::assertArrayNotHasKey('max_aplicados_abiertos', $sinPermiso['guardada'] ?? [], 'Sin el permiso no se guarda');
+    }
+
     /**
      * Pinta una pantalla del módulo en un PHP aparte, con lo preparado; con formulario, lo envía, con el testigo de la
      * pantalla si se pide. Devuelve también la configuración guardada al terminar.

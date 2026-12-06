@@ -61,7 +61,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
     public function test_sinNadaGuardadoRigenLosValoresPorDefecto(): void
     {
         self::assertSame(
-            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => ''],
+            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1],
             $this->hojas->configuracionConteo()
         );
         self::assertStringNotContainsString('token', (string) file_get_contents(RUTA_TPVFOX . '/modulos/mod_producto/parametros.xml'));
@@ -76,7 +76,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
 
         self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
         self::assertSame(
-            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba'],
+            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1],
             (new \ClaseHojasConteo())->configuracionConteo()
         );
         $filas = (int) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'")->fetch_row()[0];
@@ -112,6 +112,34 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
         ];
         foreach ($malos as $malo) {
             $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos($malo + ['imagenes_token' => 'otro-token']));
+
+            self::assertFalse($respuesta['ok'] ?? true, json_encode($malo));
+            self::assertNotSame('', (string) ($respuesta['error'] ?? ''), json_encode($malo));
+            self::assertSame($antes, $this->hojas->configuracionConteo(), json_encode($malo));
+        }
+    }
+
+    /** @comportamiento El máximo de aplicados abiertos se guarda y se lee; si el formulario no lo trae, conserva lo guardado. */
+    public function test_elMaximoSeGuardaYSiFaltaConservaElGuardado(): void
+    {
+        foreach (['0' => 0, '2' => 2, '50' => 50] as $texto => $valor) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => (string) $texto]));
+
+            self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+            self::assertSame($valor, $this->hojas->configuracionConteo()['max_aplicados_abiertos']);
+        }
+        $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => '3']));
+        $this->hojas->guardarConfiguracionConteo($this->datos());
+        self::assertSame(3, $this->hojas->configuracionConteo()['max_aplicados_abiertos']);
+    }
+
+    /** @comportamiento Un máximo que no es un entero de 0 a 50 no guarda nada, ni el resto de la configuración. */
+    public function test_unMaximoNoValidoNoGuardaNada(): void
+    {
+        $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => '2']));
+        $antes = $this->hojas->configuracionConteo();
+        foreach (['-1', '51', 'dos', '1.5', ''] as $malo) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => $malo, 'reserva_conteo_minutos' => '99']));
 
             self::assertFalse($respuesta['ok'] ?? true, json_encode($malo));
             self::assertNotSame('', (string) ($respuesta['error'] ?? ''), json_encode($malo));

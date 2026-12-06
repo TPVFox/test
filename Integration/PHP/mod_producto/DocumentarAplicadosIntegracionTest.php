@@ -110,6 +110,26 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         self::assertEquals(-2.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda), 'Mientras es temporal, la regeneración sigue sumándolo');
     }
 
+    /** @comportamiento Con dos aplicados abiertos del mismo producto (`TQB/CC-2026-032`), documentar uno lleva solo ese al temporal y deja el otro sin tocar. */
+    public function test_conDosAplicadosDelMismoProductoDocumentarUnoDejaElOtro(): void
+    {
+        $uno = $this->aplicado(-2.0, '2026-11-20');
+        $otro = $this->aplicado(-1.0, '2026-11-21');
+
+        $respuesta = $this->hojas->documentar([$uno], 'proveedor', $this->especial, 'Se rompió en cámara', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $filaUno = $this->fila($uno);
+        $filaOtro = $this->fila($otro);
+        self::assertSame('C', $filaUno['tipoTemporal']);
+        self::assertCount(1, $this->lineasDelTemporal((int) $filaUno['idTemporal']));
+        self::assertEquals(-2.0, $this->lineasDelTemporal((int) $filaUno['idTemporal'])[0]['ncant']);
+        self::assertNull($filaOtro['tipoTemporal']);
+        self::assertSame('Activo', $filaOtro['estado']);
+        self::assertEquals(10.0, $this->stock());
+        self::assertEquals(-3.0, $this->hojas->sumaAplicadosAbiertos($this->articulo, $this->tienda));
+    }
+
     /** @comportamiento Guardar el albarán documenta el aplicado en una sola operación: el stock no se mueve y su incidencia se resuelve con el albarán. */
     public function test_guardarElAlbaranDocumentaYDejaElStockIgual(): void
     {

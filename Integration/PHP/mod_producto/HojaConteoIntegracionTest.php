@@ -1313,6 +1313,134 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             "INSERT INTO albprolinea (idalbpro, Numalbpro, idArticulo, ncant, nunidades, estadoLinea, ref_prov, costeSiva, iva, nfila) VALUES ((SELECT MAX(id) FROM albprot), {$numero}, {$producto}, 1, 1, '{$estadoLinea}', '', 1, 21, 1)"];
     }
 
+    /** El máximo de aplicados abiertos por producto, guardado en la configuración del local (`TQB/CC-2026-032`). */
+    private function maximoAplicados(int $maximo): array
+    {
+        return ["DELETE FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'",
+            "INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"max_aplicados_abiertos\":\"{$maximo}\"}', NOW())"];
+    }
+
+    /**
+     * Un aplicado sin hoja del primer producto. Opciones: `producto`, `tienda`, `estado` (Activo), `anulado` (0).
+     * Se siembra después de la hoja, para que `:l1` siga siendo su primera línea.
+     */
+    private function aplicadoSinHoja(string $fecha, array $opciones = []): string
+    {
+        $producto = $opciones['producto'] ?? ':p1';
+        $tienda = $opciones['tienda'] ?? ':tienda';
+        $estado = $opciones['estado'] ?? 'Activo';
+        $anulado = $opciones['anulado'] ?? 0;
+        return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, anulado) VALUES ({$producto}, {$tienda}, '{$fecha}', 8, -1, 7, :usuario, '{$estado}', 'Directo', {$anulado})";
+    }
+
+    /** Aplica el conteo de la línea de una hoja de las 09:00 a las 10:00 con lo sembrado antes; devuelve la respuesta y el stock. */
+    private function aplicarConAplicados(array $antes, bool $conHoras = true): array
+    {
+        $hoja = $conHoras ? $this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])
+            : $this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]);
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$hoja, ...$antes], true, [],
+            ['stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1']);
+
+        return ['ok' => $peticion['respuesta']['ok'] ?? false, 'motivo' => (string) ($peticion['respuesta']['motivo'] ?? ''),
+            'stock' => (float) $peticion['consultas']['stock'], 'detalle' => $peticion['errores'] . json_encode($peticion['respuesta'])];
+    }
+
+    /** @comportamiento Con el máximo por defecto (1, sin nada guardado) un aplicado abierto bloquea el producto, como siempre. */
+    public function test_conElMaximoPorDefectoUnAplicadoAbiertoBloqueaElProducto(): void
+    {
+        $r = $this->aplicarConAplicados([$this->aplicadoSinHoja('2026-11-20 10:00:00')]);
+
+        self::assertFalse($r['ok'], $r['detalle']);
+        self::assertSame('El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.', $r['motivo']);
+        self::assertSame(5.0, $r['stock']);
+    }
+
+    /** @comportamiento Con el máximo en 2 caben dos aplicados abiertos y el tercero se rechaza, con el número en el motivo. */
+    public function test_conMaximoDosSeAdmitenDosAplicadosYElTerceroSeRechaza(): void
+    {
+        $uno = $this->aplicarConAplicados([...$this->maximoAplicados(2), $this->aplicadoSinHoja('2026-11-20 10:00:00')]);
+        $dos = $this->aplicarConAplicados([...$this->maximoAplicados(2), $this->aplicadoSinHoja('2026-11-20 10:00:00'), $this->aplicadoSinHoja('2026-11-21 10:00:00')]);
+
+        self::assertTrue($uno['ok'], $uno['detalle']);
+        self::assertSame(3.0, $uno['stock']);
+        self::assertFalse($dos['ok'], $dos['detalle']);
+        self::assertStringContainsString('2 aplicados abiertos', $dos['motivo']);
+        self::assertSame(5.0, $dos['stock']);
+    }
+
+    /** @comportamiento Con el máximo en 0 no hay tope. */
+    public function test_conMaximoCeroNoHayTope(): void
+    {
+        $r = $this->aplicarConAplicados([...$this->maximoAplicados(0), ...array_map(fn (int $d) => $this->aplicadoSinHoja(sprintf('2026-11-%02d 10:00:00', $d)), [1, 2, 3, 4, 5])]);
+
+        self::assertTrue($r['ok'], $r['detalle']);
+        self::assertSame(3.0, $r['stock']);
+    }
+
+    /**
+     * @comportamiento Con un máximo distinto de 1, un aplicado «Activo» o «Documentado», sin hoja, hecho desde el inicio de la
+     *   hoja rechaza el conteo: esa corrección ya cuenta la misma diferencia.
+     */
+    public function test_conMasDeUnoUnAplicadoDesdeElInicioDeLaHojaRechaza(): void
+    {
+        foreach ([2, 0] as $maximo) {
+            foreach (['Activo', 'Documentado'] as $estado) {
+                $r = $this->aplicarConAplicados([...$this->maximoAplicados($maximo), $this->aplicadoSinHoja('2026-11-27 09:30:00', ['estado' => $estado])]);
+
+                self::assertFalse($r['ok'], "máximo {$maximo}, {$estado}: " . $r['detalle']);
+                self::assertStringContainsString('desde que empezó la hoja', $r['motivo'], "máximo {$maximo}, {$estado}");
+                self::assertSame(5.0, $r['stock'], "máximo {$maximo}, {$estado}");
+            }
+        }
+    }
+
+    /**
+     * @comportamiento No cuentan para el solape un aplicado anterior al inicio, uno anulado entero, uno de otra tienda ni uno de
+     *   otro producto: el conteo se aplica.
+     */
+    public function test_conMasDeUnoLosAplicadosAnterioresAnuladosOAjenosNoCuentan(): void
+    {
+        $casos = [
+            'anterior al inicio' => [$this->aplicadoSinHoja('2026-11-27 08:59:00', ['estado' => 'Documentado'])],
+            'anulado entero' => [$this->aplicadoSinHoja('2026-11-27 09:30:00', ['estado' => 'Anulado', 'anulado' => -1])],
+            'otra tienda' => [...$this->otraTienda(), $this->aplicadoSinHoja('2026-11-27 09:30:00', ['tienda' => '(SELECT MAX(idTienda) FROM tiendas)'])],
+            'otro producto' => [$this->aplicadoSinHoja('2026-11-27 09:30:00', ['producto' => ':p2'])],
+        ];
+        foreach ($casos as $caso => $antes) {
+            $r = $this->aplicarConAplicados([...$this->maximoAplicados(2), ...$antes]);
+
+            self::assertTrue($r['ok'], $caso . ': ' . $r['detalle']);
+            self::assertSame(3.0, $r['stock'], $caso);
+        }
+    }
+
+    /** @comportamiento Una hoja sin hora de inicio no tiene desde cuándo comprobar: se aplica con un aplicado reciente. */
+    public function test_conMasDeUnoUnaHojaSinInicioNoComprueba(): void
+    {
+        $r = $this->aplicarConAplicados([...$this->maximoAplicados(2), $this->aplicadoSinHoja('2026-11-27 09:30:00')], false);
+
+        self::assertTrue($r['ok'], $r['detalle']);
+        self::assertSame(3.0, $r['stock']);
+    }
+
+    /** @comportamiento Con dos aplicados abiertos del mismo producto, anular uno suma al stock solo lo suyo y deja el otro abierto. */
+    public function test_conDosAplicadosAnularUnoDejaElOtro(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '', 'texto' => 'Faltaba el albarán'],
+            [...$this->aplicadoAbierto(), $this->aplicadoSinHoja('2026-11-21 10:00:00')], true, [], $this->consultasAnular() + [
+                'otro' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2',
+                'abiertos' => "SELECT COUNT(*) FROM stocksRegularizacion WHERE idArticulo = :p1 AND estado = 'Activo' AND idstocksRegularizaciont IS NULL",
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Anulado', $peticion['consultas']['estado']);
+        self::assertEquals(8.0, $peticion['consultas']['stock']);
+        self::assertSame('Activo', $peticion['consultas']['otro']);
+        self::assertSame('1', $peticion['consultas']['abiertos']);
+        self::assertEquals(-1.0, $peticion['consultas']['suma'], 'Queda la suma del otro');
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";
