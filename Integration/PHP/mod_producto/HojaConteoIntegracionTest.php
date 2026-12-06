@@ -1009,6 +1009,50 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * TQB/CC-2026-046.
+     *
+     * @comportamiento Un producto contado con tarjeta se compara con el stock del momento de guardarlo: solo lo rechaza un
+     *   movimiento mientras su tarjeta estaba abierta (de `cuentaDesde` a `fechaConteo`), no uno del resto de la hoja.
+     */
+    public function test_contadoConTarjetaSoloCuentaElMovimientoMientrasSeContaba(): void
+    {
+        $consultas = ['stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1', 'movimientos' => 'SELECT ' . $this->lineasDeMovimiento()];
+        foreach (['antes de abrir la tarjeta' => ['2026-11-27 09:30:00', true], 'después de guardarla' => ['2026-11-27 09:50:00', true],
+            'con la tarjeta abierta' => ['2026-11-27 09:42:00', false]] as $caso => [$fecha, $seAplica]) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+                [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+                    ...$this->contadoConTarjeta('2026-11-27 09:40:00', '2026-11-27 09:45:00'), ...$this->movimiento('ticket', $fecha)], true, [], $consultas);
+
+            self::assertSame('1', $peticion['consultas']['movimientos'], $caso . ': el movimiento se sembró');
+            if ($seAplica) {
+                self::assertTrue($peticion['respuesta']['ok'] ?? null, $caso . ': ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+                self::assertSame(3.0, (float) $peticion['consultas']['stock'], $caso);
+            } else {
+                self::assertStringContainsString('Durante el conteo hubo un movimiento', (string) ($peticion['respuesta']['motivo'] ?? ''), $caso);
+                self::assertSame(5.0, (float) $peticion['consultas']['stock'], $caso);
+            }
+        }
+    }
+
+    /**
+     * TQB/CC-2026-046.
+     *
+     * @comportamiento Un conteo de tarjeta sin la hora en que se abrió (guardado antes del cambio) se mira en toda la hoja,
+     *   como siempre.
+     */
+    public function test_contadoConTarjetaSinReservaSeMiraEnTodaLaHoja(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->hojaConHoras([':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+                ...$this->contadoConTarjeta(null, '2026-11-27 09:45:00'), ...$this->movimiento('ticket', '2026-11-27 09:30:00')], true, [], [
+                'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+            ]);
+
+        self::assertStringContainsString('Durante el conteo hubo un movimiento', (string) ($peticion['respuesta']['motivo'] ?? ''), json_encode($peticion['respuesta']));
+        self::assertSame(5.0, (float) $peticion['consultas']['stock']);
+    }
+
+    /**
      * @comportamiento Aplicar la hoja aplica el producto sin movimientos y salta el que los tuvo durante el conteo, con el
      *   motivo y su nombre.
      */
@@ -1280,6 +1324,13 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     {
         return [...$this->hoja('Contada', $productos, $lineas),
             "UPDATE stocksRegularizaciont SET fechaInicio = '2026-11-27 09:00:00', fechaFinal = '2026-11-27 10:00:00' WHERE id = :h"];
+    }
+
+    /** TQB/CC-2026-046: la primera línea, contada con tarjeta: abierta a `$desde` (o sin reserva) y guardada a `$guardada`. */
+    private function contadoConTarjeta(?string $desde, string $guardada): array
+    {
+        $cuentaDesde = $desde === null ? 'NULL' : "'{$desde}'";
+        return ["UPDATE stocksRegularizacion SET idUsuarioCuenta = :usuario, cuentaDesde = {$cuentaDesde}, fechaConteo = '{$guardada}' WHERE id = :l1"];
     }
 
     /** Una segunda tienda, para un movimiento que no es de la de la sesión. */

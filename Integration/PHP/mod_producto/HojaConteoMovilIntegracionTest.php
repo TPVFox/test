@@ -98,6 +98,50 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         self::assertNotNull($fila['fechaConteo']);
     }
 
+    /**
+     * TQB/CC-2026-046.
+     *
+     * @comportamiento Guardar una tarjeta deja la hora en que se abrió (`cuentaDesde`), para saber el rato en que se contó;
+     *   lo contado sigue libre: otra persona lo puede quitar de su lista o cambiar en pantalla.
+     */
+    public function test_guardarUnaTarjetaDejaLaHoraEnQueSeAbrio(): void
+    {
+        $a = $this->producto('Tomate', 10.0);
+        [$hoja, $lineas] = $this->hoja([$a]);
+        $this->hojas->siguienteParaContar($hoja, $this->usuario);
+        $abierta = $this->linea($lineas[$a])['cuentaDesde'];
+
+        $this->hojas->guardarConteo($hoja, $lineas[$a], '8', $this->usuario, $this->tienda, false);
+
+        self::assertNotNull($abierta, 'La tarjeta se reservó');
+        self::assertSame($abierta, $this->linea($lineas[$a])['cuentaDesde']);
+        $otro = $this->usuario + 1000;
+        $guardado = $this->hojas->guardar($hoja, '', [$lineas[$a] => '6'], $otro);
+        self::assertTrue($guardado['ok'] ?? false, json_encode($guardado));
+        self::assertEquals(6.0, (float) $this->linea($lineas[$a])['stockFinal'], 'Lo contado no queda reservado');
+    }
+
+    /**
+     * TQB/CC-2026-046.
+     *
+     * @comportamiento Cambiar en pantalla lo contado con tarjeta lo deja como conteo de pantalla (sin `fechaConteo`); guardar
+     *   la pantalla con el mismo valor no lo toca.
+     */
+    public function test_cambiarEnPantallaLoContadoConTarjetaDejaDeSerDeTarjeta(): void
+    {
+        $a = $this->producto('Tomate', 10.0);
+        $b = $this->producto('Pepino', 4.0);
+        [$hoja, $lineas] = $this->hoja([$a, $b]);
+        $this->hojas->guardarConteo($hoja, $lineas[$a], '8', $this->usuario, $this->tienda, false);
+        $this->hojas->guardarConteo($hoja, $lineas[$b], '3', $this->usuario, $this->tienda, false);
+
+        $guardado = $this->hojas->guardar($hoja, '', [$lineas[$a] => '7', $lineas[$b] => '3'], $this->usuario);
+
+        self::assertTrue($guardado['ok'] ?? false, json_encode($guardado));
+        self::assertNull($this->linea($lineas[$a])['fechaConteo'], 'Cambiado en pantalla');
+        self::assertNotNull($this->linea($lineas[$b])['fechaConteo'], 'Mismo valor: sigue siendo de tarjeta');
+    }
+
     /** @comportamiento El stock es el del momento de guardar, no el de abrir la tarjeta: las ventas de en medio no cuentan. */
     public function test_elStockEsElDelMomentoDeGuardarNoElDeAbrir(): void
     {
