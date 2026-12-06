@@ -320,8 +320,8 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
         $con = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], array_merge($this->pedidoGuardado(), $permisos(1)));
         $sin = $this->pintar('pedidosListado.php', ['buscar' => 'Frutas compra'], array_merge($this->pedidoGuardado(), $permisos(0)));
 
-        self::assertStringNotContainsString('>Hojas de conteo</a>', $con['html'], $con['errores']);
-        self::assertStringNotContainsString('>Hojas de conteo</a>', $sin['html'], $sin['errores']);
+        // El menú general sigue llevando su enlace; las opciones generales de pedidos, no
+        self::assertStringNotContainsString('<a class="btn btn-default" href="../mod_producto/ListaArticulosRegularizacion.php">Hojas de conteo</a>', $con['html'], $con['errores']);
         self::assertStringContainsString("urlHojasDeConteo = '../mod_producto/ListaArticulosRegularizacion.php'", $con['html']);
         self::assertStringNotContainsString('ListaArticulosRegularizacion.php', $sin['html'], $sin['errores']);
     }
