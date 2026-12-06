@@ -129,6 +129,93 @@ final class HojaDePedidoIntegracionTest extends CasoIntegracion
         return (int) $this->db->query("SELECT COUNT(*) FROM stocksRegularizacion WHERE idArticulo = {$idArticulo} AND idstocksRegularizaciont IS NULL OR (idArticulo = {$idArticulo} AND estado = 'Activo')")->fetch_row()[0];
     }
 
+    /** Una persona para elegir como responsable: con su estado y con o sin el permiso de contar las hojas. */
+    private function persona(string $nombre, string $estado, bool $puedeContar): int
+    {
+        $this->db->query("INSERT INTO usuarios (username, password, fecha, group_id, estado, nombre) VALUES ('" . strtolower($nombre) . "', 'sin-uso', '2020-01-01', 1, '{$estado}', '{$nombre}')");
+        $id = (int) $this->db->insert_id;
+        $this->db->query("INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES ({$id}, 'mod_producto', 'hojaConteo.php', 'Contar', " . ($puedeContar ? 1 : 0) . ')');
+
+        return $id;
+    }
+
+    /** @comportamiento Una persona activa que puede contar es la responsable de la incidencia de la hoja del pedido (`TQB/CC-2026-039`). */
+    public function test_contarPedidoConResponsableLoDejaEnLaIncidencia(): void
+    {
+        $pedido = $this->pedidoGuardado([$this->producto('Manzana', 5, 'peso')]);
+        $marta = $this->persona('Marta', 'Activo', true);
+
+        $respuesta = $this->hojas->contarPedido($pedido, 0, $this->tienda, $this->usuario, $marta);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        self::assertSame((string) $marta, (string) $this->incidencia((int) $respuesta['id'])['id_responsable']);
+    }
+
+    /** @comportamiento Un responsable que no existe, está inactivo o no puede contar se rechaza y no se crea nada. */
+    public function test_unResponsableQueNoPuedeContarSeRechazaYNoCreaNada(): void
+    {
+        $pedido = $this->pedidoGuardado([$this->producto('Manzana', 5, 'peso')]);
+        $inactiva = $this->persona('Irene', 'Inactivo', true);
+        $sinPermiso = $this->persona('Pedro', 'Activo', false);
+
+        foreach ([99999999, $inactiva, $sinPermiso] as $responsable) {
+            $respuesta = $this->hojas->contarPedido($pedido, 0, $this->tienda, $this->usuario, $responsable);
+
+            self::assertFalse($respuesta['ok'] ?? true, (string) $responsable);
+            self::assertNotSame('', (string) ($respuesta['motivo'] ?? ''));
+        }
+        self::assertCount(0, $this->hojasDeUnPedido());
+    }
+
+    /** @comportamiento Las personas que se pueden elegir son las activas con la acción de contar las hojas. */
+    public function test_lasPersonasParaContarSonLasActivasConPermiso(): void
+    {
+        $marta = $this->persona('Marta', 'Activo', true);
+        $inactiva = $this->persona('Irene', 'Inactivo', true);
+        $sinPermiso = $this->persona('Pedro', 'Activo', false);
+
+        $ids = array_map('intval', array_column($this->hojas->personasParaContar(), 'id'));
+
+        self::assertContains($marta, $ids);
+        self::assertNotContains($inactiva, $ids);
+        self::assertNotContains($sinPermiso, $ids);
+        self::assertSame('Marta', $this->hojas->personasParaContar()[array_search($marta, $ids, true)]['nombre']);
+    }
+
+    /** @comportamiento El estado del pedido dice si hay hoja abierta y lo que cambiaría actualizarla; un pedido que no existe se rechaza como hoy. */
+    public function test_elEstadoDelPedidoDiceSiHayHojaYLoQueCambiaria(): void
+    {
+        $pedido = $this->pedidoGuardado([$this->producto('Manzana', 5, 'peso'), $this->producto('Pera', 7)]);
+
+        $sin = $this->hojas->estadoDelPedido($pedido, 0, $this->tienda);
+        $hoja = $this->hojas->contarPedido($pedido, 0, $this->tienda, $this->usuario);
+        $con = $this->hojas->estadoDelPedido($pedido, 0, $this->tienda);
+        $noExiste = $this->hojas->estadoDelPedido(99999999, 0, $this->tienda);
+
+        self::assertTrue($sin['ok'] ?? false, json_encode($sin));
+        self::assertNull($sin['hoja']);
+        self::assertSame(['id' => (int) $hoja['id'], 'anadidos' => 0, 'quitados' => 0], $con['hoja']);
+        self::assertFalse($noExiste['ok'] ?? true);
+        self::assertSame('No existe el pedido.', $noExiste['motivo']);
+        self::assertCount(1, $this->hojasDeUnPedido(), 'Consultar el estado no crea nada');
+    }
+
+    /** @comportamiento Contar otra vez con otro responsable no crea otra hoja ni cambia el responsable de la primera. */
+    public function test_contarOtraVezConOtroResponsableNoCreaOtraNiLoCambia(): void
+    {
+        $pedido = $this->pedidoGuardado([$this->producto('Manzana', 5, 'peso')]);
+        $marta = $this->persona('Marta', 'Activo', true);
+        $laura = $this->persona('Laura', 'Activo', true);
+
+        $primera = $this->hojas->contarPedido($pedido, 0, $this->tienda, $this->usuario, $marta);
+        $segunda = $this->hojas->contarPedido($pedido, 0, $this->tienda, $this->usuario, $laura);
+
+        self::assertFalse($segunda['creada']);
+        self::assertSame($primera['id'], $segunda['id']);
+        self::assertCount(1, $this->hojasDeUnPedido());
+        self::assertSame((string) $marta, (string) $this->incidencia((int) $primera['id'])['id_responsable']);
+    }
+
     /** @comportamiento Contar un pedido guardado crea la hoja «De un pedido» con todos sus productos, y su incidencia sin asignar lleva el pedido y la hoja. */
     public function test_contarUnPedidoGuardadoCreaLaHojaConTodosSusProductos(): void
     {

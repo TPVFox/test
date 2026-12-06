@@ -14,7 +14,7 @@ const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal')
 
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_compras/funciones.js');
 
-function paginaDePrueba(marcadosA0 = [], respuestaConfirm = true) {
+function paginaDePrueba(marcadosA0 = [], respuestaConfirm = true, extras = {}) {
   const pagina = { peticiones: [], avisos: [], modales: [], cerrados: 0, window: { location: { href: '' } } };
   // Los productos marcados en la pregunta los da la selección de las casillas
   const $ = (selector) => ({
@@ -32,6 +32,7 @@ function paginaDePrueba(marcadosA0 = [], respuestaConfirm = true) {
     window: pagina.window,
     abrirModal: (titulo, html) => { pagina.modales.push([titulo, html]); },
     cerrarPopUp: () => { pagina.cerrados += 1; },
+    ...extras,
   });
 
   return pagina;
@@ -238,5 +239,111 @@ describe('la pregunta de los productos de peso a 0', () => {
 
     expect(pagina.peticiones).toHaveLength(0);
     expect(pagina.cerrados).toBe(1);
+  });
+});
+
+describe('contar desde el listado de pedidos, con una ventana (TQB/CC-2026-039)', () => {
+  const LISTA = { urlHojasDeConteo: '../mod_producto/ListaArticulosRegularizacion.php' };
+  const personas = [{ id: 3, nombre: 'Marta' }, { id: 4, nombre: 'Irene <b>' }];
+
+  /** @comportamiento Sin pedido seleccionado la ventana avisa y, con permiso para la lista de hojas, ofrece ir a ella. */
+  test('sin un pedido seleccionado la ventana avisa y ofrece la lista', () => {
+    const con = paginaDePrueba([], true, LISTA);
+    const sin = paginaDePrueba();
+
+    con.contexto.contarDesdeElListado([]);
+    sin.contexto.contarDesdeElListado([]);
+
+    expect(con.modales[0][1]).toContain('seleccionar un pedido');
+    expect(con.modales[0][1]).toContain('ListaArticulosRegularizacion.php');
+    expect(sin.modales[0][1]).toContain('seleccionar un pedido');
+    expect(sin.modales[0][1]).not.toContain('ListaArticulosRegularizacion.php');
+    expect(con.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Con varios pedidos seleccionados la ventana avisa y no pide nada. */
+  test('con varios seleccionados la ventana avisa', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarDesdeElListado([12, 13]);
+
+    expect(pagina.modales[0][1]).toContain('seleccionar un pedido');
+    expect(pagina.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Sin hoja, la ventana ofrece las personas con «Sin asignar» por defecto; «Crear la hoja» manda la elegida y abre la hoja. */
+  test('la ventana sin hoja ofrece las personas y crea con la elegida', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarDesdeElListado([12]);
+    expect(pagina.peticiones[0].data).toEqual({ pulsado: 'estadoContarPedido', idPedido: 12, idTemporal: 0 });
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, hoja: null, personas }));
+
+    const html = pagina.modales[0][1];
+    expect(html).toContain('<option value="0" selected>Sin asignar');
+    expect(html).toContain('<option value="3">Marta');
+    expect(html).toContain('Irene &lt;b&gt;');
+    expect(html).toContain('Crear la hoja');
+    expect(pagina.peticiones).toHaveLength(1);
+
+    pagina.contexto.crearHojaDelPedido(12, '3');
+    expect(pagina.peticiones[1].data).toEqual({ pulsado: 'contarPedido', idPedido: 12, idTemporal: 0, responsable: 3 });
+    pagina.peticiones[1].success(JSON.stringify({ ok: true, id: 40, creada: true }));
+    expect(pagina.window.location.href).toContain('hojaConteo.php?id=40&accion=editar');
+  });
+
+  /** @comportamiento Con una hoja abierta la ventana avisa, ofrece abrirla —y actualizarla si el pedido cambió— y no crea nada. */
+  test('la ventana con hoja abierta avisa y no crea', () => {
+    const cambia = paginaDePrueba();
+    const igual = paginaDePrueba();
+
+    cambia.contexto.contarDesdeElListado([12]);
+    cambia.peticiones[0].success(JSON.stringify({ ok: true, hoja: { id: 40, anadidos: 2, quitados: 1 }, personas }));
+    igual.contexto.contarDesdeElListado([12]);
+    igual.peticiones[0].success(JSON.stringify({ ok: true, hoja: { id: 40, anadidos: 0, quitados: 0 }, personas }));
+
+    expect(cambia.modales[0][1]).toContain('Ya hay una hoja de conteo para este pedido');
+    expect(cambia.modales[0][1]).toContain('hojaConteo.php?id=40&accion=editar');
+    expect(cambia.modales[0][1]).toContain('Actualizar el conteo');
+    expect(cambia.modales[0][1]).not.toContain('Crear la hoja');
+    expect(igual.modales[0][1]).toContain('Ya hay una hoja de conteo para este pedido');
+    expect(igual.modales[0][1]).not.toContain('Actualizar el conteo');
+    expect(cambia.peticiones).toHaveLength(1);
+  });
+
+  /** @comportamiento Si la hoja aparece entre la ventana y «Crear la hoja», la ventana lo dice, ofrece abrirla y no navega. */
+  test('si la hoja ya existe al crear la ventana lo dice y ofrece abrirla', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.crearHojaDelPedido(12, '3');
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, id: 40, creada: false, anadidos: 0, quitados: 0 }));
+
+    expect(pagina.modales[0][1]).toContain('ya existía');
+    expect(pagina.modales[0][1]).toContain('hojaConteo.php?id=40&accion=editar');
+    expect(pagina.window.location.href).toBe('');
+  });
+
+  /** @comportamiento Una segunda pulsación de «Crear la hoja» mientras la orden está en camino no la repite; tras un fallo, se puede volver a pedir. */
+  test('una segunda pulsación de crear no repite la orden', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.crearHojaDelPedido(12, '0');
+    pagina.contexto.crearHojaDelPedido(12, '0');
+    expect(pagina.peticiones).toHaveLength(1);
+
+    pagina.peticiones[0].error();
+    pagina.contexto.crearHojaDelPedido(12, '0');
+    expect(pagina.peticiones).toHaveLength(2);
+  });
+
+  /** @comportamiento Un rechazo del estado —pedido que no existe, sin productos, sin permiso— sale en la ventana. */
+  test('un rechazo del estado sale en la ventana', () => {
+    const pagina = paginaDePrueba();
+
+    pagina.contexto.contarDesdeElListado([12]);
+    pagina.peticiones[0].success(JSON.stringify({ ok: false, error: 'El pedido no tiene productos que contar.' }));
+
+    expect(pagina.modales[0][1]).toContain('El pedido no tiene productos que contar.');
+    expect(pagina.modales[0][1]).not.toContain('Crear la hoja');
   });
 });
