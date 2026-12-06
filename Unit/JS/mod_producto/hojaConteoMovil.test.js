@@ -500,7 +500,6 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     arrastrar(pagina, -120);
     pagina.cumplir(200);
     pagina.responder({ ok: false, motivo: 'La hoja ya no admite contar' });
-    pagina.cumplir(400);
 
     expect(pagina.avisos).toEqual(['La hoja ya no admite contar']);
     expect(pagina.transformacion()).toBe('');
@@ -518,7 +517,7 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(pagina.ordenes().filter((o) => o === 'saltarConteoMovil')).toHaveLength(1);
 
     // Con la orden aún en camino, otro gesto después del plazo tampoco la repite
-    pagina.cumplir(400);
+    pagina.cumplir(10000);
     arrastrar(pagina, -120);
     pagina.cumplir(200);
     expect(pagina.ordenes().filter((o) => o === 'saltarConteoMovil')).toHaveLength(1);
@@ -532,7 +531,7 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
 
     arrastrar(pagina, -120);
     expect(pagina.transformacion()).not.toBe('');
-    pagina.cumplir(400);
+    pagina.cumplir(10000);
 
     expect(pagina.transformacion()).toBe('');
     expect(pagina.html.etiquetaGestoMovil).toBe('');
@@ -548,6 +547,38 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
     expect(pagina.estilos.tarjetaMovil).toBeUndefined();
     expect(pagina.plazos).toHaveLength(0);
+  });
+
+  /** @comportamiento Con una red lenta, la tarjeta que salió espera fuera a la nueva: no vuelve a su sitio a los 400 ms, que se vería entrar la vieja por la izquierda. */
+  test('una respuesta lenta no devuelve la tarjeta vieja', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    pagina.cumplir(400);
+    expect(pagina.transformacion()).toContain('translateX(-110%)');
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true, linea: { ...LINEA, id: 32, idArticulo: 10, articulo_name: 'Lechuga' } });
+
+    expect(pagina.html.nombreMovil).toBe('Lechuga');
+    expect(pagina.transformacion()).toContain('translateX(110%)');
+    pagina.cumplir(250);
+    expect(pagina.transformacion()).toBe('');
+  });
+
+  /** @comportamiento Si tras el gesto no quedan productos, la tarjeta con el aviso queda en su sitio. */
+  test('sin más productos tras el gesto el aviso queda en su sitio', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true, linea: null });
+
+    expect(JSON.stringify(pagina.html)).toContain('No quedan');
+    expect(pagina.transformacion()).toBe('');
   });
 
   /** @comportamiento La tarjeta nueva fija su punto de entrada leyendo su posición antes de moverse; si no, el navegador no lo pinta y entra desde donde salió la anterior. */
