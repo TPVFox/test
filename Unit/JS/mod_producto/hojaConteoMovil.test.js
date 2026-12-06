@@ -545,6 +545,22 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(pagina.plazos).toHaveLength(0);
   });
 
+  /** @comportamiento La tarjeta nueva fija su punto de entrada leyendo su posición antes de moverse; si no, el navegador no lo pinta y entra desde donde salió la anterior. */
+  test('la tarjeta nueva fija su punto de entrada antes de moverse', () => {
+    let lecturas = 0;
+    const tarjeta = { get offsetWidth() { lecturas += 1; return 300; } };
+    const pagina = tarjetaDePrueba({ extras: { document: { getElementById: () => tarjeta } } });
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true, linea: { ...LINEA, id: 32, idArticulo: 10 } });
+
+    expect(lecturas).toBe(1);
+    expect(pagina.transformacion()).toContain('translateX(110%)');
+  });
+
   /** @comportamiento El movimiento es una capa: si el estilo falla al aplicarse, la orden se ejecuta igual. */
   test('si el movimiento falla la orden se ejecuta igual', () => {
     const pagina = tarjetaDePrueba();
