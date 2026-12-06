@@ -78,6 +78,16 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('precargarImagenesConteoMovil(', $sin['html']);
     }
 
+    /** @comportamiento La página de las tarjetas registra el arrastre entero, deja pasar solo el desplazamiento vertical y lleva la etiqueta del gesto (`TQB/CC-2026-035`). */
+    public function test_laPaginaDeLasTarjetasRegistraElArrastre(): void
+    {
+        $pantalla = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
+
+        foreach (['touchstart', 'touchmove', 'touchend', 'touchcancel', 'touch-action: pan-y', 'id="etiquetaGestoMovil"'] as $esperado) {
+            self::assertStringContainsString($esperado, $pantalla['html'], $pantalla['errores']);
+        }
+    }
+
     /** @comportamiento Sin el permiso de contar, o con la hoja terminada, la página avisa y no pide nada. */
     public function test_sinPermisoOTerminadaLaPaginaAvisa(): void
     {

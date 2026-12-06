@@ -17,13 +17,15 @@ const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_produc
 
 const LINEA = { id: 31, idArticulo: 9, articulo_name: 'Tomate', codBarras: '8410000000017' };
 
-function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
-  const pagina = { peticiones: [], html: {}, avisos: [], precargadas: [] };
+function tarjetaDePrueba({ valores = {}, confirmar = true, extras = {} } = {}) {
+  const pagina = { peticiones: [], html: {}, avisos: [], precargadas: [], estilos: {}, plazos: [], fallaCss: false };
   const envoltorio = (id) => new Proxy({}, {
     get: (_, metodo) => {
       if (metodo === 'val') return (valor) => (valor === undefined ? valores[id] ?? '' : (valores[id] = valor));
       if (metodo === 'html' || metodo === 'text') return (contenido) => { if (contenido !== undefined) pagina.html[id] = contenido; };
       if (metodo === 'attr') return (nombre, valor) => { if (valor !== undefined) pagina.html[id + '@' + nombre] = valor; };
+      // El movimiento de las tarjetas (`TQB/CC-2026-035`): se apuntan los estilos puestos, y puede fallar al aplicarse
+      if (metodo === 'css') return (estilos) => { if (pagina.fallaCss) throw new Error('estilo'); pagina.estilos[id] = { ...pagina.estilos[id], ...estilos }; return envoltorio(id); };
       return () => envoltorio(id);
     },
   });
@@ -45,7 +47,13 @@ function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
     console: { log() {} },
     // La precarga de las imágenes (`TQB/CC-2026-034`) crea un `Image` por dirección: aquí solo se apunta
     Image: class { set src(direccion) { pagina.precargadas.push(direccion); } },
+    // Los plazos no corren solos: el caso los cumple cuando quiere
+    setTimeout: (accion, ms) => { pagina.plazos.push({ accion, ms }); return pagina.plazos.length; },
+    clearTimeout: () => {},
+    ...extras,
   });
+  pagina.cumplir = (ms) => { pagina.plazos.filter((p) => p.ms === ms).forEach((p) => { pagina.plazos.splice(pagina.plazos.indexOf(p), 1); p.accion(); }); };
+  pagina.transformacion = () => (pagina.estilos.tarjetaMovil || {}).transform || '';
   // La imagen se pide aparte, al enseñar cada tarjeta: las demás peticiones van sin ella
   pagina.llamadas = () => pagina.peticiones.filter((p) => p.data.pulsado !== 'imagenConteoMovil');
   pagina.imagenes = () => pagina.peticiones.filter((p) => p.data.pulsado === 'imagenConteoMovil');
@@ -325,5 +333,227 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     expect(JSON.stringify(pagina.html)).toContain('No quedan');
     expect(pagina.llamadas().length).toBe(1);
+  });
+});
+
+describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
+  const DIV = { tagName: 'DIV', parentNode: null };
+  // Un arrastre completo: empieza en (200, 300), se mueve y se suelta en el mismo punto
+  const arrastrar = (pagina, dx, dy = 0, objetivo = DIV) => {
+    pagina.contexto.empezarGestoConteoMovil(200, 300, objetivo);
+    pagina.contexto.moverGestoConteoMovil(200 + dx, 300 + dy);
+    pagina.contexto.soltarGestoConteoMovil(200 + dx, 300 + dy);
+  };
+  // Con una tarjeta anterior a la que volver
+  const conAnterior = (pagina) => {
+    pagina.abrir();
+    pagina.contexto.siguienteConteoMovil(5, 31);
+    pagina.responder({ ok: true, linea: { ...LINEA, id: 32, idArticulo: 10, articulo_name: 'Lechuga' } });
+  };
+  const sinMovimiento = { window: { location: { href: '' }, open: jest.fn(), matchMedia: () => ({ matches: true }) } };
+
+  /** @comportamiento El gesto sale de la distancia: 60 píxeles o más a un lado, y a la derecha solo si hay tarjeta anterior. */
+  test('el gesto decide por el umbral y el lado', () => {
+    const { contexto } = tarjetaDePrueba();
+
+    expect(contexto.decidirGestoConteoMovil(-60, 0, true)).toBe('saltar');
+    expect(contexto.decidirGestoConteoMovil(-200, 10, false)).toBe('saltar');
+    expect(contexto.decidirGestoConteoMovil(60, 0, true)).toBe('volver');
+    expect(contexto.decidirGestoConteoMovil(-59, 0, true)).toBe('nada');
+    expect(contexto.decidirGestoConteoMovil(59, 0, true)).toBe('nada');
+  });
+
+  /** @comportamiento Un arrastre que va más en vertical que en horizontal —desplazar la página— no es un gesto. */
+  test('un arrastre más vertical que horizontal no hace nada', () => {
+    const { contexto } = tarjetaDePrueba();
+
+    expect(contexto.decidirGestoConteoMovil(-80, 300, true)).toBe('nada');
+    expect(contexto.decidirGestoConteoMovil(80, -90, true)).toBe('nada');
+    expect(contexto.decidirGestoConteoMovil(-100, 99, true)).toBe('saltar');
+  });
+
+  /** @comportamiento Sin tarjeta anterior, un arrastre a la derecha no es un gesto. */
+  test('a la derecha sin tarjeta anterior no hace nada', () => {
+    const { contexto } = tarjetaDePrueba();
+
+    expect(contexto.decidirGestoConteoMovil(200, 0, false)).toBe('nada');
+  });
+
+  /** @comportamiento El arrastre no empieza sobre el campo, los botones, los selectores ni los enlaces, ni dentro de ellos. */
+  test('el arrastre no empieza sobre el campo ni los botones', () => {
+    ['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'A'].forEach((etiqueta) => {
+      const pagina = tarjetaDePrueba();
+      pagina.abrir();
+      arrastrar(pagina, -120, 0, { tagName: etiqueta, parentNode: null });
+      pagina.cumplir(200);
+      expect(pagina.ordenes()).toEqual(['siguienteConteoMovil']);
+      expect(pagina.transformacion()).toBe('');
+    });
+    const dentro = tarjetaDePrueba();
+    dentro.abrir();
+    arrastrar(dentro, -120, 0, { tagName: 'SPAN', parentNode: { tagName: 'BUTTON', parentNode: null } });
+    dentro.cumplir(200);
+    expect(dentro.ordenes()).toEqual(['siguienteConteoMovil']);
+  });
+
+  /** @comportamiento Mientras se arrastra, la tarjeta sigue al dedo con un giro y enseña lo que hará según el lado. */
+  test('al arrastrar la tarjeta sigue al dedo y enseña lo que hará', () => {
+    const pagina = tarjetaDePrueba();
+    conAnterior(pagina);
+
+    pagina.contexto.empezarGestoConteoMovil(200, 300, DIV);
+    pagina.contexto.moverGestoConteoMovil(150, 300);
+    expect(pagina.transformacion()).toContain('translateX(-50px)');
+    expect(pagina.transformacion()).toContain('rotate(-2.5deg)');
+    expect(pagina.html.etiquetaGestoMovil).toBe('Saltar');
+
+    pagina.contexto.moverGestoConteoMovil(260, 300);
+    expect(pagina.transformacion()).toContain('translateX(60px)');
+    expect(pagina.html.etiquetaGestoMovil).toBe('Volver');
+  });
+
+  /** @comportamiento Un arrastre sobre todo vertical no mueve la tarjeta. */
+  test('un arrastre vertical no mueve la tarjeta', () => {
+    const pagina = tarjetaDePrueba();
+    conAnterior(pagina);
+
+    pagina.contexto.empezarGestoConteoMovil(200, 300, DIV);
+    pagina.contexto.moverGestoConteoMovil(150, 450);
+
+    expect(pagina.transformacion()).toBe('');
+    expect(pagina.html.etiquetaGestoMovil || '').toBe('');
+  });
+
+  /** @comportamiento Un gesto corto devuelve la tarjeta a su sitio y no ejecuta ninguna orden. */
+  test('un gesto corto devuelve la tarjeta a su sitio sin ejecutar nada', () => {
+    const pagina = tarjetaDePrueba();
+    conAnterior(pagina);
+    const antes = pagina.ordenes().length;
+
+    arrastrar(pagina, -40);
+    pagina.cumplir(200);
+
+    expect(pagina.transformacion()).toBe('');
+    expect(pagina.html.etiquetaGestoMovil).toBe('');
+    expect(pagina.ordenes().length).toBe(antes);
+  });
+
+  /** @comportamiento Un gesto largo a la izquierda saca la tarjeta; tras la salida se salta, y la nueva entra por el lado contrario. */
+  test('un gesto largo a la izquierda saca la tarjeta, salta y la nueva entra por el otro lado', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    expect(pagina.transformacion()).toContain('translateX(-110%)');
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil']);
+
+    pagina.cumplir(200);
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true, linea: { ...LINEA, id: 32, idArticulo: 10, articulo_name: 'Lechuga' } });
+
+    expect(pagina.html.nombreMovil).toBe('Lechuga');
+    expect(pagina.transformacion()).toContain('translateX(110%)');
+    pagina.cumplir(0);
+    expect(pagina.transformacion()).toBe('');
+  });
+
+  /** @comportamiento Un gesto largo a la derecha, con tarjeta anterior, saca la tarjeta, vuelve a la anterior y esta entra por la izquierda. */
+  test('un gesto largo a la derecha vuelve y la anterior entra por el otro lado', () => {
+    const pagina = tarjetaDePrueba();
+    conAnterior(pagina);
+    const antes = pagina.ordenes().length;
+
+    arrastrar(pagina, 120);
+    expect(pagina.transformacion()).toContain('translateX(110%)');
+    pagina.cumplir(200);
+
+    expect(pagina.html.nombreMovil).toBe('Tomate');
+    expect(pagina.ordenes().length).toBe(antes);
+    expect(pagina.transformacion()).toContain('translateX(-110%)');
+    pagina.cumplir(0);
+    expect(pagina.transformacion()).toBe('');
+  });
+
+  /** @comportamiento A la derecha sin tarjeta anterior la tarjeta no sale: vuelve a su sitio y no se ejecuta nada. */
+  test('a la derecha sin tarjeta anterior la tarjeta vuelve a su sitio', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, 120);
+    pagina.cumplir(200);
+
+    expect(pagina.transformacion()).toBe('');
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil']);
+  });
+
+  /** @comportamiento Si la orden de saltar falla, se avisa como hoy y la tarjeta vuelve a su sitio. */
+  test('si la orden de saltar falla la tarjeta vuelve a su sitio y se avisa', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    pagina.responder({ ok: false, motivo: 'La hoja ya no admite contar' });
+    pagina.cumplir(400);
+
+    expect(pagina.avisos).toEqual(['La hoja ya no admite contar']);
+    expect(pagina.transformacion()).toBe('');
+    expect(pagina.html.etiquetaGestoMovil).toBe('');
+  });
+
+  /** @comportamiento Mientras hay un gesto en curso, o una orden en camino, otro gesto no empieza ni repite la orden. */
+  test('un segundo gesto mientras hay otro en curso no hace nada', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    expect(pagina.ordenes().filter((o) => o === 'saltarConteoMovil')).toHaveLength(1);
+
+    // Con la orden aún en camino, otro gesto después del plazo tampoco la repite
+    pagina.cumplir(400);
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+    expect(pagina.ordenes().filter((o) => o === 'saltarConteoMovil')).toHaveLength(1);
+    expect(pagina.transformacion()).toBe('');
+  });
+
+  /** @comportamiento El plazo propio deja la tarjeta en su sitio aunque el navegador no avise del fin de la transición. */
+  test('el plazo propio deja la tarjeta en su sitio sin esperar a la transición', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+    expect(pagina.transformacion()).not.toBe('');
+    pagina.cumplir(400);
+
+    expect(pagina.transformacion()).toBe('');
+    expect(pagina.html.etiquetaGestoMovil).toBe('');
+  });
+
+  /** @comportamiento Con menos movimiento pedido no hay transiciones ni desplazamiento: el gesto largo cambia la tarjeta como hoy. */
+  test('con menos movimiento no hay transiciones y el gesto cambia la tarjeta', () => {
+    const pagina = tarjetaDePrueba({ extras: sinMovimiento });
+    pagina.abrir();
+
+    arrastrar(pagina, -120);
+
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
+    expect(pagina.estilos.tarjetaMovil).toBeUndefined();
+    expect(pagina.plazos).toHaveLength(0);
+  });
+
+  /** @comportamiento El movimiento es una capa: si el estilo falla al aplicarse, la orden se ejecuta igual. */
+  test('si el movimiento falla la orden se ejecuta igual', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+    pagina.fallaCss = true;
+
+    arrastrar(pagina, -120);
+    pagina.cumplir(200);
+
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
   });
 });
