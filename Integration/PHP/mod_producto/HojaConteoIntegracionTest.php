@@ -470,6 +470,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('pagina=2', $primera);
         self::assertStringContainsString('<td>Contada</td>', $primera, 'La más reciente, primero');
         self::assertStringContainsString('name="filtro"', $primera);
+        // Solo la lista filtrada: el cuadro «Hojas abiertas» enseña siempre las abiertas (`TQB/CC-2026-040`)
+        $contadas = (string) strstr($contadas, 'Hojas encontradas');
         self::assertStringNotContainsString('<td>En conteo</td>', $contadas);
         self::assertStringContainsString('<td>Contada</td>', $contadas);
     }
@@ -1112,7 +1114,7 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('0', $modal['consultas']['cuantas'], 'El modal no abre la incidencia del conteo');
     }
 
-    /** @comportamiento Aplicar abre una incidencia por producto aplicado, con quien aplica, y el producto y la hoja como documentos. */
+    /** @comportamiento Aplicar abre una incidencia por producto aplicado, con quien aplica, y el aplicado, el producto y la hoja como documentos (el aplicado, desde `TQB/CC-2026-040`). */
     public function test_aplicarAbreUnaIncidenciaPorProducto(): void
     {
         $consultas = [
@@ -1120,13 +1122,14 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             'documentos' => "SELECT GROUP_CONCAT(DISTINCT CONCAT(a.vista, ':', a.id_documento) ORDER BY a.vista) FROM stocksRegularizacion r JOIN modulo_incidencia a ON a.num_incidencia = r.idIncidencia WHERE r.idArticulo = :p1 AND r.idConteo IS NOT NULL AND a.id_documento IS NOT NULL",
             'producto' => 'SELECT :p1',
             'hoja' => 'SELECT :h',
+            'aplicado' => 'SELECT id FROM stocksRegularizacion WHERE idConteo = :l1',
         ];
         $preparacion = [...$this->producto('Kiwi', 8), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])];
         $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Investigación'], $preparacion, true, [], $consultas);
 
         self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
         self::assertSame('Abierta|' . $this->idUsuario, $peticion['consultas']['incidencia']);
-        self::assertSame('hoja:' . $peticion['consultas']['hoja'] . ',producto:' . $peticion['consultas']['producto'], $peticion['consultas']['documentos']);
+        self::assertSame('aplicado:' . $peticion['consultas']['aplicado'] . ',hoja:' . $peticion['consultas']['hoja'] . ',producto:' . $peticion['consultas']['producto'], $peticion['consultas']['documentos']);
     }
 
     /** @comportamiento «Aplicar la hoja» abre una incidencia por cada producto que aplica y ninguna por el que salta; el modal, solo con el permiso. */
