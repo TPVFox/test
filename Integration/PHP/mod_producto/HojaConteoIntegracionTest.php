@@ -324,7 +324,9 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<td>En conteo <a title="Imprimir hoja"', $pantalla);
         self::assertStringContainsString('hojaConteo.php?id=', $pantalla);
         self::assertStringNotContainsString('borrarAjusteAntiguo(', $pantalla);
-        self::assertStringContainsString('borrarAjusteAntiguo(', $ajustes);
+        // Sin papelera desde `TQB/CC-2026-040`: el ajuste antiguo se anula con «Anular», que hace lo mismo
+        self::assertStringNotContainsString('borrarAjusteAntiguo(', $ajustes);
+        self::assertStringContainsString('anularAplicado(', $ajustes);
         self::assertStringNotContainsString('title="Ver hoja"', $ajustes);
     }
 
@@ -524,33 +526,29 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un ajuste antiguo se borra con su acción: se anula entero, con lo escrito, y se deshace su
-     *   efecto en el stock, sin quitar la fila. Uno que es de una hoja no se borra así, y sin la acción se rechaza.
+     * @comportamiento Un ajuste antiguo se anula con «Anular», como los demás aplicados: entero, se deshace su efecto en
+     *   el stock y queda «Anulado» con lo escrito, sin quitar la fila. La papelera y su orden `borrarAjusteAntiguo` ya no
+     *   están: la orden no hace nada (`TQB/CC-2026-040`; antes, `test_borrarUnAjusteAntiguoLoDejaBorrado`).
      */
-    public function test_borrarUnAjusteAntiguoLoDejaBorrado(): void
+    public function test_unAjusteAntiguoSeAnulaYYaNoSeBorra(): void
     {
-        // La acción Borrar es nueva: la base la tiene tras «Reorganizar permisos»; aquí se da en la transacción.
-        $permiso = fn (int $valor) => ["DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'ListaArticulosRegularizacion.php' AND accion = 'Borrar'",
-            "INSERT INTO permisos (idUsuario, modulo, vista, accion, permiso) VALUES (:usuario, 'mod_producto', 'ListaArticulosRegularizacion.php', 'Borrar', {$valor})"];
-        $preparacion = [...$this->producto('Kiwi', 5), $this->ajusteAntiguo(), ...$this->hoja('En creación', [':p1'])];
-        $consultas = ['ajuste' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1', 'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1', 'deHoja' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l2'];
+        $preparacion = [...$this->producto('Kiwi', 5), $this->ajusteAntiguo(), ...$this->permisoAnular(1)];
+        $consultas = ['ajuste' => 'SELECT estado FROM stocksRegularizacion WHERE id = :l1', 'stock' => 'SELECT stockOn FROM articulosStocks WHERE idArticulo = :p1',
+            'texto' => 'SELECT resolucion FROM stocksRegularizacion WHERE id = :l1'];
 
-        $bien = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1', 'texto' => 'Se regularizó dos veces'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
-        $deHoja = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l2', 'texto' => 'x'], [...$preparacion, ...$permiso(1)], true, [], $consultas);
-        $sinPermiso = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1', 'texto' => 'x'], [...$preparacion, ...$permiso(0)], true, [], $consultas);
-        $preparacion = [...$preparacion, ...$permiso(1)];
+        $borrar = $this->ejecutar(['pulsado' => 'borrarAjusteAntiguo', 'idLinea' => ':l1', 'texto' => 'x'], $preparacion, true, [], $consultas);
+        $anular = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '', 'texto' => 'Se regularizó dos veces'], $preparacion, true, [], $consultas);
         $pantalla = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
 
-        self::assertTrue($bien['respuesta']['ok'] ?? null, $bien['errores'] . json_encode($bien['respuesta']));
-        self::assertSame('Anulado', $bien['consultas']['ajuste']);
-        self::assertEquals(6.0, $bien['consultas']['stock']);
-        self::assertFalse($deHoja['respuesta']['ok'] ?? null);
-        self::assertSame('Sin contar', $deHoja['consultas']['deHoja']);
-        self::assertFalse($sinPermiso['respuesta']['ok'] ?? null);
-        self::assertStringContainsString('permiso', $sinPermiso['respuesta']['motivo'] ?? '');
-        self::assertSame('Activo', $sinPermiso['consultas']['ajuste']);
-        self::assertEquals(5.0, $sinPermiso['consultas']['stock']);
-        self::assertStringContainsString('borrarAjusteAntiguo(', $pantalla);
+        self::assertNotTrue($borrar['respuesta']['ok'] ?? null, $borrar['errores']);
+        self::assertSame('Activo', $borrar['consultas']['ajuste']);
+        self::assertEquals(5.0, $borrar['consultas']['stock']);
+        self::assertTrue($anular['respuesta']['ok'] ?? null, $anular['errores'] . json_encode($anular['respuesta']));
+        self::assertSame('Anulado', $anular['consultas']['ajuste']);
+        self::assertEquals(6.0, $anular['consultas']['stock']);
+        self::assertStringContainsString('Se regularizó dos veces', (string) $anular['consultas']['texto']);
+        self::assertStringNotContainsString('borrarAjusteAntiguo(', $pantalla);
+        self::assertStringContainsString('anularAplicado(', $pantalla);
     }
 
     /**
@@ -1485,6 +1483,195 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
         self::assertSame($peticion['consultas']['especial'], $peticion['consultas']['causa'], 'La causa es la de la opción, no la de la petición');
         self::assertSame('Diferencia de peso — Pesó menos', trim((string) $peticion['consultas']['resolucion']));
+    }
+
+    /** Una incidencia abierta con el número y el responsable dados (`NULL`, sin asignar). */
+    private function incidenciaAbierta(int $numero, string $responsable): string
+    {
+        return "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ({$numero}, 'Abierta', {$responsable}, :usuario, NOW(), 'mod_producto', NOW())";
+    }
+
+    /** Un aplicado del primer producto, con su conteo (`NULL`, sin conteo), su incidencia (`NULL`, sin ella) y su estado. */
+    private function aplicadoDe(string $conteo, string $incidencia = 'NULL', string $estado = 'Activo', string $producto = ':p1'): string
+    {
+        return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idIncidencia, idConteo)"
+            . " VALUES ({$producto}, :tienda, NOW(), 5, -1, 4, :usuario, '{$estado}', 'Directo', {$incidencia}, {$conteo})";
+    }
+
+    /** Sin los aplicados abiertos de la base, para que la lista enseñe solo los del caso; la transacción lo deshace. */
+    private function sinAplicados(): string
+    {
+        return "DELETE FROM stocksRegularizacion WHERE estado = 'Activo' AND idstocksRegularizaciont IS NULL";
+    }
+
+    /** @return list<string> Las filas de los aplicados de la lista: las que llevan el botón del mayor. */
+    private function filasDeAplicados(string $lista): array
+    {
+        preg_match_all('#<tr>.*?</tr>#s', $lista, $filas);
+        return array_values(array_filter($filas[0], fn (string $fila) => str_contains($fila, 'boton-mayor')));
+    }
+
+    /**
+     * @comportamiento La lista de aplicados enseña de cada uno su incidencia —número con enlace, responsable o «Sin
+     *   asignar»— y su hoja de origen con enlace, «(anulada)» si lo está, o que es un ajuste antiguo; dos aplicados
+     *   del mismo producto no se cruzan; ya no enseña el usuario ni el albarán; el nombre, como texto (`TQB/CC-2026-040`).
+     */
+    public function test_laListaDeAplicadosEnsenaSuIncidenciaYSuHoja(): void
+    {
+        $preparacion = [$this->sinAplicados(), ...$this->producto('Kiwi <b>', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
+            $this->incidenciaAbierta(900011, ':usuario'), $this->incidenciaAbierta(900012, 'NULL'), $this->aplicadoDe(':l1', '900011'), $this->aplicadoDe('NULL', '900012')];
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
+        $anulada = $this->pintar('ListaArticulosRegularizacion.php', [...$preparacion, "UPDATE stocksRegularizaciont SET estado = 'Anulada' WHERE id = :h"], ['ajustes' => '1']);
+        $filas = $this->filasDeAplicados($lista);
+        $deLaHoja = array_values(array_filter($filas, fn (string $fila) => str_contains($fila, 'hojaConteo.php?id=')));
+        $sinHoja = array_values(array_filter($filas, fn (string $fila) => !str_contains($fila, 'hojaConteo.php?id=')));
+
+        self::assertCount(2, $filas, $lista);
+        self::assertCount(1, $deLaHoja);
+        self::assertStringContainsString('incidencia.php?id=900011', $deLaHoja[0]);
+        self::assertStringNotContainsString('900012', $deLaHoja[0]);
+        self::assertStringContainsString('incidencia.php?id=900012', $sinHoja[0]);
+        self::assertStringContainsString('Sin asignar', $sinHoja[0]);
+        self::assertStringContainsString('Ajuste antiguo', $sinHoja[0]);
+        self::assertStringContainsString('Kiwi &lt;b&gt;', $lista);
+        self::assertStringNotContainsString('Kiwi <b>', $lista);
+        self::assertStringNotContainsString('<th>idUsuario</th>', $lista);
+        self::assertStringNotContainsString('<th>idAlbaran</th>', $lista);
+        self::assertStringContainsString('(anulada)', $anulada);
+    }
+
+    /**
+     * @comportamiento El enlace de un aplicado (`?id=N`, el documento «Aplicado» de su incidencia) enseña su fila si
+     *   está abierto y, si ya no lo está, dice que está documentado o anulado (`TQB/CC-2026-040`).
+     */
+    public function test_elEnlaceDeUnAplicadoDiceSuEstadoSiYaNoEstaAbierto(): void
+    {
+        $preparacion = [$this->sinAplicados(), ...$this->producto('Kiwi', 5), $this->aplicadoDe('NULL'), $this->aplicadoDe('NULL', 'NULL', 'Documentado'), $this->aplicadoDe('NULL', 'NULL', 'Anulado')];
+
+        $abierto = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['id' => ':l1']);
+        $documentado = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['id' => ':l2']);
+        $anulado = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['id' => ':l3']);
+
+        self::assertCount(1, $this->filasDeAplicados($abierto), $abierto);
+        self::assertStringNotContainsString('Este aplicado ya está', $abierto);
+        self::assertStringContainsString('Este aplicado ya está documentado', $documentado);
+        self::assertStringContainsString('Este aplicado ya está anulado', $anulado);
+    }
+
+    /** @comportamiento La incidencia de un aplicado nuevo lleva el propio aplicado como documento (`TQB/CC-2026-040`). */
+    public function test_laIncidenciaDeUnAplicadoNuevoLlevaElAplicado(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']])], true, [],
+            ['documento' => "SELECT COUNT(*) FROM stocksRegularizacion a JOIN modulo_incidencia i ON i.num_incidencia = a.idIncidencia AND i.vista = 'aplicado' AND i.id_documento = a.id WHERE a.idConteo = :l1"]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('1', $peticion['consultas']['documento']);
+    }
+
+    /** @comportamiento La lista de aplicados pagina de 40 en 40, como los listados, y busca por producto (`TQB/CC-2026-040`). */
+    public function test_laListaDeAplicadosPaginaYBuscaPorProducto(): void
+    {
+        $preparacion = [$this->sinAplicados(), ...$this->producto('Kiwi', 5), ...array_fill(0, 41, $this->ajusteAntiguo()), ...$this->producto('Pera', 5), $this->ajusteAntiguo()];
+
+        $primera = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
+        $pera = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1', 'buscar' => 'Pera']);
+
+        self::assertCount(40, $this->filasDeAplicados($primera));
+        self::assertStringContainsString('pagina=2', $primera);
+        self::assertCount(1, $this->filasDeAplicados($pera));
+        self::assertStringContainsString('<td>Pera</td>', $pera);
+    }
+
+    /**
+     * @comportamiento El filtro por hoja es exacto: la hoja 99012 no trae los aplicados de la 990120, y el enlace de su
+     *   resumen cuenta los mismos (`TQB/CC-2026-040`).
+     */
+    public function test_elFiltroPorHojaEsExacto(): void
+    {
+        $hoja = fn (int $id) => "INSERT INTO stocksRegularizaciont (id, Fecha, idTienda, idUsuario, tipoConteo, estado) VALUES ({$id}, '2026-11-27 09:00:00', :tienda, :usuario, 'A mano', 'Contada')";
+        $linea = fn (int $id, string $producto) => "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, estado) VALUES ({$id}, {$producto}, :tienda, 5, 4, 'Contado')";
+        $preparacion = [$this->sinAplicados(), 'DELETE FROM stocksRegularizacion WHERE idstocksRegularizaciont IN (99012, 990120)', 'DELETE FROM stocksRegularizaciont WHERE id IN (99012, 990120)',
+            ...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), $hoja(99012), $hoja(990120), $linea(99012, ':p1'), $linea(990120, ':p2'),
+            $this->aplicadoDe(':l1'), $this->aplicadoDe(':l2', 'NULL', 'Activo', ':p2')];
+
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1', 'hoja' => '99012']);
+        $laHoja = $this->pintar('hojaConteo.php', $preparacion, ['id' => '99012']);
+
+        self::assertStringContainsString('Aplicados de la hoja nº 99012', $lista);
+        self::assertCount(1, $this->filasDeAplicados($lista), $lista);
+        self::assertStringContainsString('<td>Kiwi</td>', $lista);
+        self::assertStringNotContainsString('<td>Pera</td>', $lista);
+        self::assertStringContainsString('Ver sus aplicados abiertos (1)', $laHoja);
+    }
+
+    /**
+     * @comportamiento Una hoja con un aplicado abierto o documentado no se anula: se rechaza con su número y no cambia,
+     *   y la hoja no ofrece Anular; con el aplicado ya anulado, sí se anula (`TQB/CC-2026-040`).
+     */
+    public function test_unaHojaConAplicadosNoSeAnula(): void
+    {
+        foreach (['Activo' => false, 'Documentado' => false, 'Anulado' => true] as $estado => $seAnula) {
+            $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado']]),
+                $this->aplicadoDe(':l1', 'NULL', $estado), ...$this->permisoAnular(1)];
+            $peticion = $this->ejecutar(['pulsado' => 'anularHojaConteo', 'id' => ':h'], $preparacion, true, [], ['estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h']);
+            $hoja = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h']);
+
+            self::assertSame($seAnula, $peticion['respuesta']['ok'] ?? null, $estado . ' ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame($seAnula ? 'Anulada' : 'Contada', $peticion['consultas']['estado'], $estado);
+            if (!$seAnula) {
+                self::assertStringContainsString('La hoja nº ' . $peticion['ids'][':h'] . ' tiene aplicados', (string) ($peticion['respuesta']['motivo'] ?? ''), $estado);
+                self::assertStringNotContainsString('anularHojaConteo(', $hoja, $estado);
+            } else {
+                self::assertStringContainsString('anularHojaConteo(', $hoja, $estado);
+            }
+        }
+    }
+
+    /**
+     * @comportamiento En la hoja contada, la línea aplicada dice el estado de su aplicado y enlaza a él; el resumen
+     *   enlaza a los aplicados abiertos de la hoja con su número; «Aplicar la hoja» solo sale si queda algo que aplicar
+     *   (`TQB/CC-2026-040`).
+     */
+    public function test_laHojaContadaEnlazaASusAplicadosYSoloOfreceAplicarConAlgoQueAplicar(): void
+    {
+        $contada = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3),
+            ...$this->hoja('Contada', [':p1', ':p2'], [['stockActual' => 5, 'stockFinal' => 4, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 2, 'estado' => 'Contado']])];
+
+        $aMedias = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDe(':l1')], ['id' => ':h']);
+        $aplicada = $this->pintar('hojaConteo.php', [...$contada, $this->aplicadoDe(':l1'), $this->aplicadoDe(':l2', 'NULL', 'Documentado', ':p2')], ['id' => ':h']);
+
+        self::assertStringContainsString('aplicarHojaConteo(', $aMedias);
+        self::assertStringContainsString('Aplicado: abierto', $aMedias);
+        self::assertStringContainsString('ListaArticulosRegularizacion.php?id=', $aMedias);
+        self::assertStringContainsString('Ver sus aplicados abiertos (1)', $aMedias);
+        self::assertStringContainsString('ListaArticulosRegularizacion.php?ajustes=1&amp;hoja=', $aMedias);
+        self::assertStringNotContainsString('aplicarHojaConteo(', $aplicada);
+        self::assertStringContainsString('Aplicado: documentado', $aplicada);
+        self::assertStringContainsString('Ver sus aplicados abiertos (1)', $aplicada);
+    }
+
+    /**
+     * @comportamiento Cada hoja abierta lleva «Abrir», su fecha, su tipo y el responsable de su incidencia o «Sin
+     *   asignar», y no la papelera de anular (`TQB/CC-2026-040`).
+     */
+    public function test_lasHojasAbiertasLlevanAbrirYSuResponsableSinAnular(): void
+    {
+        $nombre = (string) $this->db->query('SELECT nombre FROM usuarios WHERE id = ' . $this->idUsuario)->fetch_row()[0];
+        $preparacion = ['DELETE FROM stocksRegularizacion WHERE idstocksRegularizaciont IS NOT NULL', 'DELETE FROM stocksRegularizaciont',
+            ...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), $this->incidenciaAbierta(900021, ':usuario'), 'UPDATE stocksRegularizaciont SET idIncidencia = 900021 WHERE id = :h',
+            ...$this->hoja('En conteo', [':p1']), ...$this->permisoAnular(1)];
+
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        preg_match_all('#<tr class="hojaAbierta">.*?</tr>#s', $lista, $abiertas);
+        $abiertas = implode("\n", $abiertas[0]);
+
+        self::assertSame(2, substr_count($abiertas, 'title="Abrir la hoja"'), $lista);
+        self::assertStringContainsString('2026-11-27', $abiertas);
+        self::assertStringContainsString('A mano', $abiertas);
+        self::assertStringContainsString(htmlspecialchars($nombre), $abiertas);
+        self::assertStringContainsString('Sin asignar', $abiertas);
+        self::assertStringNotContainsString('anularHojaConteo(', $abiertas);
     }
 
     private function ajusteAntiguo(): string

@@ -678,23 +678,18 @@ describe('regularización, recálculo, impresión y mayor', () => {
   });
 
   /**
-   * @etiquetas esperado bajo
-   * @estado rojo
-   * @codigo-afectado modulos/mod_producto/funciones.js:802-831
-   *
-   * @que-ocurre-hoy Grabar la regularización abre una ventana de respuesta sin contenido.
-   * @que-deberia-ocurrir Que la ventana diga cómo quedó la existencia.
-   * @por-que-ocurre La ventana enseña el HTML de la respuesta, y la petición no lo devuelve.
-   * @como-deberia-funcionar Montar el mensaje con lo que responde la petición.
+   * @comportamiento Grabar la regularización enseña en la ventana lo que responde la petición: que el conteo quedó
+   *   en su hoja y si se aplicó (DEV-036, corregida en el servidor desde `TPVFox@55c9c252`; el caso simulaba la
+   *   respuesta de antes, sin `html`, y pasa a simular la de hoy: `TQB/CC-2026-040`).
    */
   test('la respuesta de la regularización dice cómo quedó', () => {
     const pagina = paginaDePrueba({ elementos: { articuloid: { valor: '15' }, stockcolocar: { valor: '8' } } });
 
     pagina.contexto.grabarRegularizacion();
-    pagina.responder({ cambioStock: true, registroRegularizacionStock: 1 });
+    pagina.responder({ ok: true, idHoja: 7, aplicado: true, html: '<p>El conteo quedó registrado en la hoja nº 7.</p>' });
 
     expect(pagina.peticion()).toEqual({ pulsado: 'grabarRegularizacion', idarticulo: '15', stockReal: '8' });
-    expect(pagina.contexto.abrirModal.mock.calls[0][1]).toBeDefined();
+    expect(pagina.contexto.abrirModal.mock.calls[0][1]).toBe('<p>El conteo quedó registrado en la hoja nº 7.</p>');
   });
 
   /** @comportamiento Descartar un recálculo tacha su fila y ofrece volver a él; volver la destacha. */
@@ -910,5 +905,14 @@ describe('en la lista de regularización', () => {
     const pagina = paginaDePrueba({ elementos: { mayor: { clases: ['boton-mayor'], datos: { idarticulo: 15 } } } });
 
     expect(pagina.manejadores['mayor:click']).toBeDefined();
+  });
+
+  /** @comportamiento El botón del mayor abre, en otra pestaña, el mayor del año de su producto, como el enlace de su ficha (`TQB/CC-2026-040`). */
+  test('el botón del mayor abre el mayor del año de su producto', () => {
+    const pagina = paginaDePrueba({ elementos: { mayor: { clases: ['boton-mayor'], datos: { idarticulo: 15 } } } });
+
+    pagina.manejadores['mayor:click']({ currentTarget: pagina.elementos.mayor, stopPropagation() {}, preventDefault() {} });
+
+    expect(pagina.contexto.window.open).toHaveBeenCalledWith('./DetalleMayor.php?idArticulo=15', '_blank');
   });
 });

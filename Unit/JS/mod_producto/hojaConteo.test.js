@@ -426,20 +426,6 @@ describe('las opciones generales de la lista de hojas', () => {
 });
 
 describe('los ajustes antiguos de la lista de hojas', () => {
-  /** @comportamiento Borrar un ajuste es anularlo: pide qué pasó; con ello, manda la orden y recarga. */
-  test('borrar pidiendo qué pasó', () => {
-    const escrito = hojaDePrueba({ respuestas: ['Se regularizó dos veces'] });
-    const cancelado = hojaDePrueba();
-
-    escrito.contexto.borrarAjusteAntiguo(31);
-    escrito.responder({ ok: true });
-    cancelado.contexto.borrarAjusteAntiguo(31);
-
-    expect(escrito.peticion()).toEqual({ pulsado: 'borrarAjusteAntiguo', idLinea: 31, texto: 'Se regularizó dos veces' });
-    expect(escrito.contexto.location.reload).toHaveBeenCalled();
-    expect(cancelado.peticiones).toHaveLength(0);
-  });
-
   /** @comportamiento Anular abre una ventana con las unidades que quedan, en positivo, y el botón desactivado; no manda nada ni usa cuadros del navegador. */
   test('anular abre la ventana con las unidades en positivo', () => {
     const pagina = hojaDePrueba();

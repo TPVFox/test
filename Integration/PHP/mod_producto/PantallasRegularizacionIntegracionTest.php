@@ -58,7 +58,9 @@ final class PantallasRegularizacionIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<td>10.00</td>', $pantalla['html']);
         self::assertStringContainsString('<td>-3.00</td>', $pantalla['html']);
         self::assertStringContainsString('<td>7.00</td>', $pantalla['html']);
-        self::assertStringContainsString('<td>' . $this->idUsuario . '</td>', $pantalla['html']);
+        // Desde `TQB/CC-2026-040`, las columnas del usuario y del albarán pasan a ser las de la incidencia y la hoja
+        self::assertStringContainsString('<th>Hoja</th>', $pantalla['html']);
+        self::assertStringNotContainsString('<th>idUsuario</th>', $pantalla['html']);
         self::assertStringContainsString('data-idarticulo="' . $pantalla['ids'][':p1'] . '">Listado Mayor</button>', $pantalla['html']);
     }
 
