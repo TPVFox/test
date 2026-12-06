@@ -621,6 +621,23 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('results,1-4', $texto);
     }
 
+    /** @comportamiento La lista de la precarga dice si el local tiene imágenes configuradas, sin dar la dirección ni el token (`TQB/CC-2026-036`). */
+    public function test_laListaDeLaPrecargaDiceSiElLocalTieneImagenesSinDarLosDatos(): void
+    {
+        $a = $this->productoConEan('Pera', '8410000000180');
+        [$hoja] = $this->hoja([$a]);
+
+        $sin = $this->hojas->imagenesDeLaHoja($hoja);
+        $this->conImagenes();
+        $con = $this->hojas->imagenesDeLaHoja($hoja);
+
+        self::assertFalse($sin['conImagenes'] ?? null, json_encode($sin));
+        self::assertTrue($con['conImagenes'] ?? null, json_encode($con));
+        self::assertSame([$a], $con['productos']);
+        self::assertStringNotContainsString('token-de-prueba', json_encode($con));
+        self::assertStringNotContainsString('web.ejemplo', json_encode($con));
+    }
+
     /** @comportamiento El token de la web no sale en la imagen ni en el resultado. */
     public function test_elTokenNoSaleEnLaImagen(): void
     {

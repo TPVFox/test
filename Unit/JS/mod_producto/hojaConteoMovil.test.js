@@ -609,3 +609,118 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
   });
 });
+
+describe('la pantalla de carga al entrar en las tarjetas (TQB/CC-2026-036)', () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => i + 1);
+  const lista = (pagina, productos, extra = {}) => pagina.peticiones[0].success(JSON.stringify({ ok: true, productos, conImagenes: true, ...extra }));
+  const tanda = (pagina, indice, desde, cuantas) => pagina.peticiones[indice].success(JSON.stringify({ ok: true, imagenes: Object.fromEntries(ids(cuantas).map((n) => [desde + n - 1, ''])) }));
+  const ordenesPedidas = (pagina) => pagina.peticiones.map((p) => p.data.pulsado);
+
+  /** @comportamiento Al entrar no se pide la primera tarjeta: se pide la lista de la precarga. */
+  test('al entrar se pide la lista y no la primera tarjeta', () => {
+    const pagina = tarjetaDePrueba();
+
+    pagina.contexto.entrarConteoMovil(5);
+
+    expect(pagina.peticiones.map((p) => p.data)).toEqual([{ pulsado: 'imagenesConteoMovil', id: 5 }]);
+  });
+
+  /** @comportamiento Con imágenes que cargar se enseña la espera con su avance, y la primera tarjeta sale al llegar la última tanda. */
+  test('con imágenes que esperar enseña el avance y al terminar sale la primera tarjeta', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.entrarConteoMovil(5);
+
+    lista(pagina, ids(12));
+    expect(pagina.html.tarjetaMovil).toContain('Preparando las imágenes');
+    expect(pagina.html.tarjetaMovil).toContain('Empezar sin esperar');
+    expect(ordenesPedidas(pagina)).not.toContain('siguienteConteoMovil');
+
+    tanda(pagina, 1, 1, 10);
+    expect(pagina.html.avanceCargaMovil).toBe('10 de 12');
+    expect(ordenesPedidas(pagina)).not.toContain('siguienteConteoMovil');
+
+    tanda(pagina, 2, 11, 2);
+    expect(ordenesPedidas(pagina)).toContain('siguienteConteoMovil');
+  });
+
+  /** @comportamiento «Empezar sin esperar» pide la primera tarjeta ya y detiene la precarga: no se pide ninguna tanda más. */
+  test('empezar sin esperar pide la primera tarjeta y detiene la precarga', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.entrarConteoMovil(5);
+    lista(pagina, ids(25));
+
+    pagina.contexto.empezarSinEsperarConteoMovil();
+    expect(ordenesPedidas(pagina)).toContain('siguienteConteoMovil');
+    const antes = pagina.peticiones.length;
+    tanda(pagina, 1, 1, 10);
+
+    expect(pagina.peticiones.length).toBe(antes);
+  });
+
+  /** @comportamiento El fallo de una tanda —rechazo, respuesta no válida o red— termina la espera y sale la primera tarjeta. */
+  test('un fallo de una tanda termina la espera', () => {
+    ['{"ok":false,"motivo":"x"}', 'no es json'].forEach((respuesta) => {
+      const pagina = tarjetaDePrueba();
+      pagina.contexto.entrarConteoMovil(5);
+      lista(pagina, ids(25));
+      pagina.peticiones[1].success(respuesta);
+      expect(ordenesPedidas(pagina)).toContain('siguienteConteoMovil');
+    });
+    const red = tarjetaDePrueba();
+    red.contexto.entrarConteoMovil(5);
+    lista(red, ids(25));
+    red.peticiones[1].error();
+    expect(ordenesPedidas(red)).toContain('siguienteConteoMovil');
+    expect(red.avisos).toEqual([]);
+  });
+
+  /** @comportamiento Un rechazo o un error de la lista termina la espera y sale la primera tarjeta, sin tandas. */
+  test('un fallo de la lista termina la espera', () => {
+    const rechazo = tarjetaDePrueba();
+    rechazo.contexto.entrarConteoMovil(5);
+    rechazo.peticiones[0].success(JSON.stringify({ ok: false, motivo: 'No tiene permiso' }));
+    expect(ordenesPedidas(rechazo)).toEqual(['imagenesConteoMovil', 'siguienteConteoMovil']);
+
+    const red = tarjetaDePrueba();
+    red.contexto.entrarConteoMovil(5);
+    red.peticiones[0].error();
+    expect(ordenesPedidas(red)).toEqual(['imagenesConteoMovil', 'siguienteConteoMovil']);
+    expect(red.avisos).toEqual([]);
+  });
+
+  /** @comportamiento Sin imágenes configuradas no hay espera ni se piden tandas. */
+  test('sin imágenes configuradas no hay espera', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.entrarConteoMovil(5);
+
+    lista(pagina, ids(12), { conImagenes: false });
+
+    expect(ordenesPedidas(pagina)).toEqual(['imagenesConteoMovil', 'siguienteConteoMovil']);
+    expect(pagina.html.tarjetaMovil || '').not.toContain('Preparando');
+  });
+
+  /** @comportamiento Sin productos, o con todas las imágenes ya guardadas, no hay espera. */
+  test('sin nada que cargar no hay espera', () => {
+    const vacia = tarjetaDePrueba();
+    vacia.contexto.entrarConteoMovil(5);
+    lista(vacia, []);
+    expect(ordenesPedidas(vacia)).toContain('siguienteConteoMovil');
+
+    const guardadas = tarjetaDePrueba();
+    ids(3).forEach((n) => { guardadas.contexto.conteoMovil.imagenes[n] = ''; });
+    guardadas.contexto.entrarConteoMovil(5);
+    lista(guardadas, ids(3));
+    expect(ordenesPedidas(guardadas)).toContain('siguienteConteoMovil');
+    expect(guardadas.html.tarjetaMovil || '').not.toContain('Preparando');
+  });
+
+  /** @comportamiento Una segunda entrada mientras hay una precarga en marcha no lanza otra. */
+  test('una sola precarga a la vez', () => {
+    const pagina = tarjetaDePrueba();
+
+    pagina.contexto.entrarConteoMovil(5);
+    pagina.contexto.entrarConteoMovil(5);
+
+    expect(pagina.peticiones).toHaveLength(1);
+  });
+});

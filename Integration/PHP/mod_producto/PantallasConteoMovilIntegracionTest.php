@@ -65,7 +65,7 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
         $pantalla = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
 
         self::assertStringContainsString('id="tarjetaMovil"', $pantalla['html'], $pantalla['errores']);
-        self::assertStringContainsString('siguienteConteoMovil(' . self::HOJA . ')', $pantalla['html']);
+        self::assertStringContainsString('entrarConteoMovil(' . self::HOJA . ')', $pantalla['html']);
     }
 
     /** @comportamiento La página de las tarjetas lanza la precarga de las imágenes de la hoja al entrar; sin permiso o con la hoja terminada, no (`TQB/CC-2026-034`). */
@@ -74,8 +74,8 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
         $con = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
         $sin = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', false));
 
-        self::assertStringContainsString('precargarImagenesConteoMovil(' . self::HOJA . ')', $con['html'], $con['errores']);
-        self::assertStringNotContainsString('precargarImagenesConteoMovil(', $sin['html']);
+        self::assertStringContainsString('entrarConteoMovil(' . self::HOJA . ')', $con['html'], $con['errores']);
+        self::assertStringNotContainsString('entrarConteoMovil(', $sin['html']);
     }
 
     /** @comportamiento La página de las tarjetas registra el arrastre entero, deja pasar solo el desplazamiento vertical y lleva la etiqueta del gesto (`TQB/CC-2026-035`). */
