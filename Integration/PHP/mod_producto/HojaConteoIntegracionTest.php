@@ -577,8 +577,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Anular una hoja en creación, en conteo o contada la deja «Anulada», con quién y cuándo, y sus
-     *   productos «Borrado», con lo contado; no se borra ninguna fila.
+     * @comportamiento Anular una hoja en creación, en conteo o contada la deja «Anulada», con quién y cuándo; sus
+     *   productos quedan como estaban, con lo contado (`TQB/CC-2026-044`); no se borra ninguna fila.
      */
     public function test_anularUnaHojaLaDejaAnuladaSinBorrarNada(): void
     {
@@ -595,7 +595,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
 
             self::assertTrue($peticion['respuesta']['ok'] ?? null, $estado . ' ' . $peticion['errores'] . json_encode($peticion['respuesta']));
             self::assertSame('Anulada|' . $this->idUsuario . '|1', $peticion['consultas']['estado'], $estado);
-            self::assertSame('Borrado|4.000000', $peticion['consultas']['kiwi'], $estado);
+            // Desde `TQB/CC-2026-044` anular no toca los productos: el contado sigue contado y el quitado, quitado
+            self::assertSame('Contado|4.000000', $peticion['consultas']['kiwi'], $estado);
             self::assertSame('Borrado', $peticion['consultas']['pera'], $estado);
             self::assertSame('2', $peticion['consultas']['filas'], $estado);
         }
@@ -1873,6 +1874,100 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('onclick="reconteoHojasConteo()"', $con);
         self::assertMatchesRegularExpression('/reconteoHojaConteo = \{dias: 7, productos: 30\}/', $con);
         self::assertStringNotContainsString('reconteoHojasConteo()', $sin);
+    }
+
+    /**
+     * Una hoja anulada con su incidencia resuelta (número `$incidencia`): sus productos en el estado indicado y, si se
+     * pide, con hora de inicio y el pedido como documento de la incidencia (`TQB/CC-2026-044`).
+     */
+    private function anuladaCon(int $incidencia, array $estadosLineas, bool $conInicio, int $pedido = 0, string $estadoHoja = 'Anulada'): array
+    {
+        $inicio = $conInicio ? "'2026-11-27 09:00:00'" : 'NULL';
+        $tipo = $pedido > 0 ? 'De un pedido' : 'A mano';
+        $sql = [
+            "INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio) VALUES ('2026-11-27 08:00:00', :tienda, :usuario, '{$tipo}', '{$estadoHoja}', {$inicio})",
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ({$incidencia}, 'Resuelta', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES ({$incidencia}, NOW(), :usuario, 'mod_producto', 'hoja', :h, 'Contar', '{}', 'Resuelta')",
+            "UPDATE stocksRegularizaciont SET idIncidencia = {$incidencia} WHERE id = :h",
+        ];
+        if ($pedido > 0) {
+            $sql[] = "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES ({$incidencia}, NOW(), :usuario, 'mod_compras', 'pedido', {$pedido}, 'Pedido', '{}', 'Resuelta')";
+        }
+        foreach ($estadosLineas as $estadoLinea) {
+            $final = $estadoLinea === 'Contado' ? '4' : 'NULL';
+            $sql[] = "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, estado) VALUES (:h, :pN, :tienda, 5, {$final}, '{$estadoLinea}')";
+        }
+        return $sql;
+    }
+
+    /**
+     * @comportamiento Deshacer la anulación devuelve la hoja al estado que dicen sus datos —con un producto contado,
+     *   «Contada»; con hora de inicio, «En conteo»; si no, «En creación»— y reabre su incidencia con la razón
+     *   (`TQB/CC-2026-044`).
+     */
+    public function test_deshacerLaAnulacionDevuelveLaHojaASuEstado(): void
+    {
+        $casos = [
+            'Contada' => [['Contado', 'Sin contar', 'Borrado'], true],
+            'En conteo' => [['Sin contar', 'Borrado'], true],
+            'En creación' => [['Sin contar'], false],
+        ];
+        foreach ($casos as $esperado => [$lineas, $conInicio]) {
+            $peticion = $this->ejecutar(['pulsado' => 'deshacerAnulacionHojaConteo', 'id' => ':h', 'razon' => 'Se anuló la del otro pedido por error'],
+                [...$this->producto('Kiwi', 5), ...$this->anuladaCon(900021, $lineas, $conInicio)], true, [], [
+                    'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+                    'lineas' => 'SELECT GROUP_CONCAT(estado ORDER BY id) FROM stocksRegularizacion WHERE idstocksRegularizaciont = :h',
+                    'incidencia' => 'SELECT estado FROM modulo_incidenciat WHERE id = 900021',
+                    'paso' => 'SELECT mensaje FROM modulo_incidencia WHERE num_incidencia = 900021 ORDER BY id DESC LIMIT 1',
+                ]);
+
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $esperado . ' ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame($esperado, $peticion['consultas']['estado'], $esperado);
+            self::assertSame(implode(',', $lineas), $peticion['consultas']['lineas'], $esperado);
+            self::assertSame('Abierta', $peticion['consultas']['incidencia'], $esperado);
+            self::assertStringContainsString('Se anuló la del otro pedido por error', (string) $peticion['consultas']['paso'], $esperado);
+        }
+    }
+
+    /**
+     * @comportamiento La anulación no se deshace sin razón, con una hoja que no está anulada, con una anulada antes del
+     *   cambio (sus productos en «Borrado»), con otra hoja abierta del mismo pedido ni sin el permiso Anular; nada
+     *   cambia (`TQB/CC-2026-044`).
+     */
+    public function test_deshacerLaAnulacionRechazada(): void
+    {
+        $producto = $this->producto('Kiwi', 5);
+        $casos = [
+            'sin razón' => [['razon' => '  '], [...$producto, ...$this->anuladaCon(900031, ['Sin contar'], true)], 'Anulada'],
+            'no anulada' => [['razon' => 'Por error'], [...$producto, ...$this->anuladaCon(900032, ['Sin contar'], true, 0, 'En conteo')], 'En conteo'],
+            'anulada antes' => [['razon' => 'Por error'], [...$producto, ...$this->anuladaCon(900033, ['Borrado', 'Borrado'], true)], 'Anulada'],
+            'otra hoja del pedido' => [['razon' => 'Por error'], [...$producto, ...$this->anuladaCon(900035, ['Sin contar'], false, 777001, 'En creación'),
+                ...$this->anuladaCon(900034, ['Sin contar'], true, 777001)], 'Anulada'],
+            'sin permiso Anular' => [['razon' => 'Por error'], [...$producto, ...$this->anuladaCon(900036, ['Sin contar'], true), ...$this->permisoAnular(0)], 'Anulada'],
+        ];
+        foreach ($casos as $nombre => [$formulario, $preparacion, $estado]) {
+            $peticion = $this->ejecutar(['pulsado' => 'deshacerAnulacionHojaConteo', 'id' => ':h'] + $formulario, $preparacion, true, [], [
+                'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+                'incidencia' => 'SELECT estado FROM modulo_incidenciat WHERE id = (SELECT idIncidencia FROM stocksRegularizaciont WHERE id = :h)',
+            ]);
+
+            self::assertFalse($peticion['respuesta']['ok'] ?? null, $nombre);
+            self::assertNotSame('', (string) ($peticion['respuesta']['motivo'] ?? ''), $nombre);
+            self::assertSame($estado, $peticion['consultas']['estado'], $nombre);
+            self::assertSame('Resuelta', $peticion['consultas']['incidencia'], $nombre);
+        }
+    }
+
+    /** @comportamiento Una hoja anulada ofrece «Deshacer la anulación» solo con el permiso Anular; una contada, no (`TQB/CC-2026-044`). */
+    public function test_laHojaAnuladaOfreceDeshacerLaAnulacion(): void
+    {
+        $con = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->anuladaCon(900041, ['Contado'], true), ...$this->permisoAnular(1)], ['id' => ':h']);
+        $sin = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->anuladaCon(900042, ['Contado'], true), ...$this->permisoAnular(0)], ['id' => ':h']);
+        $contada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1']), ...$this->permisoAnular(1)], ['id' => ':h']);
+
+        self::assertMatchesRegularExpression('/onclick="deshacerAnulacionHojaConteo\(\d+\)">Deshacer la anulación</', $con);
+        self::assertStringNotContainsString('deshacerAnulacionHojaConteo(', $sin);
+        self::assertStringNotContainsString('deshacerAnulacionHojaConteo(', $contada);
     }
 
     private function ajusteAntiguo(): string

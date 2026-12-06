@@ -286,6 +286,28 @@ describe('anular una hoja de conteo', () => {
     expect(cancelado.peticiones).toHaveLength(0);
   });
 
+  /**
+   * @comportamiento Deshacer la anulación pide la razón; con ella, manda la orden con la hoja y la razón y recarga;
+   *   sin ella o cancelada, no manda nada (`TQB/CC-2026-044`).
+   */
+  test('deshacer la anulación pide la razón', () => {
+    const conRazon = hojaDePrueba({ respuestas: ['  Se anuló por error  '] });
+    const vacia = hojaDePrueba({ respuestas: ['   '] });
+    const cancelada = hojaDePrueba({ respuestas: [null] });
+
+    conRazon.contexto.deshacerAnulacionHojaConteo(12);
+    conRazon.responder({ ok: true });
+    vacia.contexto.deshacerAnulacionHojaConteo(12);
+    cancelada.contexto.deshacerAnulacionHojaConteo(12);
+
+    expect(conRazon.contexto.prompt).toHaveBeenCalledWith(expect.stringContaining('razón'));
+    expect(conRazon.peticion()).toEqual({ pulsado: 'deshacerAnulacionHojaConteo', id: 12, razon: 'Se anuló por error' });
+    expect(conRazon.contexto.location.reload).toHaveBeenCalled();
+    expect(vacia.peticiones).toHaveLength(0);
+    expect(vacia.contexto.alert).toHaveBeenCalled();
+    expect(cancelada.peticiones).toHaveLength(0);
+  });
+
   /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
   test('un rechazo al anular se avisa', () => {
     const pagina = hojaDePrueba();

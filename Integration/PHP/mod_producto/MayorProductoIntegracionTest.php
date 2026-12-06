@@ -638,6 +638,23 @@ final class MayorProductoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('2026-10-10 12:00:00', $conteos[0]);
     }
 
+    /**
+     * @comportamiento El conteo de una hoja anulada no sale en el mayor aunque su producto siga «Contado», como lo deja
+     *   anular desde `TQB/CC-2026-044`; la misma hoja contada, sí.
+     */
+    public function test_elConteoDeUnaHojaAnuladaNoSaleAunqueSigaContado(): void
+    {
+        $base = [...$this->producto('Kiwi'), ...$this->terceros(), ...$this->compra('2026-10-01 10:00:00', 10)];
+        $anulada = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'],
+            [...$base, ...$this->hojaContada('2026-10-12 12:00:00', 10, 8, 'Anulada', 'Contado')]);
+        $contada = $this->pintar(['idArticulo' => ':p1', 'fecha_inicial' => '2026-10-01', 'fecha_final' => '2026-10-31'],
+            [...$base, ...$this->hojaContada('2026-10-12 12:00:00', 10, 8, 'Contada', 'Contado')]);
+
+        self::assertCount(0, $this->conteos($anulada['html']), $anulada['errores']);
+        self::assertCount(1, $this->conteos($contada['html']), $contada['errores']);
+        self::assertSame($this->existencias($this->sinConteos($contada['html'])), $this->existencias($anulada['html']));
+    }
+
     /** @comportamiento Cada conteo sale en su mes, antes del subtotal de ese mes. */
     public function test_cadaConteoSaleAntesDelSubtotalDeSuMes(): void
     {
