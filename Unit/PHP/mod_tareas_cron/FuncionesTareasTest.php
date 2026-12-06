@@ -94,4 +94,16 @@ final class FuncionesTareasTest extends TestCase
             self::assertMatchesRegularExpression('/<(input|select)[^>]*class="form-control"/', $html, 'Campo de tipo ' . $campo['tipo']);
         }
     }
+
+    /**
+     * TQB/CC-2026-045: el texto de «Caducar aplicados» no cabe en una línea.
+     *
+     * @como-deberia-funcionar Un campo `textolargo` se pinta como un cuadro de varias líneas, con su valor dentro.
+     */
+    public function test_T4_unTextoLargoSePintaEnVariasLineas(): void
+    {
+        $campo = ['nombre' => 'texto', 'etiqueta' => 'Texto', 'tipo' => 'textolargo'];
+        $html = \htmlCampoTarea('Tarea', $campo, 'Caducó a los {días} días & <más>', []);
+        self::assertMatchesRegularExpression('/<textarea[^>]*class="form-control"[^>]*name="parametros\[Tarea\]\[texto\]"[^>]*rows="[0-9]+"[^>]*>Caducó a los \{días\} días &amp; &lt;más&gt;<\/textarea>/u', $html);
+    }
 }

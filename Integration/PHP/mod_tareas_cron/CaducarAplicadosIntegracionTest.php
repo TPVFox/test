@@ -52,6 +52,15 @@ final class CaducarAplicadosIntegracionTest extends CasoIntegracion
         self::assertSame(self::TEXTO, $campos['texto']['defecto']);
     }
 
+    /** @comportamiento El texto se edita en un cuadro de varias líneas: no cabe en una. */
+    public function test_elTextoSeEditaEnVariasLineas(): void
+    {
+        $disponibles = (new \CTareasCron())->tareasDisponibles();
+
+        $campos = array_column($disponibles['CaducarAplicadosTarea']['campos'], null, 'nombre');
+        self::assertSame('textolargo', $campos['texto']['tipo']);
+    }
+
     /**
      * @comportamiento Un aplicado abierto con la incidencia más vieja que el plazo se anula: el stock vuelve atrás y la
      *   incidencia sigue abierta, con su responsable, y el texto relleno como paso de quien activó la tarea.
