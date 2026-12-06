@@ -474,3 +474,25 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     }
   });
 });
+
+describe('la hora de fin de la hoja', () => {
+  /** @comportamiento «Ahora» calcula la hora del servidor más lo transcurrido, al minuto, también al cambiar de día (`TQB/CC-2026-040`). */
+  test('la hora de ahora es la del servidor más lo transcurrido, al minuto', () => {
+    const pagina = hojaDePrueba();
+
+    expect(pagina.contexto.horaDeAhoraHojaConteo('2026-12-06 10:15:20', 30000)).toBe('2026-12-06T10:15');
+    expect(pagina.contexto.horaDeAhoraHojaConteo('2026-12-06 23:59:30', 45000)).toBe('2026-12-07T00:00');
+  });
+
+  /** @comportamiento «Ahora» escribe esa hora en la caja de la hora de fin (`TQB/CC-2026-040`). */
+  test('ahora escribe la hora en la caja de fin', () => {
+    const valores = {};
+    const pagina = hojaDePrueba({ valores });
+    pagina.contexto.horaServidorHojaConteo = '2026-12-06 10:15:20';
+    pagina.contexto.cargadaHojaConteo = Date.now();
+
+    pagina.contexto.ponerAhoraHojaConteo();
+
+    expect(valores.fechaFinalHojaConteo).toBe('2026-12-06T10:15');
+  });
+});

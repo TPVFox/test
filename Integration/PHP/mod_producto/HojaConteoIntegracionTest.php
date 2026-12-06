@@ -1655,26 +1655,58 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Cada hoja abierta lleva «Abrir», su fecha, su tipo y el responsable de su incidencia o «Sin
-     *   asignar», y no la papelera de anular (`TQB/CC-2026-040`).
+     * @comportamiento Cada hoja abierta lleva «Abrir» en lugar de la papelera de anular, con sus columnas de siempre:
+     *   número, tipo y estado (`TQB/CC-2026-040`).
      */
-    public function test_lasHojasAbiertasLlevanAbrirYSuResponsableSinAnular(): void
+    public function test_lasHojasAbiertasLlevanAbrirSinAnular(): void
     {
-        $nombre = (string) $this->db->query('SELECT nombre FROM usuarios WHERE id = ' . $this->idUsuario)->fetch_row()[0];
         $preparacion = ['DELETE FROM stocksRegularizacion WHERE idstocksRegularizaciont IS NOT NULL', 'DELETE FROM stocksRegularizaciont',
-            ...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), $this->incidenciaAbierta(900021, ':usuario'), 'UPDATE stocksRegularizaciont SET idIncidencia = 900021 WHERE id = :h',
-            ...$this->hoja('En conteo', [':p1']), ...$this->permisoAnular(1)];
+            ...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), ...$this->hoja('En conteo', [':p1']), ...$this->permisoAnular(1)];
 
         $lista = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
         preg_match_all('#<tr class="hojaAbierta">.*?</tr>#s', $lista, $abiertas);
         $abiertas = implode("\n", $abiertas[0]);
 
         self::assertSame(2, substr_count($abiertas, 'title="Abrir la hoja"'), $lista);
-        self::assertStringContainsString('2026-11-27', $abiertas);
         self::assertStringContainsString('A mano', $abiertas);
-        self::assertStringContainsString(htmlspecialchars($nombre), $abiertas);
-        self::assertStringContainsString('Sin asignar', $abiertas);
         self::assertStringNotContainsString('anularHojaConteo(', $abiertas);
+        self::assertStringNotContainsString('<th>Responsable</th>', $lista, 'Las columnas de siempre, sin las que no caben');
+    }
+
+    /**
+     * @comportamiento La vista de aplicados no ofrece las opciones que obran sobre una hoja marcada —Añadir, Ver,
+     *   Modificar, Anular—; sí volver a las hojas y la configuración. La de hojas, sí las ofrece (`TQB/CC-2026-040`).
+     */
+    public function test_laVistaDeAplicadosNoOfreceLasOpcionesDeLasHojas(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->permisoAnular(1)];
+
+        $aplicados = $this->pintar('ListaArticulosRegularizacion.php', $preparacion, ['ajustes' => '1']);
+        $hojas = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+
+        foreach (['Añadir (Alt+A)', "verHojaConteoMarcada('ver')", "verHojaConteoMarcada('editar')", 'anularHojasConteoMarcadas('] as $opcion) {
+            self::assertStringNotContainsString($opcion, $aplicados, $opcion);
+            self::assertStringContainsString($opcion, $hojas, $opcion);
+        }
+        self::assertStringContainsString('href="ListaArticulosRegularizacion.php">Hojas de conteo</a>', $aplicados);
+    }
+
+    /**
+     * @comportamiento Con la hoja en conteo, al editarla, la hora de fin lleva el botón «Ahora», con la hora del servidor
+     *   para el JavaScript; sin editarla o con la hoja contada, no (`TQB/CC-2026-040`).
+     */
+    public function test_laHoraDeFinLlevaAhoraSoloAlContar(): void
+    {
+        $enConteo = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'])];
+
+        $contando = $this->pintar('hojaConteo.php', $enConteo, ['id' => ':h', 'accion' => 'editar']);
+        $viendo = $this->pintar('hojaConteo.php', $enConteo, ['id' => ':h']);
+        $contada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'])], ['id' => ':h', 'accion' => 'editar']);
+
+        self::assertStringContainsString('ponerAhoraHojaConteo()', $contando);
+        self::assertMatchesRegularExpression("/horaServidorHojaConteo = '\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}'/", $contando);
+        self::assertStringNotContainsString('ponerAhoraHojaConteo()', $viendo);
+        self::assertStringNotContainsString('ponerAhoraHojaConteo()', $contada);
     }
 
     private function ajusteAntiguo(): string
