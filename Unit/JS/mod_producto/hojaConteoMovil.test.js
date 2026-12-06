@@ -18,7 +18,7 @@ const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_produc
 const LINEA = { id: 31, idArticulo: 9, articulo_name: 'Tomate', codBarras: '8410000000017' };
 
 function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
-  const pagina = { peticiones: [], html: {}, avisos: [] };
+  const pagina = { peticiones: [], html: {}, avisos: [], precargadas: [] };
   const envoltorio = (id) => new Proxy({}, {
     get: (_, metodo) => {
       if (metodo === 'val') return (valor) => (valor === undefined ? valores[id] ?? '' : (valores[id] = valor));
@@ -43,6 +43,8 @@ function tarjetaDePrueba({ valores = {}, confirmar = true } = {}) {
     location: { reload: jest.fn() },
     window: { location: { href: '' }, open: jest.fn() },
     console: { log() {} },
+    // La precarga de las imágenes (`TQB/CC-2026-034`) crea un `Image` por dirección: aquí solo se apunta
+    Image: class { set src(direccion) { pagina.precargadas.push(direccion); } },
   });
   // La imagen se pide aparte, al enseñar cada tarjeta: las demás peticiones van sin ella
   pagina.llamadas = () => pagina.peticiones.filter((p) => p.data.pulsado !== 'imagenConteoMovil');
@@ -240,6 +242,78 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'guardarConteoMovil']);
     expect(pagina.html['imagenMovil@src']).toBeUndefined();
+  });
+
+  /** @comportamiento La precarga pide la lista y después las imágenes de 10 en 10, una tanda cada vez, y las precarga en el navegador. */
+  test('la precarga pide la lista y las tandas de una en una', () => {
+    const pagina = tarjetaDePrueba();
+    const ids = Array.from({ length: 12 }, (_, n) => n + 1);
+
+    pagina.contexto.precargarImagenesConteoMovil(5);
+    expect(pagina.peticiones.map((p) => p.data)).toEqual([{ pulsado: 'imagenesConteoMovil', id: 5 }]);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, productos: ids }));
+
+    expect(pagina.peticiones).toHaveLength(2);
+    expect(pagina.peticiones[1].data.ids).toBe('1,2,3,4,5,6,7,8,9,10');
+    pagina.peticiones[1].success(JSON.stringify({ ok: true, imagenes: { 1: 'https://web/1.jpg', 2: '' } }));
+
+    expect(pagina.peticiones).toHaveLength(3);
+    expect(pagina.peticiones[2].data.ids).toBe('11,12');
+    expect(pagina.precargadas).toEqual(['https://web/1.jpg']);
+  });
+
+  /** @comportamiento La tarjeta usa la imagen ya precargada —también si no tiene— y no la pide otra vez. */
+  test('la tarjeta usa la imagen precargada sin pedirla', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.precargarImagenesConteoMovil(5);
+    pagina.peticiones[0].success(JSON.stringify({ ok: true, productos: [9, 10] }));
+    pagina.peticiones[1].success(JSON.stringify({ ok: true, imagenes: { 9: 'https://web/9.jpg', 10: '' } }));
+
+    pagina.abrir();
+    pagina.abrir({ ...LINEA, id: 32, idArticulo: 10 });
+
+    expect(pagina.imagenes()).toHaveLength(0);
+    expect(pagina.html['imagenMovil@src']).toBe('https://web/9.jpg');
+  });
+
+  /** @comportamiento Una imagen que no se ha precargado se pide aparte, como siempre. */
+  test('sin precarga la tarjeta pide la suya', () => {
+    const pagina = tarjetaDePrueba();
+
+    pagina.abrir();
+
+    expect(pagina.imagenes()).toHaveLength(1);
+  });
+
+  /** @comportamiento Una respuesta que falla detiene la precarga sin avisar, y la tarjeta funciona. */
+  test('un fallo de la precarga no avisa ni bloquea', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.precargarImagenesConteoMovil(5);
+    pagina.peticiones[0].success('Error: no es JSON');
+    pagina.contexto.precargarImagenesConteoMovil(5);
+    pagina.peticiones[1].success(JSON.stringify({ ok: true, productos: [9] }));
+    pagina.peticiones[2].success(JSON.stringify({ ok: false, motivo: 'Solo se cuenta una hoja en creación o en conteo.' }));
+
+    pagina.abrir();
+
+    expect(pagina.avisos).toEqual([]);
+    expect(pagina.imagenes()).toHaveLength(1);
+  });
+
+  /** @comportamiento Al volver a una tarjeta se pone su imagen guardada, sin pedirla otra vez. */
+  test('volver pone la imagen sin pedirla', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.abrir();
+    pagina.imagenes()[0].success(JSON.stringify({ ok: true, imagen: 'https://web/9.jpg' }));
+    pagina.contexto.siguienteConteoMovil(5, 31);
+    pagina.responder({ ok: true, linea: { ...LINEA, id: 32, idArticulo: 10 } });
+    pagina.imagenes()[1].success(JSON.stringify({ ok: true, imagen: '' }));
+    delete pagina.html['imagenMovil@src'];
+
+    pagina.contexto.volverConteoMovil();
+
+    expect(pagina.imagenes()).toHaveLength(2);
+    expect(pagina.html['imagenMovil@src']).toBe('https://web/9.jpg');
   });
 
   /** @comportamiento Cuando no quedan productos, lo dice y no pide más. */
