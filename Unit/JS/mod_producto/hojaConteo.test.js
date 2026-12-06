@@ -40,7 +40,7 @@ function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuesta
     return envoltorio(typeof selector === 'string' && selector.startsWith('#') ? selector.slice(1).split(' ')[0] : '');
   };
   $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
-  $.post = (url, data) => { pagina.peticiones.push({ url, data }); };
+  $.post = (url, data, success) => { pagina.peticiones.push({ url, data, success }); };
   $.parseJSON = JSON.parse;
   pagina.contexto = cargarScriptGlobal(FUNCIONES, {
     $,
@@ -215,6 +215,59 @@ describe('imprimir la hoja de conteo', () => {
       pulsado: 'imprimirHojaRapidaConteoPDF', ids_articulos: '12,15', solo_activos: '0', titulo: 'Hoja de conteo nº 7', id_hoja: 7, mostrar_stock: '0',
     });
     expect(pagina.peticiones[1].data).toMatchObject({ mostrar_stock: '1' });
+  });
+});
+
+describe('imprimir una hoja en creación empieza el conteo (TQB/CC-2026-042)', () => {
+  /** @comportamiento Con la hoja en creación, imprimir avisa; confirmado, empieza el conteo, imprime y recarga al recibir el PDF. */
+  test('confirmado, empieza el conteo e imprime', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, true);
+
+    expect(pagina.contexto.confirm).toHaveBeenCalledWith(expect.stringContaining('Solo imprime si vas a contar ahora'));
+    expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7 });
+    expect(pagina.peticiones).toHaveLength(1);
+    pagina.responder({ ok: true });
+    expect(pagina.peticiones[1].data).toMatchObject({ pulsado: 'imprimirHojaRapidaConteoPDF', id_hoja: 7, mostrar_stock: '0' });
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+    pagina.peticiones[1].success({ url: 'hoja.pdf' });
+    expect(pagina.contexto.window.open).toHaveBeenCalledWith('hoja.pdf', '_blank');
+    expect(pagina.contexto.location.reload).toHaveBeenCalled();
+  });
+
+  /** @comportamiento Con la hoja en creación, cancelar el aviso no empieza el conteo ni imprime. */
+  test('cancelado, no hace nada', () => {
+    const pagina = hojaDePrueba({ confirmar: false });
+
+    pagina.contexto.imprimirHojaConteo('normal', '12,15', 'Hoja de conteo nº 7', 7, true);
+
+    expect(pagina.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Si el programa no deja empezar el conteo (sin el permiso Contar), dice por qué y no imprime. */
+  test('sin empezar el conteo, no imprime', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, true);
+    expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7 });
+    pagina.responder({ ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.' });
+
+    expect(pagina.peticiones).toHaveLength(1);
+    expect(pagina.contexto.window.open).not.toHaveBeenCalled();
+  });
+
+  /** @comportamiento Con la hoja en otro estado, imprime sin aviso, sin empezar el conteo y sin recargar. */
+  test('en otro estado, imprime sin aviso', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, false);
+
+    expect(pagina.contexto.confirm).not.toHaveBeenCalled();
+    expect(pagina.peticion()).toMatchObject({ pulsado: 'imprimirHojaRapidaConteoPDF', id_hoja: 7 });
+    pagina.peticiones[0].success({ url: 'hoja.pdf' });
+    expect(pagina.contexto.window.open).toHaveBeenCalledWith('hoja.pdf', '_blank');
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 });
 
