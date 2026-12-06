@@ -139,6 +139,22 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
         self::assertArrayNotHasKey('max_aplicados_abiertos', $sinPermiso['guardada'] ?? [], 'Sin el permiso no se guarda');
     }
 
+    /** @comportamiento La pantalla enseña los días y los productos del reconteo con sus valores; guardarlos, con el testigo, los cambia (`TQB/CC-2026-043`). */
+    public function test_laPantallaEnseñaLosParametrosDelReconteo(): void
+    {
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true));
+
+        self::assertMatchesRegularExpression('/name="reconteo_dias"[^>]*min="1" max="90"[^>]*value="7"/', $con['html'], $con['errores']);
+        self::assertMatchesRegularExpression('/name="reconteo_productos"[^>]*min="1" max="200"[^>]*value="30"/', $con['html']);
+
+        $formulario = ['accion' => 'guardar', 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => '', 'reserva_conteo_minutos' => '10', 'consumo_interno' => '0',
+            'reconteo_dias' => '14', 'reconteo_productos' => '50'];
+        $guardado = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true), $formulario, true);
+
+        self::assertSame('14', (string) ($guardado['guardada']['reconteo_dias'] ?? ''), $guardado['errores']);
+        self::assertSame('50', (string) ($guardado['guardada']['reconteo_productos'] ?? ''));
+    }
+
     /**
      * Pinta una pantalla del módulo en un PHP aparte, con lo preparado; con formulario, lo envía, con el testigo de la
      * pantalla si se pide. Devuelve también la configuración guardada al terminar.

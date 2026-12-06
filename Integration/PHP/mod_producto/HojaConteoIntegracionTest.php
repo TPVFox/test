@@ -1715,6 +1715,166 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('ponerAhoraHojaConteo()', $contada);
     }
 
+    /**
+     * Una hoja contada con sus productos: cada uno con su diferencia (null, sin contar) y la hora de su conteo, una
+     * expresión SQL (`TQB/CC-2026-043`).
+     */
+    private function contadaCon(array $lineas): array
+    {
+        $sql = ["INSERT INTO stocksRegularizaciont (Fecha, idTienda, idUsuario, tipoConteo, estado, fechaInicio, fechaFinal) VALUES (NOW(), :tienda, :usuario, 'A mano', 'Contada', NOW(), NOW())"];
+        foreach ($lineas as [$producto, $diferencia, $cuando]) {
+            $sql[] = $diferencia === null
+                ? "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, estado) VALUES (:h, {$producto}, :tienda, 5, 'Sin contar')"
+                : "INSERT INTO stocksRegularizacion (idstocksRegularizaciont, idArticulo, idTienda, stockActual, stockFinal, stockModif, fechaRegularizacion, estado) VALUES (:h, {$producto}, :tienda, 5, " . (5 + $diferencia) . ", {$diferencia}, {$cuando}, 'Contado')";
+        }
+        return $sql;
+    }
+
+    /** Lo que se pregunta de la hoja que crea el reconteo: la última. */
+    private function consultasDelReconteo(array $productos = []): array
+    {
+        $ultima = '(SELECT MAX(id) FROM stocksRegularizaciont)';
+        $consultas = [
+            'hojas' => 'SELECT COUNT(*) FROM stocksRegularizaciont',
+            'estado' => "SELECT estado FROM stocksRegularizaciont WHERE id = {$ultima}",
+            'tipo' => "SELECT tipoConteo FROM stocksRegularizaciont WHERE id = {$ultima}",
+            'productos' => "SELECT GROUP_CONCAT(idArticulo ORDER BY id) FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$ultima}",
+        ];
+        foreach ($productos as $producto) {
+            $consultas['porQue' . $producto] = "SELECT porQue FROM stocksRegularizacion WHERE idstocksRegularizaciont = {$ultima} AND idArticulo = {$producto}";
+        }
+        return $consultas;
+    }
+
+    /** Los identificadores de los productos indicados, en orden, como los da `productos`. */
+    private function idsDe(array $peticion, array $productos): string
+    {
+        return implode(',', array_map(fn ($p) => $peticion['ids'][$p], $productos));
+    }
+
+    /**
+     * @comportamiento Sin hojas marcadas, el reconteo crea una hoja «Reconteo» en creación con los productos cuyo
+     *   último conteo de los X días no coincide, los más recientes primero, con su diferencia y su hoja en el porqué;
+     *   no entran el que coincidió, el que coincidió después de su diferencia ni el contado antes de los X días
+     *   (`TQB/CC-2026-043`).
+     */
+    public function test_reconteoSinHojasEntranLasDiferenciasRecientes(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5),
+            ...$this->producto('Lima', 5), ...$this->producto('Mango', 5),
+            ...$this->contadaCon([[':p4', -1, 'NOW() - INTERVAL 3 DAY'], [':p5', -4, 'NOW() - INTERVAL 10 DAY']]),
+            ...$this->contadaCon([[':p1', -2, 'NOW() - INTERVAL 2 HOUR'], [':p2', 1.5, 'NOW() - INTERVAL 1 HOUR'],
+                [':p3', 0, 'NOW() - INTERVAL 1 HOUR'], [':p4', 0, 'NOW() - INTERVAL 1 DAY']])];
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'diferencias', 'dias' => '7', 'productos' => '30'],
+            $preparacion, true, [], $this->consultasDelReconteo([':p1', ':p2']));
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('En creación', $peticion['consultas']['estado']);
+        self::assertSame('Reconteo', $peticion['consultas']['tipo']);
+        self::assertSame($this->idsDe($peticion, [':p2', ':p1']), $peticion['consultas']['productos']);
+        self::assertSame('Faltan 2, hoja nº ' . $peticion['ids'][':h2'], $peticion['consultas']['porQue:p1']);
+        self::assertSame('Sobran 1,5, hoja nº ' . $peticion['ids'][':h2'], $peticion['consultas']['porQue:p2']);
+    }
+
+    /** @comportamiento Sin hojas marcadas, entran como mucho los N productos pedidos, los más recientes (`TQB/CC-2026-043`). */
+    public function test_reconteoSinHojasHastaNProductos(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5),
+            ...$this->contadaCon([[':p1', -1, 'NOW() - INTERVAL 3 MINUTE'], [':p2', -1, 'NOW() - INTERVAL 1 MINUTE'], [':p3', -1, 'NOW() - INTERVAL 2 MINUTE']])];
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'diferencias', 'dias' => '7', 'productos' => '2'],
+            $preparacion, true, [], $this->consultasDelReconteo());
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame($this->idsDe($peticion, [':p2', ':p3']), $peticion['consultas']['productos']);
+    }
+
+    /**
+     * @comportamiento Con hojas marcadas, «solo las diferencias» crea una hoja con sus productos que no coinciden,
+     *   cada uno una vez y sin el límite de productos (`TQB/CC-2026-043`).
+     */
+    public function test_reconteoDeLasDiferenciasDeLasHojasMarcadas(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5),
+            ...$this->contadaCon([[':p1', -2, 'NOW() - INTERVAL 40 DAY'], [':p2', 0, 'NOW() - INTERVAL 40 DAY']]),
+            ...$this->contadaCon([[':p1', -1, 'NOW() - INTERVAL 30 DAY'], [':p3', 3, 'NOW() - INTERVAL 30 DAY']])];
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'diferencias', 'hojas' => ':h1,:h2', 'dias' => '7', 'productos' => '1'],
+            $preparacion, true, [], $this->consultasDelReconteo([':p1', ':p3']));
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Reconteo', $peticion['consultas']['tipo']);
+        $productos = explode(',', (string) $peticion['consultas']['productos']);
+        sort($productos);
+        $esperados = [$peticion['ids'][':p1'], $peticion['ids'][':p3']];
+        sort($esperados);
+        self::assertSame($esperados, $productos);
+        self::assertSame('Sobran 3, hoja nº ' . $peticion['ids'][':h2'], $peticion['consultas']['porQue:p3']);
+    }
+
+    /**
+     * @comportamiento Con hojas marcadas, «las hojas enteras» crea una hoja con todos sus productos, contados o no,
+     *   cada uno una vez, con «Reconteo completo» y su hoja en el porqué (`TQB/CC-2026-043`).
+     */
+    public function test_reconteoCompletoDeLasHojasMarcadas(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5), ...$this->producto('Lima', 5),
+            ...$this->contadaCon([[':p1', -2, 'NOW()'], [':p2', 0, 'NOW()'], [':p4', null, '']]),
+            ...$this->contadaCon([[':p2', 0, 'NOW()'], [':p3', 0, 'NOW()']])];
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'completo', 'hojas' => ':h1,:h2'],
+            $preparacion, true, [], $this->consultasDelReconteo([':p1', ':p3']));
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        $productos = explode(',', (string) $peticion['consultas']['productos']);
+        sort($productos);
+        $esperados = array_map(fn ($p) => $peticion['ids'][$p], [':p1', ':p2', ':p3', ':p4']);
+        sort($esperados);
+        self::assertSame($esperados, $productos);
+        self::assertSame('Reconteo completo, hoja nº ' . $peticion['ids'][':h1'], $peticion['consultas']['porQue:p1']);
+        self::assertSame('Reconteo completo, hoja nº ' . $peticion['ids'][':h2'], $peticion['consultas']['porQue:p3']);
+    }
+
+    /**
+     * @comportamiento El reconteo no crea nada con una hoja marcada que no está contada, sin nada que recontar, con
+     *   días o productos fuera de rango, con un modo que no existe o sin el permiso Crear (`TQB/CC-2026-043`).
+     */
+    public function test_reconteoRechazado(): void
+    {
+        $producto = $this->producto('Kiwi', 5);
+        $casos = [
+            'una hoja en conteo' => [['modo' => 'completo', 'hojas' => ':h1,:h2'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']]), ...$this->hoja('En conteo', [':p1'])]],
+            'todo coincide' => [['modo' => 'diferencias', 'hojas' => ':h1'], [...$producto, ...$this->contadaCon([[':p1', 0, 'NOW()']])]],
+            '0 días' => [['modo' => 'diferencias', 'dias' => '0', 'productos' => '30'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']])]],
+            '91 días' => [['modo' => 'diferencias', 'dias' => '91', 'productos' => '30'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']])]],
+            '201 productos' => [['modo' => 'diferencias', 'dias' => '7', 'productos' => '201'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']])]],
+            'sin modo' => [['modo' => 'otro', 'hojas' => ':h1'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']])]],
+            'sin permiso Crear' => [['modo' => 'diferencias', 'dias' => '7', 'productos' => '30'], [...$producto, ...$this->contadaCon([[':p1', -1, 'NOW()']]), $this->quitarPermiso('Crear')]],
+        ];
+        foreach ($casos as $nombre => [$formulario, $preparacion]) {
+            $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo'] + $formulario, $preparacion, true, [],
+                ['hojas' => 'SELECT COUNT(*) FROM stocksRegularizaciont', 'reconteos' => "SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'Reconteo'"]);
+            self::assertFalse($peticion['respuesta']['ok'] ?? null, $nombre);
+            self::assertNotSame('', (string) ($peticion['respuesta']['motivo'] ?? ''), $nombre);
+            self::assertSame('0', $peticion['consultas']['reconteos'], $nombre);
+        }
+    }
+
+    /**
+     * @comportamiento La lista de hojas ofrece «Reconteo» con los días y productos de la configuración, solo con el
+     *   permiso Crear (`TQB/CC-2026-043`).
+     */
+    public function test_laListaOfreceElReconteoConLaConfiguracion(): void
+    {
+        $con = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'])]);
+        $sin = $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), $this->quitarPermiso('Crear')]);
+
+        self::assertStringContainsString('onclick="reconteoHojasConteo()"', $con);
+        self::assertMatchesRegularExpression('/reconteoHojaConteo = \{dias: 7, productos: 30\}/', $con);
+        self::assertStringNotContainsString('reconteoHojasConteo()', $sin);
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";
@@ -1732,7 +1892,8 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
 
     /**
      * El guion común: la sesión, la conexión en una transacción, los permisos del módulo dados y la
-     * preparación con sus identificadores. `:pN` es el último producto; `:h`, la última hoja; `:l1`, `:l2`…
+     * preparación con sus identificadores. `:pN` es el último producto; `:h`, la última hoja, y `:h1`, `:h2`…
+     * cada hoja en orden; `:l1`, `:l2`…
      * los productos de la hoja, en orden.
      */
     private function guion(array $preparacion, bool $conSesion, array $seleccion, array $consultas): string
@@ -1751,10 +1912,10 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
             . ' ModeloP::usarConexion($BDTpv);'
             . ($conSesion ? ' new ClasePermisos($Usuario, $BDTpv);' : '')
             . ' $BDTpv->query("UPDATE permisos SET permiso = 1 WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_producto\'");'
-            . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"]; $productos = 0; $lineas = 0;'
+            . ' $ids = [":usuario" => "' . $this->idUsuario . '", ":tienda" => "' . $this->idTienda . '"]; $productos = 0; $lineas = 0; $hojas = 0;'
             . ' foreach (' . var_export($preparacion, true) . ' as $sql) { $BDTpv->query(strtr($sql, $ids));'
             . ' if (str_starts_with($sql, "INSERT INTO articulos ")) { $ids[":p" . ++$productos] = $ids[":pN"] = (string) $BDTpv->insert_id; }'
-            . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizaciont ")) { $ids[":h"] = (string) $BDTpv->insert_id; }'
+            . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizaciont ")) { $ids[":h" . ++$hojas] = $ids[":h"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO familias ")) { $ids[":f"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO proveedores ")) { $ids[":v"] = (string) $BDTpv->insert_id; }'
             . ' if (str_starts_with($sql, "INSERT INTO stocksRegularizacion ")) { $ids[":l" . ++$lineas] = (string) $BDTpv->insert_id; } }'

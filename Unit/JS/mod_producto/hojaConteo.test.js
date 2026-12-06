@@ -413,13 +413,17 @@ describe('la casilla «Ver conteos» del mayor', () => {
  * La lista de hojas de prueba: `marcadas` son los valores de las casillas marcadas, como los da `leerChecked`
  * de `controllers/global.js`; la página apunta adónde se va y las peticiones que se mandan.
  */
-function listaDePrueba({ marcadas = [], confirmar = true } = {}) {
-  const lista = { peticiones: [], destino: '' };
-  const $ = () => new Proxy({}, { get: () => () => undefined });
+function listaDePrueba({ marcadas = [], confirmar = true, valores = {} } = {}) {
+  const lista = { peticiones: [], destino: '', ventana: null };
+  // `valores` da lo que devuelve `.val()` de cada selector, como las cajas de la ventana del reconteo
+  const $ = (selector) => new Proxy({}, { get: (_, metodo) => () => (metodo === 'val' ? valores[selector] : undefined) });
   $.ajax = (opciones) => { lista.peticiones.push(opciones); };
   lista.contexto = cargarScriptGlobal(FUNCIONES, {
     $, jQuery: $, alert: jest.fn(), confirm: jest.fn(() => confirmar), console: { log() {} },
     leerChecked: (clase) => (clase === 'check_hoja' ? marcadas.map((value) => ({ value })) : []),
+    abrirModal: (titulo, contenido) => { lista.ventana = { titulo, contenido }; },
+    cerrarPopUp: jest.fn(),
+    reconteoHojaConteo: { dias: 7, productos: 30 },
     location: { reload: jest.fn() },
     window: { location: { set href(destino) { lista.destino = destino; }, get href() { return lista.destino; } } },
   });
@@ -465,6 +469,42 @@ describe('las opciones generales de la lista de hojas', () => {
     expect(cancelada.peticiones).toHaveLength(0);
     expect(ninguna.peticiones).toHaveLength(0);
     expect(ninguna.contexto.alert).toHaveBeenCalled();
+  });
+
+  /**
+   * @comportamiento «Reconteo» abre una ventana: sin hojas marcadas, con los días y productos de la configuración;
+   *   con hojas marcadas, para elegir entre sus diferencias y las hojas enteras (`TQB/CC-2026-043`).
+   */
+  test('la ventana del reconteo según lo marcado', () => {
+    const sinMarcar = listaDePrueba();
+    const marcadas = listaDePrueba({ marcadas: ['7', '8'] });
+
+    sinMarcar.contexto.reconteoHojasConteo();
+    marcadas.contexto.reconteoHojasConteo();
+
+    expect(sinMarcar.ventana.titulo).toBe('Reconteo');
+    expect(sinMarcar.ventana.contenido).toMatch(/id="diasReconteo"[^>]*min="1" max="90" value="7"/);
+    expect(sinMarcar.ventana.contenido).toMatch(/id="productosReconteo"[^>]*min="1" max="200" value="30"/);
+    expect(sinMarcar.ventana.contenido).toContain("enviarReconteoHojasConteo('')");
+    expect(marcadas.ventana.contenido).toContain('Solo las diferencias de las hojas marcadas');
+    expect(marcadas.ventana.contenido).toContain('Las hojas enteras');
+    expect(marcadas.ventana.contenido).toContain("enviarReconteoHojasConteo('7,8')");
+    expect(sinMarcar.peticiones).toHaveLength(0);
+    expect(marcadas.peticiones).toHaveLength(0);
+  });
+
+  /** @comportamiento Aceptar la ventana manda el reconteo y abre la hoja creada para editar (`TQB/CC-2026-043`). */
+  test('aceptar el reconteo', () => {
+    const sinMarcar = listaDePrueba({ valores: { '#diasReconteo': '14', '#productosReconteo': '20' } });
+    const marcadas = listaDePrueba({ valores: { 'input[name="modoReconteo"]:checked': 'completo' } });
+
+    sinMarcar.contexto.enviarReconteoHojasConteo('');
+    sinMarcar.responder({ ok: true, id: 44 });
+    marcadas.contexto.enviarReconteoHojasConteo('7,8');
+
+    expect(sinMarcar.peticiones[0].data).toEqual({ pulsado: 'reconteoHojaConteo', hojas: '', modo: 'diferencias', dias: '14', productos: '20' });
+    expect(sinMarcar.destino).toBe('hojaConteo.php?id=44&accion=editar');
+    expect(marcadas.peticiones[0].data).toEqual({ pulsado: 'reconteoHojaConteo', hojas: '7,8', modo: 'completo' });
   });
 
   /** @comportamiento Una hoja nueva se abre para editar. */

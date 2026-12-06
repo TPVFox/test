@@ -61,7 +61,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
     public function test_sinNadaGuardadoRigenLosValoresPorDefecto(): void
     {
         self::assertSame(
-            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1],
+            ['consumo_interno' => 0, 'reserva_conteo_minutos' => 10, 'imagenes_url' => '', 'imagenes_token' => '', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1, 'reconteo_dias' => 7, 'reconteo_productos' => 30],
             $this->hojas->configuracionConteo()
         );
         self::assertStringNotContainsString('token', (string) file_get_contents(RUTA_TPVFOX . '/modulos/mod_producto/parametros.xml'));
@@ -76,7 +76,7 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
 
         self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
         self::assertSame(
-            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1],
+            ['consumo_interno' => $cliente, 'reserva_conteo_minutos' => 30, 'imagenes_url' => 'https://web.ejemplo/index.php', 'imagenes_token' => 'token-de-prueba', 'max_aplicados_abiertos' => 1, 'que_paso' => [], 'preguntar_ceros_pedido' => 1, 'reconteo_dias' => 7, 'reconteo_productos' => 30],
             (new \ClaseHojasConteo())->configuracionConteo()
         );
         $filas = (int) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE idusuario = 0 AND nombre_modulo = 'mod_producto_conteo'")->fetch_row()[0];
@@ -131,6 +131,40 @@ final class ConfiguracionConteoIntegracionTest extends CasoIntegracion
         $this->hojas->guardarConfiguracionConteo($this->datos(['max_aplicados_abiertos' => '3']));
         $this->hojas->guardarConfiguracionConteo($this->datos());
         self::assertSame(3, $this->hojas->configuracionConteo()['max_aplicados_abiertos']);
+    }
+
+    /**
+     * @comportamiento Los días y los productos del reconteo valen 7 y 30 sin nada guardado y en una configuración guardada
+     *   antes de los parámetros; se guardan y se leen, y si el formulario no los trae se conserva lo guardado (`TQB/CC-2026-043`).
+     */
+    public function test_losParametrosDelReconteoSeGuardanYSeLeen(): void
+    {
+        self::assertSame(7, $this->hojas->configuracionConteo()['reconteo_dias']);
+        self::assertSame(30, $this->hojas->configuracionConteo()['reconteo_productos']);
+
+        foreach ([['1', '1'], ['90', '200'], ['14', '50']] as [$dias, $productos]) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos(['reconteo_dias' => $dias, 'reconteo_productos' => $productos]));
+
+            self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+            self::assertSame((int) $dias, $this->hojas->configuracionConteo()['reconteo_dias']);
+            self::assertSame((int) $productos, $this->hojas->configuracionConteo()['reconteo_productos']);
+        }
+        $this->hojas->guardarConfiguracionConteo($this->datos());
+        self::assertSame(14, $this->hojas->configuracionConteo()['reconteo_dias']);
+        self::assertSame(50, $this->hojas->configuracionConteo()['reconteo_productos']);
+        self::assertSame(14, $this->hojas->configuracionParaPantalla()['reconteo_dias']);
+        self::assertSame(50, $this->hojas->configuracionParaPantalla()['reconteo_productos']);
+    }
+
+    /** @comportamiento Unos días o unos productos del reconteo fuera de rango no guardan nada (`TQB/CC-2026-043`). */
+    public function test_unParametroDelReconteoFueraDeRangoNoGuardaNada(): void
+    {
+        foreach ([['reconteo_dias' => '0'], ['reconteo_dias' => '91'], ['reconteo_dias' => 'siete'], ['reconteo_productos' => '0'], ['reconteo_productos' => '201']] as $malo) {
+            $respuesta = $this->hojas->guardarConfiguracionConteo($this->datos($malo + ['reserva_conteo_minutos' => '99']));
+
+            self::assertFalse($respuesta['ok'] ?? true, json_encode($malo));
+            self::assertSame(10, $this->hojas->configuracionConteo()['reserva_conteo_minutos'], json_encode($malo));
+        }
     }
 
     /** @comportamiento La pregunta de los productos de peso a 0 vale «sí» sin nada guardado y en una configuración guardada antes del parámetro (`TQB/CC-2026-038`). */
