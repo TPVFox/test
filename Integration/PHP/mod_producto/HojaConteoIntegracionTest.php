@@ -2052,6 +2052,59 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * TQB/CC-2026-047.
+     *
+     * @comportamiento Volver a aplicar un conteo cuyo aplicado anulado tiene incidencia sigue en esa incidencia, esté abierta
+     *   (lo anuló la tarea) o resuelta (lo anuló una persona): no abre otra; la deja «Abierta», con un paso que lleva el
+     *   aplicado nuevo como documento, y su responsable pasa a ser quien aplica.
+     */
+    public function test_volverAAplicarSigueEnLaIncidenciaDelAplicadoAnulado(): void
+    {
+        foreach (['anulado por la tarea' => 'Abierta', 'anulado a mano' => 'Resuelta'] as $caso => $estado) {
+            $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'], [
+                ...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+                "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900071, '{$estado}', NULL, :usuario, NOW() - INTERVAL 40 DAY, 'mod_producto', NOW())",
+                "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, mensaje, datos, estado) VALUES (900071, NOW() - INTERVAL 40 DAY, :usuario, 'mod_producto', 'Averiguar la diferencia', '{}', '{$estado}')",
+                $this->aplicadoDelConteo('Anulado'),
+                'UPDATE stocksRegularizacion SET idIncidencia = 900071 WHERE idConteo = :l1',
+            ], true, [], [
+                'incidencias' => "SELECT COUNT(*) FROM modulo_incidencia WHERE mensaje LIKE 'Averiguar la diferencia de Kiwi%'",
+                'nuevo' => "SELECT CONCAT(id, '|', IFNULL(idIncidencia, '-')) FROM stocksRegularizacion WHERE idConteo = :l1 AND estado = 'Activo'",
+                'cabecera' => "SELECT CONCAT(estado, '|', IFNULL(id_responsable, '-')) FROM modulo_incidenciat WHERE id = 900071",
+                'paso' => "SELECT CONCAT(mensaje, '|', IFNULL(vista, '-'), '|', IFNULL(id_documento, '-')) FROM modulo_incidencia WHERE num_incidencia = 900071 ORDER BY id DESC LIMIT 1",
+                'quien' => 'SELECT :usuario',
+                'hoja' => 'SELECT :h',
+            ]);
+
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $caso . ': ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame('0', $peticion['consultas']['incidencias'], $caso . ': no se abre otra');
+            [$nuevo, $suIncidencia] = explode('|', (string) $peticion['consultas']['nuevo']);
+            self::assertSame('900071', $suIncidencia, $caso);
+            self::assertSame('Abierta|' . $peticion['consultas']['quien'], $peticion['consultas']['cabecera'], $caso);
+            self::assertSame('Se volvió a aplicar el conteo de la hoja nº ' . $peticion['consultas']['hoja'] . ': aplicado nº ' . $nuevo . ' (-2)|aplicado|' . $nuevo,
+                $peticion['consultas']['paso'], $caso);
+        }
+    }
+
+    /**
+     * TQB/CC-2026-047.
+     *
+     * @comportamiento Con un aplicado anulado sin incidencia (de antes de las incidencias), volver a aplicar abre una nueva.
+     */
+    public function test_volverAAplicarSinIncidenciaAnteriorAbreUnaNueva(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarConteoHoja', 'idLinea' => ':l1', 'origen' => 'Directo'], [
+            ...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado']]),
+            $this->aplicadoDelConteo('Anulado'),
+        ], true, [], [
+            'nueva' => "SELECT COUNT(*) FROM stocksRegularizacion r JOIN modulo_incidenciat t ON t.id = r.idIncidencia WHERE r.idConteo = :l1 AND r.estado = 'Activo' AND t.estado = 'Abierta'",
+        ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('1', $peticion['consultas']['nueva']);
+    }
+
+    /**
      * @comportamiento En la hoja contada, un producto con su aplicado anulado enlaza al aplicado anulado y vuelve a
      *   ofrecer «Aplicar» y «Aplicar la hoja»; con su aplicado documentado, solo el enlace (`TQB/CC-2026-045`).
      */

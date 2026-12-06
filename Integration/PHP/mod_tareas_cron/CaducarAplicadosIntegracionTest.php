@@ -125,7 +125,7 @@ final class CaducarAplicadosIntegracionTest extends CasoIntegracion
      *
      * @return array{producto:int, hoja:int, aplicado:int, incidencia:int}
      */
-    private function aplicado(string $nombre, string $estado, int $diasIncidencia, bool $enTemporal = false): array
+    private function aplicado(string $nombre, string $estado, int $diasIncidencia, bool $enTemporal = false, ?int $diasAplicado = null): array
     {
         $this->db->query("INSERT INTO articulos (articulo_name, estado, fecha_creado, ultimoCoste, iva, beneficio, tipo) VALUES ('{$nombre}', 'Activo', '2026-01-01', 1, 21, 0, 'unidad')");
         $producto = (int) $this->db->insert_id;
@@ -145,10 +145,31 @@ final class CaducarAplicadosIntegracionTest extends CasoIntegracion
             $tipo = "'V'";
         }
         $anulado = $estado === 'Anulado' ? -2 : 0;
+        // Sin $diasAplicado, el aplicado nace con su incidencia; con él, es uno vuelto a aplicar (TQB/CC-2026-047)
+        $diasDelAplicado = $diasAplicado ?? $diasIncidencia;
         $this->db->query("INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, anulado, idUsuario, estado, origen, idConteo, idIncidencia, idTemporal, tipoTemporal)"
-            . " VALUES ({$producto}, {$this->tienda}, NOW() - INTERVAL {$diasIncidencia} DAY, 5, -2, 3, {$anulado}, {$this->aplicador}, '{$estado}', 'Directo', {$conteo}, {$incidencia}, {$temporal}, {$tipo})");
+            . " VALUES ({$producto}, {$this->tienda}, NOW() - INTERVAL {$diasDelAplicado} DAY, 5, -2, 3, {$anulado}, {$this->aplicador}, '{$estado}', 'Directo', {$conteo}, {$incidencia}, {$temporal}, {$tipo})");
 
         return ['producto' => $producto, 'hoja' => $hoja, 'aplicado' => (int) $this->db->insert_id, 'incidencia' => $incidencia];
+    }
+
+    /**
+     * TQB/CC-2026-047.
+     *
+     * @comportamiento El plazo cuenta desde que se aplicó: un aplicado vuelto a aplicar hace 2 días sobre una incidencia de
+     *   40 días no caduca; uno de 30 días con su incidencia de 40, sí.
+     */
+    public function test_elPlazoCuentaDesdeQueSeAplico(): void
+    {
+        $reciente = $this->aplicado('Kiwi', 'Activo', 40, false, 2);
+        $viejo = $this->aplicado('Pera', 'Activo', 40, false, 30);
+
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+
+        $this->ejecutar($tarea);
+
+        self::assertSame('Activo', $this->estadoYAnulado($reciente['aplicado'])[0]);
+        self::assertSame('Anulado', $this->estadoYAnulado($viejo['aplicado'])[0]);
     }
 
     /** Una tarea «Caducar aplicados» activa, con sus valores, activada por quien activa. */
