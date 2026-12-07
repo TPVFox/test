@@ -215,6 +215,28 @@ final class FuncionesComprasTest extends TestCase
     }
 
     /**
+     * @comportamiento En el albarán, la línea cuyo coste ya no es el que traía del proveedor (`CosteAnt`) se pinta
+     *   marcada, también tachada; con el mismo coste o sin `CosteAnt`, sin marca; en el pedido y la factura, nunca
+     *   (TQC/CC-2026-016).
+     */
+    public function test_laLineaDelAlbaranCuyoCosteCambiaSeMarca(): void
+    {
+        $cambiado = \htmlLineaProducto($this->linea(['CosteAnt' => '1.2']), 'albaran');
+        $tachado = \htmlLineaProducto($this->linea(['CosteAnt' => '1.2', 'estado' => 'Eliminado']), 'albaran');
+        $igual = \htmlLineaProducto($this->linea(['CosteAnt' => '1.5000']), 'albaran');
+        $sin = \htmlLineaProducto($this->linea(), 'albaran');
+
+        self::assertStringContainsString('<tr id="Row3"  class="warning" >', $cambiado['html']);
+        self::assertStringContainsString('<tr id="Row3"  class="tachado warning" >', $tachado['html']);
+        self::assertStringContainsString('<tr id="Row3" >', $igual['html']);
+        self::assertStringContainsString('<tr id="Row3" >', $sin['html']);
+        foreach (['pedido', 'factura'] as $dedonde) {
+            $otro = \htmlLineaProducto($this->linea(['CosteAnt' => '1.2']), $dedonde);
+            self::assertStringNotContainsString('warning', $otro['html'], $dedonde);
+        }
+    }
+
+    /**
      * @codigo-afectado modulos/mod_compras/funciones.php:229-233
      *
      * @group defecto

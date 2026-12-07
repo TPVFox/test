@@ -433,6 +433,21 @@ describe('las acciones del teclado', () => {
     expect(igual.enfocada).toBe('#Codbarras');
   });
 
+  /** @comportamiento En el albarán, cambiar el coste de una línea la marca; volver al coste con que entró la desmarca, y el coste anterior es siempre el primero (TQC/CC-2026-016). */
+  test('la línea cuyo coste cambia se marca', () => {
+    const pagina = paginaDePrueba({ productos: [linea()] });
+
+    pagina.contexto.controladorAcciones(caja({ id_input: 'ultimo_coste_1', valor: '1.8' }), 'buscarUltimoCoste');
+    const marcada = pagina.clases['#Row1'];
+    pagina.contexto.controladorAcciones(caja({ id_input: 'ultimo_coste_1', valor: '2' }), 'buscarUltimoCoste');
+    const otraVez = [pagina.clases['#Row1'], pagina.contexto.productos[0].CosteAnt];
+    pagina.contexto.controladorAcciones(caja({ id_input: 'ultimo_coste_1', valor: '1.5' }), 'buscarUltimoCoste');
+
+    expect(marcada).toBe('warning');
+    expect(otraVez).toEqual(['warning', '1.5']);
+    expect([pagina.clases['#Row1'], pagina.contexto.productos[0].CosteAnt]).toEqual(['', '1.5']);
+  });
+
   /**
    * @codigo-afectado modulos/mod_compras/js/AccionesDirectas.js:27-29
    *
