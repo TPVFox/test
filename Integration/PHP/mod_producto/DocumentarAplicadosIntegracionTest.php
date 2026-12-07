@@ -622,7 +622,7 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         $normal = $this->siembra->cliente('Consumo interno');
         $this->db->query("UPDATE clientes SET estado = 'Activo' WHERE idClientes = {$normal}");
         $fichero = sys_get_temp_dir() . '/parametros-consumo-' . bin2hex(random_bytes(3)) . '.xml';
-        file_put_contents($fichero, "<parametros><configuracion><consumo_interno>{$normal}</consumo_interno></configuracion></parametros>");
+        file_put_contents($fichero, "<parametros><conteo><consumo_interno>{$normal}</consumo_interno></conteo></parametros>");
         $this->hojas->ficheroParametros = $fichero;
         $id = $this->aplicado(-2.0);
 
