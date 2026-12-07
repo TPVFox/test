@@ -90,6 +90,27 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         return $errores;
     }
 
+    /**
+     * TQB/CC-2026-050.
+     *
+     * @comportamiento Documentar deja en la incidencia del aplicado el paso del temporal, con su número, de compras, y lo
+     *   que pasó, firmado por quien documenta; no cambia su estado ni su responsable.
+     */
+    public function test_documentarLoAnotaEnLaIncidenciaDelAplicado(): void
+    {
+        $id = $this->aplicado(-2.0);
+        $numero = (int) $this->fila($id)['idIncidencia'];
+        $this->db->query("UPDATE modulo_incidenciat SET estado = 'En espera' WHERE id = {$numero}");
+
+        $respuesta = $this->hojas->documentar([$id], 'proveedor', $this->especial, 'Se rompió en cámara', $this->usuario, $this->tienda);
+
+        self::assertTrue($respuesta['ok'] ?? false, json_encode($respuesta));
+        $temporal = (int) $this->fila($id)['idTemporal'];
+        $paso = $this->db->query("SELECT mensaje, id_usuario FROM modulo_incidencia WHERE num_incidencia = {$numero} ORDER BY id DESC LIMIT 1")->fetch_row();
+        self::assertSame(['Preparado el albarán temporal nº ' . $temporal . ' de compras, sin guardar: «Se rompió en cámara». El aplicado sigue abierto hasta que se guarde el albarán.', (string) $this->usuario], $paso);
+        self::assertSame(['En espera', (string) $this->usuario], $this->db->query("SELECT estado, id_responsable FROM modulo_incidenciat WHERE id = {$numero}")->fetch_row());
+    }
+
     /** @comportamiento Documentar lleva una línea al temporal del Especial, con el signo, el coste anterior al conteo y la fecha del conteo; el stock no cambia. */
     public function test_documentarLlevaLaLineaAlTemporalSinMoverElStock(): void
     {

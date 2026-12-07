@@ -105,6 +105,84 @@ final class CaducarAplicadosIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('aplicado nº ' . $enTemporal['aplicado'], $entradas);
     }
 
+    /**
+     * TQB/CC-2026-050.
+     *
+     * @comportamiento Un aplicado cuyo temporal se borró, o al que le quitaron la línea, recibe el paso «ya no lo tiene» y
+     *   deja de apuntar al temporal; dentro del plazo sigue abierto.
+     */
+    public function test_elTemporalBorradoOSinLaLineaLoAnotaYLoSuelta(): void
+    {
+        $borrado = $this->aplicado('Kiwi', 'Activo', 5, true);
+        $sinLinea = $this->aplicado('Pera', 'Activo', 5, true);
+        $temporalBorrado = $this->temporalDe($borrado['aplicado']);
+        $temporalSinLinea = $this->temporalDe($sinLinea['aplicado']);
+        $this->db->query("DELETE FROM albcliltemporales WHERE id = {$temporalBorrado}");
+        $this->db->query("UPDATE albcliltemporales SET Productos = REPLACE(Productos, '\"estadoLinea\":\"Activo\"', '\"estadoLinea\":\"Eliminado\"') WHERE id = {$temporalSinLinea}");
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+
+        $this->ejecutar($tarea);
+
+        foreach ([[$borrado, $temporalBorrado], [$sinLinea, $temporalSinLinea]] as [$caso, $temporal]) {
+            self::assertSame('Activo', $this->estadoYAnulado($caso['aplicado'])[0]);
+            self::assertSame(0, $this->temporalDe($caso['aplicado']));
+            self::assertSame([['El albarán temporal nº ' . $temporal . ' ya no lo tiene: el aplicado vuelve a estar sin explicar.', (string) $this->activador]],
+                $this->pasosDe($caso['incidencia'], 'El albarán temporal nº%'));
+            self::assertSame('Abierta', $this->db->query('SELECT estado FROM modulo_incidenciat WHERE id = ' . $caso['incidencia'])->fetch_row()[0]);
+        }
+    }
+
+    /**
+     * TQB/CC-2026-050.
+     *
+     * @comportamiento Con su temporal borrado y pasado el plazo, en la misma ejecución recibe el paso del temporal y caduca.
+     */
+    public function test_elTemporalBorradoYPasadoElPlazoCaducaEnLaMismaEjecucion(): void
+    {
+        $caso = $this->aplicado('Kiwi', 'Activo', 30, true);
+        $this->db->query('DELETE FROM albcliltemporales WHERE id = ' . $this->temporalDe($caso['aplicado']));
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+
+        $this->ejecutar($tarea);
+
+        self::assertSame('Anulado', $this->estadoYAnulado($caso['aplicado'])[0]);
+        $pasos = array_column($this->pasosDe($caso['incidencia'], '%'), 0);
+        self::assertStringStartsWith('El albarán temporal nº', $pasos[count($pasos) - 2]);
+        self::assertStringStartsWith('Caducó a los 28 días', $pasos[count($pasos) - 1]);
+    }
+
+    /**
+     * TQB/CC-2026-050.
+     *
+     * @comportamiento Un aplicado que pasó el plazo y sigue en su temporal no se anula: su incidencia recibe una sola vez
+     *   «No se anuló: está en el albarán temporal…», aunque la tarea corra dos veces.
+     */
+    public function test_elTemporalOlvidadoLoAnotaUnaSolaVez(): void
+    {
+        $caso = $this->aplicado('Mango', 'Activo', 30, true);
+        $temporal = $this->temporalDe($caso['aplicado']);
+        $tarea = $this->tarea(['dias' => 28, 'texto' => self::TEXTO]);
+
+        $this->ejecutar($tarea);
+        $this->ejecutar($tarea);
+
+        self::assertSame('Activo', $this->estadoYAnulado($caso['aplicado'])[0]);
+        self::assertSame([['No se anuló: está en el albarán temporal nº ' . $temporal . ' de ventas, sin guardar.', (string) $this->activador]],
+            $this->pasosDe($caso['incidencia'], 'No se anuló%'));
+    }
+
+    private function temporalDe(int $aplicado): int
+    {
+        return (int) $this->db->query('SELECT idTemporal FROM stocksRegularizacion WHERE id = ' . $aplicado)->fetch_row()[0];
+    }
+
+    /** @return list<array{0:string, 1:string}> Los pasos de la incidencia cuyo mensaje cumple el patrón, en orden, con quién firma. */
+    private function pasosDe(int $incidencia, string $patron): array
+    {
+        $patron = $this->db->real_escape_string($patron);
+        return $this->db->query("SELECT mensaje, id_usuario FROM modulo_incidencia WHERE num_incidencia = {$incidencia} AND mensaje LIKE '{$patron}' ORDER BY id")->fetch_all();
+    }
+
     /** @comportamiento Sin unos días válidos la tarea queda en error y no anula nada. */
     public function test_sinDiasValidosQuedaEnErrorSinAnularNada(): void
     {
