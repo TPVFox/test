@@ -1971,6 +1971,108 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('Reconteo completo, hoja nº ' . $peticion['ids'][':h2'], $peticion['consultas']['porQue:p3']);
     }
 
+    /** La incidencia resuelta, con el número dado, de la última hoja creada en la preparación. */
+    private function conIncidenciaResuelta(int $numero): array
+    {
+        return [
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ({$numero}, 'Resuelta', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            "UPDATE stocksRegularizaciont SET idIncidencia = {$numero} WHERE id = :h",
+        ];
+    }
+
+    /** Los pasos de una incidencia que empiezan por el texto dado, con su documento, separados por «#». */
+    private function pasos(string $incidencia, string $empieza): string
+    {
+        return "SELECT GROUP_CONCAT(CONCAT(a.mensaje, '|', IFNULL(a.vista, ''), ':', IFNULL(a.id_documento, '')) ORDER BY a.id SEPARATOR '#')"
+            . " FROM modulo_incidencia a WHERE a.num_incidencia = {$incidencia} AND a.mensaje LIKE '{$empieza}%'";
+    }
+
+    /**
+     * @comportamiento Un reconteo de las diferencias de hojas marcadas deja en su incidencia un paso por hoja de origen,
+     *   con la hoja como documento; y en la de cada hoja, «Se recuenta(n) en la hoja nº N por desajustado(s): …» con sus
+     *   productos y el reconteo como documento, que sigue «Resuelta» (`TQB/CC-2026-052`).
+     */
+    public function test_elReconteoDeDesajustadosLoAnotaEnLasIncidenciasDeLasDosHojas(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5), ...$this->producto('Lima', 5),
+            ...$this->contadaCon([[':p1', -2, 'NOW() - INTERVAL 3 DAY'], [':p2', 0, 'NOW() - INTERVAL 3 DAY']]), ...$this->conIncidenciaResuelta(900521),
+            ...$this->contadaCon([[':p3', 3, 'NOW() - INTERVAL 1 DAY'], [':p4', -1, 'NOW() - INTERVAL 2 DAY']]), ...$this->conIncidenciaResuelta(900522)];
+        $reconteo = '(SELECT idIncidencia FROM stocksRegularizaciont WHERE id = (SELECT MAX(id) FROM stocksRegularizaciont))';
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'diferencias', 'hojas' => ':h1,:h2', 'dias' => '7', 'productos' => '30'],
+            $preparacion, true, [], [
+                'hoja' => 'SELECT MAX(id) FROM stocksRegularizaciont',
+                'enElReconteo' => $this->pasos($reconteo, 'Reconteo'),
+                'enLa1' => $this->pasos('900521', 'Se recuent'),
+                'enLa2' => $this->pasos('900522', 'Se recuent'),
+                'estados' => "SELECT GROUP_CONCAT(estado ORDER BY id) FROM modulo_incidenciat WHERE id IN (900521, 900522)",
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        $hoja = $peticion['consultas']['hoja'];
+        [$h1, $h2] = [$peticion['ids'][':h1'], $peticion['ids'][':h2']];
+        self::assertSame("Reconteo de productos desajustados de la hoja nº {$h1}.|hoja:{$h1}#Reconteo de productos desajustados de la hoja nº {$h2}.|hoja:{$h2}",
+            $peticion['consultas']['enElReconteo']);
+        self::assertSame("Se recuenta en la hoja nº {$hoja} por desajustado: Kiwi.|hoja:{$hoja}", $peticion['consultas']['enLa1']);
+        self::assertSame("Se recuentan en la hoja nº {$hoja} por desajustados: Higo y Lima.|hoja:{$hoja}", $peticion['consultas']['enLa2']);
+        self::assertSame('Resuelta,Resuelta', $peticion['consultas']['estados']);
+    }
+
+    /**
+     * @comportamiento Sin hojas marcadas, el reconteo enlaza cada hoja de la que viene algún producto una sola vez, y una
+     *   hoja de origen sin incidencia no lo impide (`TQB/CC-2026-052`).
+     */
+    public function test_elReconteoSinHojasEnlazaCadaHojaUnaVez(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5), ...$this->producto('Higo', 5),
+            ...$this->contadaCon([[':p1', -1, 'NOW() - INTERVAL 1 HOUR'], [':p2', 2, 'NOW() - INTERVAL 2 HOUR'], [':p3', 1, 'NOW() - INTERVAL 3 HOUR']]),
+            ...$this->conIncidenciaResuelta(900523),
+            ...$this->contadaCon([[':p3', -1, 'NOW() - INTERVAL 1 DAY']])];
+        $reconteo = '(SELECT idIncidencia FROM stocksRegularizaciont WHERE id = (SELECT MAX(id) FROM stocksRegularizaciont))';
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'diferencias', 'dias' => '7', 'productos' => '30'],
+            $preparacion, true, [], [
+                'hoja' => 'SELECT MAX(id) FROM stocksRegularizaciont',
+                'enElReconteo' => $this->pasos($reconteo, 'Reconteo'),
+                'enLa1' => $this->pasos('900523', 'Se recuent'),
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        $hoja = $peticion['consultas']['hoja'];
+        $h1 = $peticion['ids'][':h1'];
+        self::assertSame("Reconteo de productos desajustados de la hoja nº {$h1}.|hoja:{$h1}", $peticion['consultas']['enElReconteo'],
+            'La hoja nº 2 no aporta: Higo se recuenta por su último conteo, el de la nº 1');
+        self::assertSame("Se recuentan en la hoja nº {$hoja} por desajustados: Kiwi, Pera y Higo.|hoja:{$hoja}", $peticion['consultas']['enLa1']);
+    }
+
+    /**
+     * @comportamiento Un reconteo de las hojas enteras deja «Reconteo completo de la hoja nº N.» en su incidencia y
+     *   «Se recuenta entera en la hoja nº M.» en la de cada hoja, sin productos; una hoja sin incidencia solo se enlaza
+     *   (`TQB/CC-2026-052`).
+     */
+    public function test_elReconteoCompletoLoAnotaSinProductos(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 5),
+            ...$this->contadaCon([[':p1', -2, 'NOW()']]), ...$this->conIncidenciaResuelta(900524),
+            ...$this->contadaCon([[':p2', 0, 'NOW()']])];
+        $reconteo = '(SELECT idIncidencia FROM stocksRegularizaciont WHERE id = (SELECT MAX(id) FROM stocksRegularizaciont))';
+
+        $peticion = $this->ejecutar(['pulsado' => 'reconteoHojaConteo', 'modo' => 'completo', 'hojas' => ':h1,:h2'],
+            $preparacion, true, [], [
+                'hoja' => 'SELECT MAX(id) FROM stocksRegularizaciont',
+                'enElReconteo' => $this->pasos($reconteo, 'Reconteo'),
+                'enLa1' => $this->pasos('900524', 'Se recuent'),
+                'estado' => 'SELECT estado FROM modulo_incidenciat WHERE id = 900524',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        $hoja = $peticion['consultas']['hoja'];
+        [$h1, $h2] = [$peticion['ids'][':h1'], $peticion['ids'][':h2']];
+        self::assertSame("Reconteo completo de la hoja nº {$h1}.|hoja:{$h1}#Reconteo completo de la hoja nº {$h2}.|hoja:{$h2}", $peticion['consultas']['enElReconteo']);
+        self::assertSame("Se recuenta entera en la hoja nº {$hoja}.|hoja:{$hoja}", $peticion['consultas']['enLa1']);
+        self::assertSame('Resuelta', $peticion['consultas']['estado']);
+    }
+
     /**
      * @comportamiento El reconteo no crea nada con una hoja marcada que no está contada, sin nada que recontar, con
      *   días o productos fuera de rango, con un modo que no existe o sin el permiso Crear (`TQB/CC-2026-043`).
