@@ -456,6 +456,19 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
     expect(pagina.ordenes().length).toBe(antes);
   });
 
+  /** @comportamiento Sin tarjeta —no quedan productos o se preparan las imágenes—, un gesto largo a la izquierda no saca la pantalla ni deja plazos (`TQB/CC-2026-054`). */
+  test('sin tarjeta un gesto a la izquierda no hace nada', () => {
+    const pagina = tarjetaDePrueba();
+    pagina.contexto.siguienteConteoMovil(5);
+    pagina.responder({ ok: true, linea: null });
+
+    arrastrar(pagina, -120);
+
+    expect(pagina.transformacion()).not.toContain('110%');
+    expect(pagina.plazos.filter((p) => p.ms === 200 || p.ms === 10000)).toHaveLength(0);
+    expect(pagina.ordenes()).toEqual(['siguienteConteoMovil']);
+  });
+
   /** @comportamiento Un gesto largo a la izquierda saca la tarjeta; tras la salida se salta, y la nueva entra por el lado contrario. */
   test('un gesto largo a la izquierda saca la tarjeta, salta y la nueva entra por el otro lado', () => {
     const pagina = tarjetaDePrueba();
