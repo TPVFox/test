@@ -233,4 +233,20 @@ final class ExportarPosstockTest extends TestCase
         self::assertCount(32, columnasCsvPosstock());
         self::assertSame(columnasCsvPosstock(), columnasCsvPosstock(array_keys(gruposCsvPosstock())));
     }
+
+    /**
+     * @comportamiento Las filas del CSV y del PDF se ordenan como la tabla: por su clave de orden y, con la misma
+     *   clave, por el producto; una fila sin clave va al final (`TQT/CC-2026-012`).
+     */
+    public function test_lasFilasSeOrdenanComoLaTabla(): void
+    {
+        $filas = [
+            ['idArticulo' => 9, 'orden_clave' => '1'],
+            ['idArticulo' => 5],
+            ['idArticulo' => 8, 'orden_clave' => '0'],
+            ['idArticulo' => 3, 'orden_clave' => '1'],
+        ];
+
+        self::assertSame([8, 3, 9, 5], array_column(ordenarFilasPosstock($filas), 'idArticulo'));
+    }
 }

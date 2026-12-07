@@ -344,6 +344,25 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento El CSV lleva las filas en el orden de la tabla: dos críticas del punto de pedido, por días
+     *   de stock, de menos a más, aunque el motor las evalúe al revés (`TQT/CC-2026-012`).
+     */
+    public function test_elCsvVaEnElOrdenDeLaTabla(): void
+    {
+        $preparacion = '$ids[":a1"] = $siembra->articulo("Zz Con algo"); $siembra->existenciaRegistrada($ids[":a1"], 3);'
+            . ' $ids[":a2"] = $siembra->articulo("Zz Sin nada"); $siembra->existenciaRegistrada($ids[":a2"], 0);'
+            . ' foreach ([":a1", ":a2"] as $a) { for ($dia = 1; $dia <= 30; $dia++) { $siembra->ventaTicket($ids[$a], 2, date("Y-m-d", strtotime("-$dia days"))); } }';
+
+        $csv = $this->atender('tareas.php', ['pulsado' => 'exportarPOSStockCSV', 'articulos_filtrados' => ':a1,:a2'] + $this->marzo('caso6b'), $preparacion);
+
+        $sinNada = strpos($csv['escrito'], '"Zz Sin nada";"Punto de Pedido";CRITICA');
+        $conAlgo = strpos($csv['escrito'], '"Zz Con algo";"Punto de Pedido";CRITICA');
+        self::assertNotFalse($sinNada, $csv['escrito']);
+        self::assertNotFalse($conAlgo, $csv['escrito']);
+        self::assertLessThan($conAlgo, $sinNada, 'Primero el que tiene menos días de stock');
+    }
+
+    /**
      * @comportamiento El CSV pedido con unos grupos de columnas lleva las seis de siempre y las de esos
      *   grupos; pedido sin grupos, las seis de siempre.
      */

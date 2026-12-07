@@ -530,4 +530,41 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
         self::assertArrayNotHasKey('ultimo_pedido_fecha', $filas[$ids[1]]);
         self::assertSame([$filas[$ids[1]]['stock_actual'], $filas[$ids[1]]['rop']], [$filas[$ids[0]]['stock_actual'], $filas[$ids[0]]['rop']]);
     }
+
+    /**
+     * @comportamiento En el punto de pedido, los productos con stock suficiente (severidad Media) se ordenan por
+     *   los días que les faltan para llegar a su punto de pedido, no por sus días de stock: sale primero el que
+     *   antes habrá que pedir (`TQT/CC-2026-012`).
+     */
+    public function test_elPuntoDePedidoOrdenaLasMediasPorLoQueFaltaParaPedir(): void
+    {
+        $proveedor = $this->siembra->proveedor('Zz Droguería SL');
+        // Las mismas unidades en 91 días: A en nueve rachas, B en una; B lleva un margen de seguridad mucho mayor
+        $ventas = ['Zz Racha corta' => array_fill_keys([5, 15, 25, 35, 45, 55, 65, 75, 85], 30), 'Zz Racha larga' => [40 => 270]];
+        $ids = [];
+        foreach ($ventas as $nombre => $porDia) {
+            $ids[] = $id = $this->siembra->articulo($nombre);
+            $this->siembra->articuloProveedor($id, $proveedor, 1.0);
+            $this->siembra->existenciaRegistrada($id, 0);
+            foreach ($porDia as $dia => $unidades) {
+                $this->siembra->ventaTicket($id, $unidades, date('Y-m-d', strtotime("-$dia days")));
+            }
+        }
+        $hoy = date('Y-m-d');
+        $parametros = ['fecha_inicio_movimientos' => date('Y-m-d', strtotime('-30 days')), 'fecha_fin_movimientos' => $hoy, 'fecha_inicio_stock' => date('Y') . '-01-01', 'fecha_fin_stock' => date('Y-m-d', strtotime('-31 days')), 'casos_incluir' => ['caso6b'], 'proveedores_incluir' => [$proveedor]];
+        // Con stock 0, el punto de pedido y la venta diaria de cada uno; luego, A a 4 días de su punto de pedido y B a 1
+        $sinStock = array_column($this->posstock->getIncidencias($parametros), null, 'idArticulo');
+        foreach ([[$ids[0], 4], [$ids[1], 1]] as [$id, $dias]) {
+            $stock = $sinStock[$id]['rop'] + $dias * $sinStock[$id]['d_diaria'];
+            $this->db->query('UPDATE articulosStocks SET stockOn = ' . $stock . ' WHERE idArticulo = ' . $id);
+        }
+
+        $filas = array_values(array_filter($this->posstock->getIncidencias($parametros), static fn($f) => in_array((int) $f['idArticulo'], $ids, true)));
+        usort($filas, static fn($a, $b) => strcmp($a['orden_clave'], $b['orden_clave']));
+
+        self::assertSame([['MEDIA', 'BN'], ['MEDIA', 'BN']], array_map(static fn($f) => [$f['severidad'], $f['modelo_usado']], $filas), 'Los dos, con stock suficiente y venta irregular');
+        $autonomia = array_column($filas, 'dias_autonomia', 'idArticulo');
+        self::assertLessThan($autonomia[$ids[1]], $autonomia[$ids[0]], 'A tiene menos días de stock: hoy saldría primero');
+        self::assertSame([$ids[1], $ids[0]], array_map(static fn($f) => (int) $f['idArticulo'], $filas));
+    }
 }
