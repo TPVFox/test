@@ -2529,6 +2529,32 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<strong>info </strong><br/> No existe ese aplicado.', $ajustes);
     }
 
+    /**
+     * @comportamiento La hoja —en creación, para añadir, y en conteo, para contar— y la lista —de hojas y de aplicados—
+     *   cargan sus scripts y la hoja de estilos del módulo con su versión, sin estilos en línea en lo que pinta la página.
+     */
+    public function test_laHojaYLaListaCarganSusScriptsYEstilosConVersion(): void
+    {
+        $paginas = [
+            'creación' => $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], ['id' => ':h', 'accion' => 'editar']),
+            'conteo' => $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h', 'accion' => 'editar']),
+            'lista' => $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])]),
+            'aplicados' => $this->pintar('ListaArticulosRegularizacion.php', [...$this->producto('Kiwi', 5), $this->ajusteAntiguo()], ['ajustes' => '1']),
+        ];
+
+        foreach ($paginas as $nombre => $html) {
+            $ficheros = ['controllers/global.js', 'plugins/modal/func_modal.js', 'mod_producto/funciones.js', 'mod_producto/css/mod_producto.css'];
+            if ($nombre === 'creación' || $nombre === 'conteo') {
+                $ficheros[] = 'lib/js/teclado.js';
+            }
+            foreach ($ficheros as $fichero) {
+                self::assertMatchesRegularExpression('#' . preg_quote($fichero, '#') . '\\?v=\\d+#', $html, $nombre . ': ' . $fichero);
+            }
+            $pintado = explode('plugins/modal/func_modal.js', explode('<div class="container">', $html)[1] ?? '')[0];
+            self::assertStringNotContainsString('style="', $pintado, $nombre);
+        }
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";

@@ -78,14 +78,32 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('entrarConteoMovil(', $sin['html']);
     }
 
-    /** @comportamiento La página de las tarjetas registra el arrastre entero, deja pasar solo el desplazamiento vertical y lleva la etiqueta del gesto (`TQB/CC-2026-035`). */
+    /**
+     * @comportamiento La página de las tarjetas registra el arrastre entero, deja pasar solo el desplazamiento vertical y lleva la etiqueta del gesto (`TQB/CC-2026-035`).
+     *   Los oyentes los pone `iniciarGestosConteoMovil()` de `funciones.js`, y el desplazamiento vertical, la hoja de estilos
+     *   del módulo (`TQB/CC-2026-059`).
+     */
     public function test_laPaginaDeLasTarjetasRegistraElArrastre(): void
     {
         $pantalla = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
+        $estilos = (string) @file_get_contents(RUTA_TPVFOX . '/modulos/mod_producto/css/mod_producto.css');
 
-        foreach (['touchstart', 'touchmove', 'touchend', 'touchcancel', 'touch-action: pan-y', 'id="etiquetaGestoMovil"'] as $esperado) {
+        foreach (['iniciarGestosConteoMovil()', 'modulos/mod_producto/css/mod_producto.css', 'id="tarjetaMovil" class="tarjetaMovil', 'id="etiquetaGestoMovil"'] as $esperado) {
             self::assertStringContainsString($esperado, $pantalla['html'], $pantalla['errores']);
         }
+        self::assertMatchesRegularExpression('/\.tarjetaMovil\s*\{[^}]*touch-action: pan-y/', $estilos);
+    }
+
+    /** @comportamiento La página de las tarjetas no lleva estilos en línea y carga sus scripts con su versión, para que el navegador no use uno viejo. */
+    public function test_laPaginaDeLasTarjetasCargaSusScriptsYEstilosConVersion(): void
+    {
+        $pantalla = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
+        $pagina = explode('<template', $pantalla['html'])[0];
+
+        foreach (['controllers/global.js', 'plugins/modal/func_modal.js', 'mod_producto/funciones.js', 'css/mod_producto.css'] as $fichero) {
+            self::assertMatchesRegularExpression('#' . preg_quote($fichero, '#') . '\?v=\d+#', $pantalla['html'], $fichero);
+        }
+        self::assertStringNotContainsString('style="', explode('<div class="container">', $pagina)[1] ?? '', $pantalla['errores']);
     }
 
     /** @comportamiento Sin el permiso de contar, o con la hoja terminada, la página avisa y no pide nada. */

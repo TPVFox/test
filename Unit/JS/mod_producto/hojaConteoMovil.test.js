@@ -781,3 +781,19 @@ describe('la pantalla de carga al entrar en las tarjetas (TQB/CC-2026-036)', () 
     expect(pagina.peticiones).toHaveLength(1);
   });
 });
+
+describe('los gestos de la tarjeta', () => {
+  /** @comportamiento Al entrar, la página pone en la tarjeta los cuatro oyentes del arrastre, y arrastrar la mueve. */
+  test('iniciar los gestos pone los cuatro oyentes en la tarjeta', () => {
+    const oyentes = {};
+    const tarjeta = { addEventListener: (evento, oyente) => { oyentes[evento] = oyente; } };
+    const pagina = tarjetaDePrueba({ extras: { document: { getElementById: (id) => (id === 'tarjetaMovil' ? tarjeta : null) } } });
+
+    pagina.contexto.iniciarGestosConteoMovil();
+
+    expect(Object.keys(oyentes).sort()).toEqual(['touchcancel', 'touchend', 'touchmove', 'touchstart']);
+    oyentes.touchstart({ changedTouches: [{ clientX: 200, clientY: 300 }], target: { tagName: 'DIV', parentNode: null } });
+    oyentes.touchmove({ changedTouches: [{ clientX: 150, clientY: 300 }] });
+    expect(pagina.transformacion()).toContain('translateX(-50px)');
+  });
+});

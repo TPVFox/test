@@ -80,6 +80,9 @@ final class LecturasHojaConteoIntegracionTest extends CasoIntegracion
             'conteosDelProducto' => ['conteosDelProducto', 'stocksRegularizacion'],
             'aplicadosDelProducto' => ['aplicadosDelProducto', 'stocksRegularizacion'],
             'causasParaDocumentar' => ['causasParaDocumentar', 'proveedores'],
+            // Las dos lecturas que salen de las pantallas en la parte 4
+            'hojasAbiertas' => ['hojasAbiertas', 'stocksRegularizaciont'],
+            'horaServidor' => ['horaServidor', 'NOW()'],
         ];
     }
 
@@ -125,5 +128,25 @@ final class LecturasHojaConteoIntegracionTest extends CasoIntegracion
 
         self::assertSame(['error' => self::AVISO], $respuesta);
         self::assertStringContainsString('Fallo de prueba al leer FROM clientes', (string) file_get_contents($this->registro));
+    }
+
+    /** @comportamiento Las hojas abiertas de la lista son las que están en creación o en conteo. */
+    public function test_lasHojasAbiertasSonLasDeCreacionYConteo(): void
+    {
+        $hojas = new \ClaseHojasConteo();
+        $enCreacion = $hojas->crear($this->tienda, $this->usuario, [$this->articulo]);
+        $anulada = $hojas->crear($this->tienda, $this->usuario, [$this->articulo]);
+        $this->db->query("UPDATE stocksRegularizaciont SET estado = 'Anulada' WHERE id = " . (int) $anulada['id']);
+
+        $ids = array_map('intval', array_column($hojas->hojasAbiertas(), 'id'));
+
+        self::assertContains((int) $enCreacion['id'], $ids);
+        self::assertNotContains((int) $anulada['id'], $ids);
+    }
+
+    /** @comportamiento La hora del servidor de la base, la que comprueba la hora de fin de la hoja, con fecha y hora. */
+    public function test_laHoraDelServidorTraeFechaYHora(): void
+    {
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', (string) (new \ClaseHojasConteo())->horaServidor());
     }
 }

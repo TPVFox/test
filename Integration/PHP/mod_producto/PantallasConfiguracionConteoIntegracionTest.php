@@ -155,6 +155,15 @@ final class PantallasConfiguracionConteoIntegracionTest extends CasoIntegracion
         self::assertSame('50', (string) ($guardado['guardada']['reconteo_productos'] ?? ''));
     }
 
+    /** @comportamiento La pantalla de la configuración no lleva estilos en línea: carga la hoja de estilos del módulo con su versión. */
+    public function test_laPantallaCargaLosEstilosDelModulo(): void
+    {
+        $con = $this->pintar('ConfiguracionConteo.php', $this->preparacion(true));
+
+        self::assertMatchesRegularExpression('#modulos/mod_producto/css/mod_producto\.css\?v=\d+#', $con['html'], $con['errores']);
+        self::assertStringNotContainsString('style="', explode('<div class="container">', $con['html'])[1] ?? '');
+    }
+
     /**
      * Pinta una pantalla del módulo en un PHP aparte, con lo preparado; con formulario, lo envía, con el testigo de la
      * pantalla si se pide. Devuelve también la configuración guardada al terminar.
