@@ -354,6 +354,27 @@ final class PedidosComprasIntegracionTest extends CasoIntegracion
         self::assertSame(2, $this->cuantos('pedprotemporales', "id IN ({$deUnGuardado}, {$nuevo})"));
     }
 
+    /**
+     * @comportamiento El pedido abierto de un proveedor se lee en la clase: su temporal más reciente; si no tiene, su
+     *   pedido de hoy en estado Guardado; uno de otro día no está abierto.
+     */
+    public function test_elPedidoAbiertoDelProveedorSeLeeEnLaClase(): void
+    {
+        $deOtroDia = $this->pedidoGuardado(901);
+        $sinNada = $this->pedidos->abiertoDelProveedor($this->proveedor);
+        $deHoy = $this->pedidoGuardado(902);
+        $this->db->query("UPDATE pedprot SET Fecha = NOW() WHERE id = {$deHoy}");
+        $conPedido = $this->pedidos->abiertoDelProveedor($this->proveedor);
+        $this->temporal();
+        $ultimo = $this->temporal();
+        $conTemporal = $this->pedidos->abiertoDelProveedor($this->proveedor);
+
+        self::assertGreaterThan(0, $deOtroDia);
+        self::assertSame('', $sinNada['tipo']);
+        self::assertSame(['pedido', (string) $deHoy], [$conPedido['tipo'], (string) $conPedido['fila']['id']]);
+        self::assertSame(['temporal', (string) $ultimo], [$conTemporal['tipo'], (string) $conTemporal['fila']['id']]);
+    }
+
     /** El artículo sembrado del caso con ese número, creado la primera vez que se pide. */
     private function articulo(int $n): int
     {
