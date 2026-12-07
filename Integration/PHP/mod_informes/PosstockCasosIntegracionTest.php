@@ -567,4 +567,119 @@ final class PosstockCasosIntegracionTest extends CasoIntegracion
         self::assertLessThan($autonomia[$ids[1]], $autonomia[$ids[0]], 'A tiene menos días de stock: hoy saldría primero');
         self::assertSame([$ids[1], $ids[0]], array_map(static fn($f) => (int) $f['idArticulo'], $filas));
     }
+
+    /**
+     * Siembra un producto del proveedor con stock 0 y las ventas por tique que se le den, por días hacia
+     * atrás desde hoy.
+     *
+     * @param array<int, float> $porDia Las unidades de cada día, por los días que han pasado
+     */
+    private function vendidoHaceDias(string $nombre, int $proveedor, array $porDia): int
+    {
+        $id = $this->siembra->articulo($nombre);
+        $this->siembra->articuloProveedor($id, $proveedor, 1.0);
+        $this->siembra->existenciaRegistrada($id, 0);
+        foreach ($porDia as $dia => $unidades) {
+            $this->siembra->ventaTicket($id, $unidades, date('Y-m-d', strtotime("-$dia days")));
+        }
+
+        return $id;
+    }
+
+    /** @return array<int, float> Alrededor de una unidad al día durante 90 días: 1, 2, 1 y un día sin venta. */
+    private function unaAlDia(): array
+    {
+        $porDia = [];
+        for ($dia = 1; $dia <= 90; $dia++) {
+            $unidades = [1, 2, 1, 0][$dia % 4];
+            if ($unidades > 0) {
+                $porDia[$dia] = $unidades;
+            }
+        }
+
+        return $porDia;
+    }
+
+    /**
+     * Las filas del punto de pedido de un proveedor, por producto.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function puntoDePedido(int $proveedor, array $otros = []): array
+    {
+        $hoy = date('Y-m-d');
+        $parametros = $otros + ['fecha_inicio_movimientos' => date('Y-m-d', strtotime('-30 days')), 'fecha_fin_movimientos' => $hoy, 'fecha_inicio_stock' => date('Y') . '-01-01', 'fecha_fin_stock' => date('Y-m-d', strtotime('-31 days')), 'casos_incluir' => ['caso6b'], 'proveedores_incluir' => [$proveedor]];
+
+        return array_column($this->posstock->getIncidencias($parametros), null, 'idArticulo');
+    }
+
+    /** @return list<array{0: string, 1: float}> La fecha y las unidades de cada día recortado de una fila. */
+    private function recortados(array $fila): array
+    {
+        return array_map(static fn($d) => [$d['fecha'], (float) $d['unidades']], $fila['dias_excepcionales']);
+    }
+
+    /**
+     * @comportamiento En el punto de pedido, un día de venta excepcional —300 unidades en un producto que
+     *   vende alrededor de una al día— no infla la demanda: queda la misma que sin ese día, con un 10 % de
+     *   margen, y la fila dice qué día se recortó y de cuánto. Con dos días excepcionales, se recortan los
+     *   dos; el producto sin días raros no recorta nada.
+     */
+    public function test_unDiaDeVentaExcepcionalNoInflaLaDemanda(): void
+    {
+        $proveedor = $this->siembra->proveedor('Zz Bebidas SL');
+        $normal = $this->vendidoHaceDias('Zz Cola normal', $proveedor, $this->unaAlDia());
+        $unDia = $this->vendidoHaceDias('Zz Cola un cliente', $proveedor, [41 => 300] + $this->unaAlDia());
+        $dosDias = $this->vendidoHaceDias('Zz Cola dos clientes', $proveedor, [41 => 300, 61 => 250] + $this->unaAlDia());
+
+        $filas = $this->puntoDePedido($proveedor);
+
+        self::assertSame([], $filas[$normal]['dias_excepcionales']);
+        self::assertSame([[date('Y-m-d', strtotime('-41 days')), 300.0]], $this->recortados($filas[$unDia]));
+        self::assertEqualsWithDelta($filas[$normal]['d_diaria'], $filas[$unDia]['d_diaria'], 0.1 * $filas[$normal]['d_diaria']);
+        self::assertCount(2, $filas[$dosDias]['dias_excepcionales']);
+        self::assertEqualsWithDelta($filas[$normal]['d_diaria'], $filas[$dosDias]['d_diaria'], 0.1 * $filas[$normal]['d_diaria']);
+    }
+
+    /**
+     * @comportamiento Lo normal se mide con los días con venta: un producto que vende en rachas —nueve días
+     *   de 30 unidades en 91— y uno lento —una unidad cada cinco días— no recortan nada; el de rachas con un
+     *   día de 600 recorta solo ese día.
+     */
+    public function test_lasRachasNoSonVentasExcepcionales(): void
+    {
+        $proveedor = $this->siembra->proveedor('Zz Droguería SL');
+        $rachas = $this->vendidoHaceDias('Zz Racha', $proveedor, array_fill_keys([5, 15, 25, 35, 45, 55, 65, 75, 85], 30));
+        $lento = $this->vendidoHaceDias('Zz Lento', $proveedor, array_fill_keys(range(3, 88, 5), 1));
+        $conUnDia = $this->vendidoHaceDias('Zz Racha y un cliente', $proveedor, [50 => 600] + array_fill_keys([5, 15, 25, 35, 45, 55, 65, 75], 30));
+
+        $filas = $this->puntoDePedido($proveedor);
+
+        self::assertSame([], $filas[$rachas]['dias_excepcionales']);
+        self::assertEqualsWithDelta(270 / 91, $filas[$rachas]['d_diaria'], 0.0001);
+        self::assertSame([], $filas[$lento]['dias_excepcionales']);
+        self::assertSame([[date('Y-m-d', strtotime('-50 days')), 600.0]], $this->recortados($filas[$conUnDia]));
+        self::assertEqualsWithDelta(270 / 91, $filas[$conUnDia]['d_diaria'], 0.0001, 'El día de 600 cuenta como uno de 30');
+    }
+
+    /**
+     * @comportamiento Con menos de cinco días con venta no se recorta nada, y con el parámetro a cero
+     *   desviaciones tampoco: la demanda es la de toda la venta.
+     */
+    public function test_sinBastantesVentasOConElParametroACeroNoSeRecorta(): void
+    {
+        $proveedor = $this->siembra->proveedor('Zz Bebidas SL');
+        $pocas = $this->vendidoHaceDias('Zz Cuatro ventas', $proveedor, [10 => 1, 20 => 1, 30 => 1, 41 => 100]);
+        $ventasUnDia = [41 => 300] + $this->unaAlDia();
+        $unDia = $this->vendidoHaceDias('Zz Cola un cliente', $proveedor, $ventasUnDia);
+        $total = array_sum($ventasUnDia);
+
+        $filas = $this->puntoDePedido($proveedor);
+        $apagado = $this->puntoDePedido($proveedor, ['c6_excepcional_desviaciones' => 0.0]);
+
+        self::assertSame([], $filas[$pocas]['dias_excepcionales']);
+        self::assertEqualsWithDelta(103 / 91, $filas[$pocas]['d_diaria'], 0.0001);
+        self::assertSame([], $apagado[$unDia]['dias_excepcionales']);
+        self::assertEqualsWithDelta($total / 91, $apagado[$unDia]['d_diaria'], 0.0001);
+    }
 }

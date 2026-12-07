@@ -145,6 +145,22 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento La ventana de configuración enseña las desviaciones de la venta excepcional del punto
+     *   de pedido, 3 de partida, y guardarlas a 0 las escribe en la configuración.
+     */
+    public function test_lasDesviacionesDeLaVentaExcepcionalSeConfiguran(): void
+    {
+        $campos = $this->camposDeLaConfiguracion();
+        $formulario = static fn(array $c) => json_encode(array_map(static fn($n, $v) => ['name' => $n, 'value' => $v], array_keys($c), array_values($c)));
+
+        $this->atender('tareas.php', ['pulsado' => 'guardarConfigPosstock', 'datosFormulario' => $formulario(['inputDesviacionesExcepcional' => '0'] + $campos)]);
+        $guardado = simplexml_load_file($this->modulo . '/cache/parametros.xml');
+
+        self::assertSame('3', $campos['inputDesviacionesExcepcional'] ?? null);
+        self::assertSame('0', (string) $guardado->configuracion->posstock->c6_excepcional_desviaciones);
+    }
+
+    /**
      * @comportamiento Los datos del periodo son las incidencias del motor con el nombre de cada producto y
      *   el periodo pedido; por lotes, con la posición siguiente y el tamaño efectivo, que no pasa de 500.
      *   Con fechas que no son fechas, el error.

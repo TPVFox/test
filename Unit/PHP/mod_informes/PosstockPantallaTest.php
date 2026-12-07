@@ -110,6 +110,24 @@ final class PosstockPantallaTest extends TestCase
         self::assertSame(['automatico', 0.99, 0.01, 30], [$cambiada['modelo_rotura_c5'], $cambiada['c6_nivel_servicio'], $cambiada['umbral_confianza_poisson'], $cambiada['c3b_dias_post_periodo']]);
     }
 
+    /**
+     * @comportamiento Las desviaciones que marcan una venta excepcional en el punto de pedido salen de la
+     *   configuración: 3 de partida; 0 apaga el recorte; un valor negativo se queda en 0 y uno mayor que 10,
+     *   en 10.
+     */
+    public function test_lasDesviacionesDeLaVentaExcepcional(): void
+    {
+        $partida = $this->parametros();
+        $this->configurar('c6_excepcional_desviaciones', '0');
+        $apagado = $this->parametros();
+        $this->configurar('c6_excepcional_desviaciones', '-2');
+        $negativo = $this->parametros();
+        $this->configurar('c6_excepcional_desviaciones', '25');
+        $alto = $this->parametros();
+
+        self::assertSame([3.0, 0.0, 0.0, 10.0], [$partida['c6_excepcional_desviaciones'], $apagado['c6_excepcional_desviaciones'], $negativo['c6_excepcional_desviaciones'], $alto['c6_excepcional_desviaciones']]);
+    }
+
     /** @comportamiento Con una fecha que no es AAAA-MM-DD, el error y ningún parámetro. */
     public function test_unaFechaQueNoEsFecha(): void
     {
@@ -155,6 +173,24 @@ final class PosstockPantallaTest extends TestCase
 
         self::assertStringContainsString('Ya pedido el 21/11/2026: 12', $pedido);
         self::assertStringNotContainsString('Ya pedido', $sinPedir);
+    }
+
+    /**
+     * @comportamiento La fila del punto de pedido con días de venta excepcional recortados lleva la
+     *   insignia «Venta exc.», que dice qué días y de cuánto a cuánto; la que no tiene ninguno, no.
+     */
+    public function test_laFilaDelPuntoDePedidoAvisaDeLaVentaExcepcional(): void
+    {
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Cola', 'tipo' => 'Punto de Pedido', 'severidad' => 'CRITICA', 'stock_actual' => 0.0, 'rop' => 12.4, 'stock_seguridad' => 3.1, 'dias_autonomia' => 0.0, 'lead_time_dias' => 7, 'modelo_usado' => 'Normal', 'd_diaria' => 1.3, 'posible_causa' => '', 'orden_clave' => '00'];
+        $cfg = ['fecha_fin_movimientos' => '2026-11-25', 'fecha_inicio_stock' => '2026-01-01', 'anio' => 2026];
+
+        $recortada = renderFilasTablaPosstock([$fila + ['dias_excepcionales' => [['fecha' => '2026-10-27', 'unidades' => 300.0, 'cuenta' => 2.75], ['fecha' => '2026-11-03', 'unidades' => 250.0, 'cuenta' => 2.75]]]], $cfg);
+        $normal = renderFilasTablaPosstock([$fila + ['dias_excepcionales' => []]], $cfg);
+
+        self::assertStringContainsString('>Venta exc.</span>', $recortada);
+        self::assertStringContainsString('27/10/2026: 300 → 2.75', $recortada);
+        self::assertStringContainsString('03/11/2026: 250 → 2.75', $recortada);
+        self::assertStringNotContainsString('Venta exc.', $normal);
     }
 
     /**
