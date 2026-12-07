@@ -101,6 +101,21 @@ final class PantallasConteoMovilIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento La página de las tarjetas lleva su ventana, el aviso de la pantalla y en la vista la pregunta de
+     *   si ya estaba contado; sin poder contar, lo dice con el aviso compuesto.
+     */
+    public function test_laPaginaDeLasTarjetasLlevaSuVentanaYSusAvisos(): void
+    {
+        $pantalla = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', true));
+        $sin = $this->pintar('hojaConteoMovil.php', $this->hoja('En conteo', false));
+
+        foreach (['id="ventanaModal"', 'func_modal.js', 'id="avisoHojaConteo"', '<template id="preguntaYaConstaba">', '<template id="tarjetaConteoMovil">'] as $esperado) {
+            self::assertStringContainsString($esperado, $pantalla['html'], $pantalla['errores']);
+        }
+        self::assertStringContainsString('<strong>warning </strong><br/> No se puede contar esta hoja', $sin['html']);
+    }
+
+    /**
      * Pinta una pantalla del módulo en un PHP aparte, con la hoja sembrada.
      *
      * @param list<string> $preparacion

@@ -17,6 +17,25 @@ const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal')
 
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/funciones.js');
 const ACCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/js/AccionesDirectas.js');
+const VISTA_AVISOS = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/template/view_avisosHojaConteo.php');
+
+/** Los avisos, preguntas y ventanas de la vista, por su id: lo que la página guarda en cada `<template>`. */
+function plantillasDeLaVista() {
+  const vista = fs.existsSync(VISTA_AVISOS) ? fs.readFileSync(VISTA_AVISOS, 'utf8') : '';
+  const plantillas = {};
+  for (const [, id, contenido] of vista.matchAll(/<template id="(\w+)">([\s\S]*?)<\/template>/g)) {
+    plantillas[id] = contenido;
+  }
+  return plantillas;
+}
+
+const PLANTILLAS = plantillasDeLaVista();
+
+/** El código de la hoja de conteo en `funciones.js`: desde su primera función hasta el final del fichero. */
+function codigoDeLaHoja() {
+  const codigo = fs.readFileSync(FUNCIONES, 'utf8');
+  return codigo.slice(codigo.indexOf('function peticionHojaConteo('));
+}
 
 /** Una hoja de prueba: `valores` da el valor de cada caja por su id, y `marcadas`, las casillas marcadas. */
 function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuestas = [], cajas = null } = {}) {
@@ -25,11 +44,14 @@ function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuesta
     get: (_, metodo) => {
       if (metodo === 'val') return (valor) => (valor === undefined ? valores[id] ?? '' : (valores[id] = valor));
       if (metodo === 'is') return () => marcadas.includes(id);
-      if (metodo === 'html' || metodo === 'text') return (contenido) => { if (contenido !== undefined) pagina.html[id] = contenido; };
+      // Leer el HTML de una plantilla de la vista da su contenido; escribir, lo apunta
+      if (metodo === 'html' || metodo === 'text') return (contenido) => { if (contenido !== undefined) { pagina.html[id] = contenido; return undefined; } return PLANTILLAS[id]; };
       return () => envoltorio(id);
     },
   });
   const $ = (selector) => {
+    // Un selector con otro dentro (lo de la ventana, `.modal-body .x`) se apunta entero
+    if (typeof selector === 'string' && selector.includes(' ')) return envoltorio(selector);
     // Las cajas «Contado» de la hoja, si el caso las da: cada una con su valor, el que traía la página y su línea
     if (cajas && selector === '.contadoHojaConteo') return { each: (funcion) => cajas.forEach((c) => funcion.call(c)) };
     if (selector && typeof selector === 'object') return { data: () => selector.linea, val: () => selector.value };
@@ -59,6 +81,7 @@ function hojaDePrueba({ valores = {}, marcadas = [], confirmar = true, respuesta
   });
   vm.runInContext(fs.readFileSync(ACCIONES, 'utf8'), pagina.contexto, { filename: ACCIONES });
   pagina.peticion = (indice = pagina.peticiones.length - 1) => pagina.peticiones[indice].data;
+  pagina.valores = valores;
   pagina.responder = (respuesta) => pagina.peticiones[pagina.peticiones.length - 1].success(JSON.stringify(respuesta));
   return pagina;
 }
@@ -96,7 +119,7 @@ describe('la fila de entrada de la hoja de conteo', () => {
     expect(pagina.peticion()).toMatchObject({ pulsado: 'anadirProductosHojaConteo', id: 7, ids_articulos: '12' });
   });
 
-  /** @comportamiento Un producto de baja no se añade, y se avisa, como en los albaranes. */
+  /** @comportamiento Un producto de baja no se añade, y se avisa en la hoja, como en los albaranes. */
   test('un producto de baja no se añade', () => {
     const pagina = hojaDePrueba();
 
@@ -104,7 +127,8 @@ describe('la fila de entrada de la hoja de conteo', () => {
     pagina.responder({ Nitems: 1, datos: [{ idArticulo: '12', estadoTabla: 'Baja' }] });
 
     expect(pagina.peticiones).toHaveLength(1);
-    expect(pagina.contexto.alert).toHaveBeenCalled();
+    expect(pagina.html.avisoHojaConteo).toContain('está de baja');
+    expect(pagina.contexto.alert).not.toHaveBeenCalled();
   });
 
   /** @comportamiento Con varios resultados se abre el modal «Listado productos encontrados». */
@@ -179,14 +203,14 @@ describe('añadir en bloque a la hoja de conteo', () => {
     expect(pagina.peticion()).toMatchObject({ pulsado: 'HtmlCajaBuscarProveedor', dedonde: 'hojaConteo' });
   });
 
-  /** @comportamiento Si la orden se rechaza, se dice por qué y la hoja no se recarga. */
+  /** @comportamiento Si la orden se rechaza, la hoja enseña el aviso que compuso el servidor y no se recarga. */
   test('un rechazo se avisa', () => {
     const pagina = hojaDePrueba();
 
     pagina.contexto.anadirProductosHojaConteo('ids');
-    pagina.responder({ ok: false, motivo: 'Elige una familia' });
+    pagina.responder({ ok: false, motivo: 'Elige una familia', error: '<div class="alert alert-warning">Elige una familia</div>' });
 
-    expect(pagina.html['avisoHojaConteo']).toBe('Elige una familia');
+    expect(pagina.html['avisoHojaConteo']).toBe('<div class="alert alert-warning">Elige una familia</div>');
     expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 });
@@ -228,13 +252,17 @@ describe('el conteo se inicia desde la hoja con «Iniciar conteo» (TQB/CC-2026-
     expect(typeof pagina.contexto.imprimirHojaConteo).toBe('function');
   });
 
-  /** @comportamiento Iniciar avisa de imprimir o usar tarjetas; confirmado, inicia desde la hoja y la abre para contar. */
+  /** @comportamiento Iniciar pregunta en una ventana, que avisa de imprimir o usar tarjetas; aceptada, inicia desde la hoja y la abre para contar. */
   test('confirmado, inicia y abre la hoja para contar', () => {
     const pagina = hojaDePrueba();
 
     pagina.contexto.iniciarConteoHojaConteo(7);
+    expect(pagina.contexto.abrirModal).toHaveBeenCalledWith('Iniciar el conteo', expect.stringContaining('Imprime la hoja o usa tarjetas'));
+    expect(pagina.peticiones).toHaveLength(0);
+    pagina.contexto.iniciarConteoHojaConteoConfirmado();
 
-    expect(pagina.contexto.confirm).toHaveBeenCalledWith(expect.stringContaining('Imprime la hoja o usa tarjetas'));
+    expect(pagina.contexto.confirm).not.toHaveBeenCalled();
+    expect(pagina.contexto.cerrarPopUp).toHaveBeenCalled();
     expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7, desde: 'hoja' });
     pagina.responder({ ok: true });
     expect(pagina.contexto.window.location.href).toBe('hojaConteo.php?id=7&accion=editar');
@@ -281,13 +309,16 @@ describe('imprimir una hoja en conteo desde la hoja (TQB/CC-2026-053)', () => {
 });
 
 describe('imprimir una hoja en creación empieza el conteo (TQB/CC-2026-042)', () => {
-  /** @comportamiento Con la hoja en creación, imprimir avisa; confirmado, empieza el conteo, imprime y recarga al recibir el PDF. */
+  /** @comportamiento Con la hoja en creación, imprimir pregunta en una ventana; aceptada, empieza el conteo, imprime y recarga al recibir el PDF. */
   test('confirmado, empieza el conteo e imprime', () => {
     const pagina = hojaDePrueba();
 
     pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, true);
+    expect(pagina.contexto.abrirModal).toHaveBeenCalledWith('Imprimir la hoja', expect.stringContaining('Solo imprime si vas a contar ahora'));
+    expect(pagina.peticiones).toHaveLength(0);
+    pagina.contexto.imprimirHojaConteoConfirmado();
 
-    expect(pagina.contexto.confirm).toHaveBeenCalledWith(expect.stringContaining('Solo imprime si vas a contar ahora'));
+    expect(pagina.contexto.confirm).not.toHaveBeenCalled();
     expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7 });
     expect(pagina.peticiones).toHaveLength(1);
     pagina.responder({ ok: true });
@@ -312,8 +343,9 @@ describe('imprimir una hoja en creación empieza el conteo (TQB/CC-2026-042)', (
     const pagina = hojaDePrueba();
 
     pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, true);
+    pagina.contexto.imprimirHojaConteoConfirmado();
     expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7 });
-    pagina.responder({ ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.' });
+    pagina.responder({ ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.', error: '<div>No tiene permiso</div>' });
 
     expect(pagina.peticiones).toHaveLength(1);
     expect(pagina.contexto.window.open).not.toHaveBeenCalled();
@@ -334,108 +366,216 @@ describe('imprimir una hoja en creación empieza el conteo (TQB/CC-2026-042)', (
 });
 
 describe('anular una hoja de conteo', () => {
-  /** @comportamiento Anular pide confirmación; confirmado, manda la orden con la hoja y recarga; cancelado, no manda nada. */
+  /** @comportamiento Anular pregunta en una ventana; aceptada, manda la orden con la hoja y recarga; solo abierta, no manda nada. */
   test('anular con confirmación', () => {
     const confirmado = hojaDePrueba();
-    const cancelado = hojaDePrueba({ confirmar: false });
+    const cancelado = hojaDePrueba();
 
     confirmado.contexto.anularHojaConteo(12);
+    confirmado.contexto.anularHojaConteoConfirmada();
     confirmado.responder({ ok: true });
     cancelado.contexto.anularHojaConteo(12);
 
+    expect(cancelado.contexto.abrirModal).toHaveBeenCalledWith('Anular la hoja', expect.stringContaining('¿Anular esta hoja de conteo?'));
     expect(confirmado.peticion()).toEqual({ pulsado: 'anularHojaConteo', id: 12 });
     expect(confirmado.contexto.location.reload).toHaveBeenCalled();
     expect(cancelado.peticiones).toHaveLength(0);
+    expect(confirmado.contexto.confirm).not.toHaveBeenCalled();
   });
 
   /**
-   * @comportamiento Deshacer la anulación pide la razón; con ella, manda la orden con la hoja y la razón y recarga;
-   *   sin ella o cancelada, no manda nada (`TQB/CC-2026-044`).
+   * @comportamiento Deshacer la anulación pide la razón en una ventana; con ella, manda la orden con la hoja y la razón y
+   *   recarga; sin ella, lo dice en la ventana y no manda nada; solo abierta, no manda nada (`TQB/CC-2026-044`).
    */
   test('deshacer la anulación pide la razón', () => {
-    const conRazon = hojaDePrueba({ respuestas: ['  Se anuló por error  '] });
-    const vacia = hojaDePrueba({ respuestas: ['   '] });
-    const cancelada = hojaDePrueba({ respuestas: [null] });
+    const conRazon = hojaDePrueba({ valores: { razonDeshacer: '  Se anuló por error  ' } });
+    const vacia = hojaDePrueba({ valores: { razonDeshacer: '   ' } });
+    const cancelada = hojaDePrueba();
 
     conRazon.contexto.deshacerAnulacionHojaConteo(12);
+    conRazon.contexto.deshacerAnulacionHojaConteoConfirmada();
     conRazon.responder({ ok: true });
     vacia.contexto.deshacerAnulacionHojaConteo(12);
+    vacia.contexto.deshacerAnulacionHojaConteoConfirmada();
     cancelada.contexto.deshacerAnulacionHojaConteo(12);
 
-    expect(conRazon.contexto.prompt).toHaveBeenCalledWith(expect.stringContaining('razón'));
+    expect(cancelada.contexto.abrirModal).toHaveBeenCalledWith('Deshacer la anulación', expect.stringContaining('razón'));
+    expect(conRazon.contexto.prompt).not.toHaveBeenCalled();
     expect(conRazon.peticion()).toEqual({ pulsado: 'deshacerAnulacionHojaConteo', id: 12, razon: 'Se anuló por error' });
     expect(conRazon.contexto.location.reload).toHaveBeenCalled();
     expect(vacia.peticiones).toHaveLength(0);
-    expect(vacia.contexto.alert).toHaveBeenCalled();
+    expect(vacia.html.avisoVentanaHojaConteo).toContain('Escribe la razón');
+    expect(vacia.contexto.alert).not.toHaveBeenCalled();
     expect(cancelada.peticiones).toHaveLength(0);
   });
 
-  /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
+  /** @comportamiento Si se rechaza, la hoja enseña el aviso que compuso el servidor y no se recarga. */
   test('un rechazo al anular se avisa', () => {
     const pagina = hojaDePrueba();
 
     pagina.contexto.anularHojaConteo(12);
-    pagina.responder({ ok: false, motivo: 'Solo se anula una hoja en creación, en conteo o contada.' });
+    pagina.contexto.anularHojaConteoConfirmada();
+    pagina.responder({ ok: false, motivo: 'Solo se anula una hoja en creación, en conteo o contada.', error: '<div class="alert">Solo se anula</div>' });
 
-    expect(pagina.html['avisoHojaConteo']).toBe('Solo se anula una hoja en creación, en conteo o contada.');
+    expect(pagina.html['avisoHojaConteo']).toBe('<div class="alert">Solo se anula</div>');
     expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 });
 
 describe('aplicar al stock una hoja contada', () => {
-  /** @comportamiento Aplicar un producto pide confirmación y manda la línea con el motivo elegido; cancelado, nada. */
+  /** @comportamiento Aplicar un producto pregunta en una ventana, con el motivo elegido; aceptada, manda la línea con su motivo; solo abierta, nada. */
   test('aplicar un producto, con su motivo', () => {
     const confirmado = hojaDePrueba({ valores: { origenAplicado: 'Investigación' } });
-    const cancelado = hojaDePrueba({ valores: { origenAplicado: 'Directo' }, confirmar: false });
+    const cancelado = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });
 
     confirmado.contexto.aplicarConteoHoja(31);
+    confirmado.contexto.aplicarConteoHojaConfirmado();
     confirmado.responder({ ok: true });
     cancelado.contexto.aplicarConteoHoja(31);
 
+    expect(cancelado.contexto.abrirModal).toHaveBeenCalledWith('Aplicar al stock', expect.stringContaining('la diferencia de este producto'));
+    expect(cancelado.html['.modal-body .origenPregunta']).toBe('Directo');
     expect(confirmado.peticion()).toEqual({ pulsado: 'aplicarConteoHoja', idLinea: 31, origen: 'Investigación' });
     expect(confirmado.contexto.location.reload).toHaveBeenCalled();
     expect(cancelado.peticiones).toHaveLength(0);
   });
 
-  /** @comportamiento Aplicar la hoja manda la hoja con el motivo y, al acabar, dice cuántos aplicó y cuántos saltó. */
+  /** @comportamiento Aplicar la hoja pregunta en una ventana y manda la hoja con el motivo; al acabar, enseña en la ventana el aviso del servidor, sin recargar hasta «Ver la hoja». */
   test('aplicar la hoja dice cuántos aplica y cuántos salta', () => {
     const pagina = hojaDePrueba({ valores: { origenAplicado: 'Validación' } });
 
     pagina.contexto.aplicarHojaConteo(12);
-    pagina.responder({ ok: true, aplicados: 3, saltados: 1 });
+    expect(pagina.contexto.abrirModal).toHaveBeenCalledWith('Aplicar al stock', expect.stringContaining('cada producto de la hoja'));
+    expect(pagina.html['.modal-body .origenPregunta']).toBe('Validación');
+    pagina.contexto.aplicarHojaConteoConfirmado();
+    pagina.responder({ ok: true, aplicados: 3, saltados: 1, aviso: '<div class="alert alert-info">Aplicados: 3. Saltados: 1.</div>' });
 
     expect(pagina.peticion()).toEqual({ pulsado: 'aplicarHojaConteo', id: 12, origen: 'Validación' });
-    expect(pagina.contexto.alert).toHaveBeenCalledWith('Aplicados: 3. Saltados: 1.');
-    expect(pagina.contexto.location.reload).toHaveBeenCalled();
+    expect(pagina.contexto.abrirModal).toHaveBeenLastCalledWith('Aplicar la hoja', expect.stringContaining('Ver la hoja'));
+    expect(pagina.html['.modal-body .avisoResultado']).toBe('<div class="alert alert-info">Aplicados: 3. Saltados: 1.</div>');
+    expect(pagina.contexto.alert).not.toHaveBeenCalled();
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 
-  /** @comportamiento Los saltados salen con su motivo: cada motivo, con los productos a los que les pasa. */
+  /** @comportamiento Los saltados, con su motivo, van en el aviso del servidor: la hoja lo enseña tal cual. */
   test('aplicar la hoja dice por qué salta cada producto', () => {
     const pagina = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });
+    const aviso = '<div class="alert alert-info">Aplicados: 1. Saltados: 3.<br>El producto no tiene diferencia que aplicar.: Pera, Uva</div>';
 
     pagina.contexto.aplicarHojaConteo(12);
-    pagina.responder({
-      ok: true, aplicados: 1, saltados: 3,
-      saltadosPorMotivo: {
-        'El producto no tiene diferencia que aplicar.': ['Pera', 'Uva'],
-        'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.': ['Higo'],
-      },
-    });
+    pagina.contexto.aplicarHojaConteoConfirmado();
+    pagina.responder({ ok: true, aplicados: 1, saltados: 3, aviso });
 
-    expect(pagina.contexto.alert).toHaveBeenCalledWith('Aplicados: 1. Saltados: 3.'
-      + '\n\nEl producto no tiene diferencia que aplicar.\n  Pera, Uva'
-      + '\n\nEl producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.\n  Higo');
+    expect(pagina.html['.modal-body .avisoResultado']).toBe(aviso);
   });
 
-  /** @comportamiento Si se rechaza, se dice por qué en el aviso de la hoja y no se recarga. */
+  /** @comportamiento Si se rechaza, la hoja enseña el aviso que compuso el servidor y no se recarga. */
   test('un rechazo al aplicar se avisa', () => {
     const pagina = hojaDePrueba({ valores: { origenAplicado: 'Directo' } });
 
     pagina.contexto.aplicarConteoHoja(31);
-    pagina.responder({ ok: false, motivo: 'El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.' });
+    pagina.contexto.aplicarConteoHojaConfirmado();
+    pagina.responder({ ok: false, motivo: 'El producto tiene un aplicado abierto.', error: '<div class="alert">El producto tiene un aplicado abierto.</div>' });
 
-    expect(pagina.html['avisoHojaConteo']).toBe('El producto tiene un aplicado abierto: hay que resolverlo antes de aplicar otro.');
+    expect(pagina.html['avisoHojaConteo']).toBe('<div class="alert">El producto tiene un aplicado abierto.</div>');
     expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('dar por terminada la hoja de conteo', () => {
+  /** @comportamiento «Dar por terminada» pregunta en una ventana; aceptada, guarda y, si va bien, termina y recarga. */
+  test('pregunta, guarda y termina', () => {
+    const pagina = hojaDePrueba({ valores: { fechaFinalHojaConteo: '2026-12-07T10:30' } });
+
+    pagina.contexto.darPorTerminadaHojaConteo(7);
+    expect(pagina.contexto.abrirModal).toHaveBeenCalledWith('Dar por terminada', expect.stringContaining('¿Terminar el conteo de la hoja?'));
+    expect(pagina.peticiones).toHaveLength(0);
+    pagina.contexto.darPorTerminadaHojaConteoConfirmada();
+    pagina.responder({ ok: true });
+    pagina.responder({ ok: true });
+
+    expect(pagina.peticiones.map((p) => p.data.pulsado)).toEqual(['guardarHojaConteo', 'terminarHojaConteo']);
+    expect(pagina.peticion(0)).toMatchObject({ id: 7, fechaFinal: '2026-12-07 10:30' });
+    expect(pagina.contexto.location.reload).toHaveBeenCalled();
+  });
+
+  /**
+   * @comportamiento Si guardar no guardó productos porque otra persona los cuenta, la hoja lo dice en una ventana con el
+   *   aviso del servidor y no se da por terminada.
+   */
+  test('con productos reservados, lo dice y no termina', () => {
+    const pagina = hojaDePrueba();
+    const aviso = '<div class="alert alert-warning">No se guardó lo contado de: Pera</div>';
+
+    pagina.contexto.darPorTerminadaHojaConteo(7);
+    pagina.contexto.darPorTerminadaHojaConteoConfirmada();
+    pagina.responder({ ok: true, reservadas: [2], aviso });
+
+    expect(pagina.peticiones).toHaveLength(1);
+    expect(pagina.contexto.abrirModal).toHaveBeenLastCalledWith('Guardar la hoja', expect.stringContaining('Ver la hoja'));
+    expect(pagina.html['.modal-body .avisoResultado']).toBe(aviso);
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+  });
+
+  /** @comportamiento Guardar sin terminar, con productos reservados, también lo dice y no recarga hasta «Ver la hoja». */
+  test('guardar con productos reservados lo dice', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarHojaConteo(7, false);
+    pagina.responder({ ok: true, reservadas: [2], aviso: '<div>Pera</div>' });
+
+    expect(pagina.html['.modal-body .avisoResultado']).toBe('<div>Pera</div>');
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('los avisos de la hoja salen en la pantalla', () => {
+  /** @comportamiento El código de la hoja no usa los cuadros del navegador: ni alert, ni confirm, ni prompt. */
+  test('sin alert, confirm ni prompt', () => {
+    expect(codigoDeLaHoja()).not.toMatch(/\b(alert|confirm|prompt)\(/);
+  });
+
+  /** @comportamiento Una respuesta que no es válida enseña el aviso de la vista en la hoja. */
+  test('una respuesta no válida enseña el aviso de la vista', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarMotivoHojaConteo(7);
+    pagina.peticiones[0].success('<b>Fatal error</b>');
+
+    expect(pagina.html.avisoHojaConteo).toContain('Respuesta no válida del servidor.');
+  });
+
+  /** @comportamiento Sin comunicación con el servidor, la hoja enseña el aviso de la vista. */
+  test('sin comunicación enseña el aviso de la vista', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.guardarMotivoHojaConteo(7);
+    pagina.peticiones[0].error();
+
+    expect(pagina.html.avisoHojaConteo).toContain('No se pudo comunicar con el servidor.');
+  });
+
+  /** @comportamiento Si no se pueden leer las incidencias de la hoja, se enseña el aviso del servidor, sin la consulta. */
+  test('las incidencias que no se pueden leer enseñan el aviso', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.abrirIncidenciasHojaConteo(7);
+    pagina.responder({ error: '<div class="alert alert-danger">No se pudieron leer las incidencias de la hoja.</div>' });
+
+    expect(pagina.html.avisoHojaConteo).toBe('<div class="alert alert-danger">No se pudieron leer las incidencias de la hoja.</div>');
+    expect(pagina.contexto.alert).not.toHaveBeenCalled();
+    expect(pagina.contexto.abrirModal).not.toHaveBeenCalled();
+  });
+
+  /** @comportamiento Si no se puede imprimir, el motivo de informes sale en el aviso de la vista, como texto. */
+  test('un fallo al imprimir se avisa como texto', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, false);
+    pagina.peticiones[0].success({ error: 'No se encontraron <b>artículos</b>' });
+
+    expect(pagina.html.avisoHojaConteo).toContain('textoAviso');
+    expect(pagina.html['#avisoHojaConteo .textoAviso']).toBe('No se encontraron <b>artículos</b>');
   });
 });
 
@@ -498,9 +638,25 @@ describe('la casilla «Ver conteos» del mayor', () => {
  * de `controllers/global.js`; la página apunta adónde se va y las peticiones que se mandan.
  */
 function listaDePrueba({ marcadas = [], confirmar = true, valores = {} } = {}) {
-  const lista = { peticiones: [], destino: '', ventana: null };
-  // `valores` da lo que devuelve `.val()` de cada selector, como las cajas de la ventana del reconteo
-  const $ = (selector) => new Proxy({}, { get: (_, metodo) => () => (metodo === 'val' ? valores[selector] : undefined) });
+  const lista = { peticiones: [], destino: '', ventana: null, html: {} };
+  // `valores` da lo que devuelve `.val()` de cada selector, como las cajas de la ventana del reconteo; el HTML que se
+  // escribe se apunta, y el que se lee de una plantilla de la vista es su contenido
+  const $ = (selector) => new Proxy({}, {
+    get: (_, metodo) => (contenido) => {
+      if (metodo === 'val') {
+        if (contenido !== undefined) valores[selector] = contenido;
+        return valores[selector];
+      }
+      if (metodo === 'html' || metodo === 'text') {
+        if (contenido !== undefined) {
+          lista.html[selector] = contenido;
+          return undefined;
+        }
+        return PLANTILLAS[String(selector).slice(1)];
+      }
+      return undefined;
+    },
+  });
   $.ajax = (opciones) => { lista.peticiones.push(opciones); };
   lista.contexto = cargarScriptGlobal(FUNCIONES, {
     $, jQuery: $, alert: jest.fn(), confirm: jest.fn(() => confirmar), console: { log() {} },
@@ -516,7 +672,7 @@ function listaDePrueba({ marcadas = [], confirmar = true, valores = {} } = {}) {
 }
 
 describe('las opciones generales de la lista de hojas', () => {
-  /** @comportamiento Ver y Modificar abren la hoja marcada para ver o para editar; sin una sola marcada, lo dicen. */
+  /** @comportamiento Ver y Modificar abren la hoja marcada para ver o para editar; sin una sola marcada, lo dicen en la lista. */
   test('ver o modificar la marcada', () => {
     const ver = listaDePrueba({ marcadas: ['7'] });
     const editar = listaDePrueba({ marcadas: ['7'] });
@@ -531,28 +687,34 @@ describe('las opciones generales de la lista de hojas', () => {
     expect(ver.destino).toBe('./hojaConteo.php?id=7&accion=ver');
     expect(editar.destino).toBe('./hojaConteo.php?id=7&accion=editar');
     expect(ninguna.destino).toBe('');
-    expect(ninguna.contexto.alert).toHaveBeenCalled();
+    expect(ninguna.html['#avisoHojaConteo']).toContain('Marca una sola hoja');
+    expect(ninguna.contexto.alert).not.toHaveBeenCalled();
     expect(dos.destino).toBe('');
   });
 
-  /** @comportamiento Anular las marcadas pide una confirmación y manda la orden de cada una; al acabar, recarga. */
+  /** @comportamiento Anular las marcadas pregunta en una ventana, con cuántas son; aceptada, manda la orden de cada una y al acabar recarga. */
   test('anular las marcadas', () => {
     const lista = listaDePrueba({ marcadas: ['7', '8'] });
-    const cancelada = listaDePrueba({ marcadas: ['7'], confirmar: false });
+    const cancelada = listaDePrueba({ marcadas: ['7'] });
     const ninguna = listaDePrueba();
 
     lista.contexto.anularHojasConteoMarcadas();
+    lista.contexto.anularHojasConteoMarcadasConfirmada();
     lista.responder({ ok: true }, 0);
     lista.responder({ ok: true }, 1);
     cancelada.contexto.anularHojasConteoMarcadas();
     ninguna.contexto.anularHojasConteoMarcadas();
 
-    expect(lista.contexto.confirm).toHaveBeenCalledTimes(1);
+    expect(lista.ventana.titulo).toBe('Anular las hojas');
+    expect(lista.ventana.contenido).toContain('hojas marcadas?');
+    expect(lista.html['.modal-body .numeroPregunta']).toBe(2);
+    expect(lista.contexto.confirm).not.toHaveBeenCalled();
     expect(lista.peticiones.map((p) => p.data)).toEqual([{ pulsado: 'anularHojaConteo', id: '7' }, { pulsado: 'anularHojaConteo', id: '8' }]);
     expect(lista.contexto.location.reload).toHaveBeenCalled();
     expect(cancelada.peticiones).toHaveLength(0);
     expect(ninguna.peticiones).toHaveLength(0);
-    expect(ninguna.contexto.alert).toHaveBeenCalled();
+    expect(ninguna.html['#avisoHojaConteo']).toContain('Marca las hojas que quieres anular.');
+    expect(ninguna.contexto.alert).not.toHaveBeenCalled();
   });
 
   /**
@@ -567,24 +729,31 @@ describe('las opciones generales de la lista de hojas', () => {
     marcadas.contexto.reconteoHojasConteo();
 
     expect(sinMarcar.ventana.titulo).toBe('Reconteo');
-    expect(sinMarcar.ventana.contenido).toMatch(/id="diasReconteo"[^>]*min="1" max="90" value="7"/);
-    expect(sinMarcar.ventana.contenido).toMatch(/id="productosReconteo"[^>]*min="1" max="200" value="30"/);
-    expect(sinMarcar.ventana.contenido).toContain("enviarReconteoHojasConteo('')");
+    expect(sinMarcar.ventana.contenido).toMatch(/id="diasReconteo"[^>]*min="1" max="90"/);
+    expect(sinMarcar.ventana.contenido).toMatch(/id="productosReconteo"[^>]*min="1" max="200"/);
+    expect(sinMarcar.html['#diasReconteo']).toBeUndefined();
+    expect(sinMarcar.contexto.$('#diasReconteo').val()).toBe(7);
+    expect(sinMarcar.contexto.$('#productosReconteo').val()).toBe(30);
+    expect(sinMarcar.ventana.contenido).toContain('enviarReconteoHojasConteo()');
     expect(marcadas.ventana.contenido).toContain('Solo las diferencias de las hojas marcadas');
     expect(marcadas.ventana.contenido).toContain('Las hojas enteras');
-    expect(marcadas.ventana.contenido).toContain("enviarReconteoHojasConteo('7,8')");
+    expect(marcadas.ventana.contenido).toContain('enviarReconteoHojasConteo()');
     expect(sinMarcar.peticiones).toHaveLength(0);
     expect(marcadas.peticiones).toHaveLength(0);
   });
 
-  /** @comportamiento Aceptar la ventana manda el reconteo y abre la hoja creada para editar (`TQB/CC-2026-043`). */
+  /** @comportamiento Aceptar la ventana manda el reconteo de lo marcado al abrirla y abre la hoja creada para editar (`TQB/CC-2026-043`). */
   test('aceptar el reconteo', () => {
-    const sinMarcar = listaDePrueba({ valores: { '#diasReconteo': '14', '#productosReconteo': '20' } });
-    const marcadas = listaDePrueba({ valores: { 'input[name="modoReconteo"]:checked': 'completo' } });
+    const sinMarcar = listaDePrueba();
+    const marcadas = listaDePrueba({ marcadas: ['7', '8'], valores: { 'input[name="modoReconteo"]:checked': 'completo' } });
 
-    sinMarcar.contexto.enviarReconteoHojasConteo('');
+    sinMarcar.contexto.reconteoHojasConteo();
+    sinMarcar.contexto.$('#diasReconteo').val('14');
+    sinMarcar.contexto.$('#productosReconteo').val('20');
+    sinMarcar.contexto.enviarReconteoHojasConteo();
     sinMarcar.responder({ ok: true, id: 44 });
-    marcadas.contexto.enviarReconteoHojasConteo('7,8');
+    marcadas.contexto.reconteoHojasConteo();
+    marcadas.contexto.enviarReconteoHojasConteo();
 
     expect(sinMarcar.peticiones[0].data).toEqual({ pulsado: 'reconteoHojaConteo', hojas: '', modo: 'diferencias', dias: '14', productos: '20' });
     expect(sinMarcar.destino).toBe('hojaConteo.php?id=44&accion=editar');
@@ -614,7 +783,8 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     const [titulo, contenido] = pagina.contexto.abrirModal.mock.calls[0];
     expect(titulo).toMatch(/Anular/);
     expect(contenido).toContain('id="unidadesAnular"');
-    expect(contenido).toContain('value="5"');
+    expect(pagina.valores.unidadesAnular).toBe(5);
+    expect(pagina.html['.modal-body .quedanAnular']).toBe(5);
     expect(contenido).toContain('id="textoAnular"');
     expect(contenido).toMatch(/id="botonAnularAplicado"[^>]*disabled/);
   });
@@ -624,16 +794,20 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     const negativo = hojaDePrueba({ valores: { unidadesAnular: '2', textoAnular: 'Faltaba el albarán' } });
     const positivo = hojaDePrueba({ valores: { unidadesAnular: '1,5', textoAnular: 'Sobraba' } });
 
-    negativo.contexto.confirmarAnularAplicado(31, -5);
+    negativo.contexto.anularAplicado(31, -5);
+    negativo.valores.unidadesAnular = '2';
+    negativo.contexto.confirmarAnularAplicado();
     negativo.responder({ ok: true });
-    positivo.contexto.confirmarAnularAplicado(32, 4);
+    positivo.contexto.anularAplicado(32, 4);
+    positivo.valores.unidadesAnular = '1,5';
+    positivo.contexto.confirmarAnularAplicado();
 
     expect(negativo.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 31, unidades: '-2', texto: 'Faltaba el albarán' });
     expect(negativo.contexto.location.reload).toHaveBeenCalled();
     expect(positivo.peticion()).toEqual({ pulsado: 'anularAplicado', idLinea: 32, unidades: '1.5', texto: 'Sobraba' });
   });
 
-  /** @comportamiento Sin texto, con unidades que no son un número mayor que 0 o con más de las que quedan, no manda nada y avisa. */
+  /** @comportamiento Sin texto, con unidades que no son un número mayor que 0 o con más de las que quedan, no manda nada y avisa en la ventana. */
   test('confirmar sin texto o con unidades no válidas no manda nada', () => {
     const casos = [
       { unidadesAnular: '2', textoAnular: '   ' },
@@ -643,11 +817,14 @@ describe('los ajustes antiguos de la lista de hojas', () => {
     ];
 
     for (const valores of casos) {
-      const pagina = hojaDePrueba({ valores });
-      pagina.contexto.confirmarAnularAplicado(31, -5);
+      const pagina = hojaDePrueba({ valores: { textoAnular: valores.textoAnular } });
+      pagina.contexto.anularAplicado(31, -5);
+      pagina.valores.unidadesAnular = valores.unidadesAnular;
+      pagina.contexto.confirmarAnularAplicado();
 
       expect(pagina.peticiones).toHaveLength(0);
-      expect(pagina.contexto.alert).toHaveBeenCalled();
+      expect(pagina.html.avisoVentanaHojaConteo).toMatch(/Escribe qué pasó|Las unidades tienen que ser/);
+      expect(pagina.contexto.alert).not.toHaveBeenCalled();
     }
   });
 });

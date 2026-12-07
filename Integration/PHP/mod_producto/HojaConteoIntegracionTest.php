@@ -2440,6 +2440,95 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('No existe esa hoja de conteo.', $pantalla);
     }
 
+    /** @comportamiento El rechazo de una orden de la hoja trae, además de su motivo, el aviso ya compuesto para la pantalla. */
+    public function test_unRechazoDeUnaOrdenDeLaHojaTraeSuAvisoCompuesto(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'quitarProductoHojaConteo', 'id' => ':h', 'idLinea' => ':l1'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']), $this->quitarPermiso('Crear')]);
+
+        self::assertFalse($peticion['respuesta']['ok'] ?? null, $peticion['errores']);
+        self::assertSame('No tiene permiso para esta acción de la hoja de conteo.', $peticion['respuesta']['motivo'] ?? null);
+        self::assertSame('<div class="alert alert-warning"><strong>warning </strong><br/> No tiene permiso para esta acción de la hoja de conteo.</div>',
+            $peticion['respuesta']['error'] ?? null);
+    }
+
+    /**
+     * @comportamiento Guardar la hoja con un producto que otra persona está contando desde el móvil no guarda el suyo y
+     *   trae el aviso con el nombre de ese producto; los demás se guardan.
+     */
+    public function test_guardarConUnProductoReservadoTraeElAvisoConSuNombre(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'guardarHojaConteo', 'id' => ':h', 'fechaFinal' => '', 'contado' => [':l1' => '4', ':l2' => '3']],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->hoja('En conteo', [':p1', ':p2'], [['stockActual' => 5], ['stockActual' => 3]]),
+                'UPDATE stocksRegularizacion SET idUsuarioCuenta = :usuario + 1, cuentaDesde = NOW() WHERE id = :l2'], true, [], [
+                'kiwi' => 'SELECT stockFinal FROM stocksRegularizacion WHERE id = :l1',
+                'pera' => 'SELECT stockFinal FROM stocksRegularizacion WHERE id = :l2',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame([(int) $peticion['ids'][':l2']], $peticion['respuesta']['reservadas'] ?? null);
+        self::assertStringContainsString('alert-warning', $peticion['respuesta']['aviso'] ?? '');
+        self::assertStringContainsString('Pera', $peticion['respuesta']['aviso'] ?? '');
+        self::assertStringNotContainsString('Kiwi', $peticion['respuesta']['aviso'] ?? '');
+        self::assertSame(4.0, (float) $peticion['consultas']['kiwi']);
+        self::assertNull($peticion['consultas']['pera']);
+    }
+
+    /** @comportamiento Aplicar la hoja trae el aviso de cuántos aplicó y cuántos saltó, con cada motivo y sus productos. */
+    public function test_aplicarLaHojaTraeElAvisoDeLoAplicadoYLoSaltado(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'aplicarHojaConteo', 'id' => ':h', 'origen' => 'Directo'],
+            [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3), ...$this->producto('Higo', 2),
+                "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:p3, :tienda, NOW(), 2, 0, 2, :usuario, 'Activo')",
+                ...$this->hoja('Contada', [':p1', ':p2', ':p3'], [['stockActual' => 5, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 3, 'stockFinal' => 3, 'estado' => 'Contado'], ['stockActual' => 2, 'stockFinal' => 4, 'estado' => 'Contado']])], true);
+
+        $aviso = $peticion['respuesta']['aviso'] ?? '';
+        self::assertStringContainsString('alert-info', $aviso, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertStringContainsString('Aplicados: 1. Saltados: 2.', $aviso);
+        self::assertStringContainsString('El producto no tiene diferencia que aplicar.', $aviso);
+        self::assertStringContainsString('Pera', $aviso);
+        self::assertStringContainsString('Higo', $aviso);
+    }
+
+    /** @comportamiento Si no se pueden leer las incidencias de la hoja, la respuesta trae el aviso fijo y no la consulta. */
+    public function test_lasIncidenciasQueNoSePuedenLeerTraenElAvisoSinLaConsulta(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'abrirIncidenciasAdjuntas', 'id' => ':h'],
+            [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1']), 'CREATE TEMPORARY TABLE modulo_incidencia (id INT)']);
+
+        self::assertArrayNotHasKey('consulta', $peticion['respuesta'] ?? [], $peticion['errores']);
+        self::assertSame('<div class="alert alert-danger"><strong>danger </strong><br/> No se pudieron leer las incidencias de la hoja.</div>',
+            $peticion['respuesta']['error'] ?? null);
+    }
+
+    /**
+     * @comportamiento La hoja lleva en la vista sus avisos y preguntas compuestos, «Dar por terminada» pregunta antes, y
+     *   una hoja que no existe lo dice con el aviso compuesto.
+     */
+    public function test_laHojaLlevaSusAvisosYPreguntasEnLaVista(): void
+    {
+        $hoja = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])], ['id' => ':h', 'accion' => 'editar']);
+        $noExiste = $this->pintar('hojaConteo.php', [], ['id' => '999999']);
+
+        foreach (['<template id="preguntaTerminarHoja">', '<template id="preguntaAnularHoja">', '<template id="resultadoHojaConteo">',
+            '<strong>danger </strong><br/> Respuesta no válida del servidor.', 'onclick="darPorTerminadaHojaConteo('] as $esperado) {
+            self::assertStringContainsString($esperado, $hoja);
+        }
+        self::assertStringContainsString('<strong>warning </strong><br/> No existe esa hoja de conteo.', $noExiste);
+    }
+
+    /** @comportamiento La lista de hojas lleva en la vista sus ventanas: anular un aplicado y el reconteo. */
+    public function test_laListaLlevaSusVentanasEnLaVista(): void
+    {
+        $lista = $this->pintar('ListaArticulosRegularizacion.php', []);
+        $ajustes = $this->pintar('ListaArticulosRegularizacion.php', [], ['ajustes' => '1', 'id' => '999999']);
+
+        foreach (['<template id="formAnularAplicado">', '<template id="formReconteoDiferencias">', '<template id="preguntaAnularMarcadas">'] as $esperado) {
+            self::assertStringContainsString($esperado, $lista);
+        }
+        self::assertStringContainsString('<strong>info </strong><br/> No existe ese aplicado.', $ajustes);
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";

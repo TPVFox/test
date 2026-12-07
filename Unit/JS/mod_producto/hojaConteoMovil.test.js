@@ -10,10 +10,24 @@
 
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const { cargarScriptGlobal } = require('../../../support/js/cargarScriptGlobal');
 
 const FUNCIONES = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/funciones.js');
+const VISTA_AVISOS = path.resolve(__dirname, '../../../../TPVFox/modulos/mod_producto/template/view_avisosHojaConteo.php');
+
+/** Los avisos, preguntas y ventanas de la vista, por su id: lo que la página guarda en cada `<template>`. */
+function plantillasDeLaVista() {
+  const vista = fs.existsSync(VISTA_AVISOS) ? fs.readFileSync(VISTA_AVISOS, 'utf8') : '';
+  const plantillas = {};
+  for (const [, id, contenido] of vista.matchAll(/<template id="(\w+)">([\s\S]*?)<\/template>/g)) {
+    plantillas[id] = contenido;
+  }
+  return plantillas;
+}
+
+const PLANTILLAS = plantillasDeLaVista();
 
 const LINEA = { id: 31, idArticulo: 9, articulo_name: 'Tomate', codBarras: '8410000000017' };
 
@@ -22,21 +36,31 @@ function tarjetaDePrueba({ valores = {}, confirmar = true, extras = {} } = {}) {
   const envoltorio = (id) => new Proxy({}, {
     get: (_, metodo) => {
       if (metodo === 'val') return (valor) => (valor === undefined ? valores[id] ?? '' : (valores[id] = valor));
-      if (metodo === 'html' || metodo === 'text') return (contenido) => { if (contenido !== undefined) pagina.html[id] = contenido; };
+      // Leer el HTML de una plantilla de la vista da su contenido; escribir, lo apunta. Los avisos son lo que se pone en
+      // el aviso de la pantalla
+      if (metodo === 'html' || metodo === 'text') {
+        return (contenido) => {
+          if (contenido === undefined) return PLANTILLAS[id];
+          pagina.html[id] = contenido;
+          if (id === 'avisoHojaConteo' && contenido !== '') pagina.avisos.push(String(contenido));
+          return undefined;
+        };
+      }
       if (metodo === 'attr') return (nombre, valor) => { if (valor !== undefined) pagina.html[id + '@' + nombre] = valor; };
       // El movimiento de las tarjetas (`TQB/CC-2026-035`): se apuntan los estilos puestos, y puede fallar al aplicarse
       if (metodo === 'css') return (estilos) => { if (pagina.fallaCss) throw new Error('estilo'); pagina.estilos[id] = { ...pagina.estilos[id], ...estilos }; return envoltorio(id); };
       return () => envoltorio(id);
     },
   });
-  const $ = (selector) => envoltorio(typeof selector === 'string' && selector.startsWith('#') ? selector.slice(1) : '');
+  // Un selector con otro dentro (lo de la ventana, `.modal-body .x`) se apunta entero
+  const $ = (selector) => envoltorio(typeof selector === 'string' && selector.startsWith('#') && !selector.includes(' ') ? selector.slice(1) : String(selector));
   $.ajax = (opciones) => { pagina.peticiones.push(opciones); };
   $.parseJSON = JSON.parse;
   pagina.contexto = cargarScriptGlobal(FUNCIONES, {
     $,
     jQuery: $,
     document: {},
-    alert: (texto) => { pagina.avisos.push(String(texto)); },
+    alert: jest.fn(),
     confirm: jest.fn(() => confirmar),
     prompt: jest.fn(),
     abrirModal: jest.fn(),
@@ -165,23 +189,28 @@ describe('la tarjeta de contar desde el móvil', () => {
     expect(pagina.ordenes()).toEqual(['siguienteConteoMovil', 'saltarConteoMovil']);
   });
 
-  /** @comportamiento Si el producto ya constaba, el aviso enseña quién, cuándo y cuánto; al confirmar se reenvía confirmado. */
+  /**
+   * @comportamiento Si el producto ya constaba, una ventana pregunta enseñando quién, cuándo y cuánto; con «Guardar el
+   *   mío» se reenvía confirmado.
+   */
   test('el aviso de que ya constaba', () => {
-    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' }, confirmar: true });
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' } });
     pagina.abrir();
     pagina.contexto.guardarConteoMovil(false);
 
     pagina.responder({ ok: false, yaConstaba: { quien: 'Ana', cuando: '2026-12-04 10:15:00', cantidad: 5 } });
 
-    expect(pagina.contexto.confirm).toHaveBeenCalledTimes(1);
-    expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('Ana');
-    expect(pagina.contexto.confirm.mock.calls[0][0]).toContain('5');
+    expect(pagina.contexto.confirm).not.toHaveBeenCalled();
+    expect(pagina.contexto.abrirModal).toHaveBeenCalledWith('Ya estaba contado', expect.stringContaining('guardarConteoMovil(true)'));
+    expect(pagina.html['.modal-body .quienYaConstaba']).toBe('Ana');
+    expect(pagina.html['.modal-body .cantidadYaConstaba']).toBe(5);
+    pagina.contexto.guardarConteoMovil(true);
     expect(pagina.llamadas()[2].data).toEqual({ pulsado: 'guardarConteoMovil', id: 5, idLinea: 31, cantidad: '6', confirmar: 1 });
   });
 
-  /** @comportamiento Si no se confirma el aviso, no se reenvía nada. */
+  /** @comportamiento Si no se acepta la ventana, no se reenvía nada. */
   test('sin confirmar no se reenvía', () => {
-    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' }, confirmar: false });
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '6' } });
     pagina.abrir();
     pagina.contexto.guardarConteoMovil(false);
 
@@ -249,7 +278,9 @@ describe('la tarjeta de contar desde el móvil', () => {
 
     pagina.contexto.guardarConteoMovil(false);
     pagina.llamadas()[pagina.llamadas().length - 1].error();
-    expect(pagina.avisos).toEqual(['No se pudo comunicar con el servidor. Lo ya guardado se conserva.']);
+    expect(pagina.avisos).toHaveLength(1);
+    expect(pagina.avisos[0]).toContain('No se pudo comunicar con el servidor. Lo ya guardado se conserva.');
+    expect(pagina.contexto.alert).not.toHaveBeenCalled();
   });
 
   /** @comportamiento La imagen se pide aparte y, si no hay, la tarjeta funciona igual. */
@@ -525,9 +556,9 @@ describe('el movimiento de las tarjetas al deslizar (TQB/CC-2026-035)', () => {
 
     arrastrar(pagina, -120);
     pagina.cumplir(200);
-    pagina.responder({ ok: false, motivo: 'La hoja ya no admite contar' });
+    pagina.responder({ ok: false, motivo: 'La hoja ya no admite contar', error: '<div class="alert">La hoja ya no admite contar</div>' });
 
-    expect(pagina.avisos).toEqual(['La hoja ya no admite contar']);
+    expect(pagina.avisos).toEqual(['<div class="alert">La hoja ya no admite contar</div>']);
     expect(pagina.transformacion()).toBe('');
     expect(pagina.html.etiquetaGestoMovil).toBe('');
   });
