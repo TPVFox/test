@@ -111,20 +111,22 @@ final class AplicarConteoSeguroIntegracionTest extends CasoIntegracion
     public function test_unErrorDentroDeUnaOperacionLaDeshaceYNoDejaNadaAbierto(): void
     {
         $hojas = new \ClaseHojasConteo();
-        $enTransaccion = new \ReflectionMethod(\ClaseHojasConteo::class, 'enTransaccion');
-        $enTransaccion->setAccessible(true);
+        $empezar = new \ReflectionMethod(\ClaseHojasConteo::class, 'empezarTransaccion');
+        $empezar->setAccessible(true);
+        $terminar = new \ReflectionMethod(\ClaseHojasConteo::class, 'terminarTransaccion');
+        $terminar->setAccessible(true);
 
-        $respuesta = $enTransaccion->invoke($hojas, function () {
-            $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'marcador_prueba', '{}', NOW())");
-            throw new \RuntimeException('Fallo de prueba');
-        });
+        // Como en cada operación de la clase: la excepción del trabajo se recoge y la transacción se termina con false.
+        $punto = $empezar->invoke($hojas);
+        $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'marcador_prueba', '{}', NOW())");
+        $respuesta = $terminar->invoke($hojas, $punto, false, 'Fallo de prueba');
 
         self::assertFalse($respuesta['ok'] ?? true, 'El error se devuelve como un rechazo, no se lanza');
         self::assertSame('0', (string) $this->db->query("SELECT COUNT(*) FROM modulos_configuracion WHERE nombre_modulo = 'marcador_prueba'")->fetch_row()[0]);
         $anidadas = new \ReflectionProperty(\ClaseHojasConteo::class, 'anidadas');
         $anidadas->setAccessible(true);
         self::assertSame(0, $anidadas->getValue($hojas));
-        $despues = $enTransaccion->invoke($hojas, fn () => ['ok' => true]);
+        $despues = $terminar->invoke($hojas, $empezar->invoke($hojas), ['ok' => true], '');
         self::assertTrue($despues['ok'] ?? false);
     }
 }
