@@ -92,6 +92,22 @@ final class TareasContarPedidoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('No existe el pedido.', (string) ($noExiste['respuesta']['error'] ?? ''));
     }
 
+    /** @comportamiento Las órdenes del conteo devuelven la ventana compuesta: elegir un pedido, quién se encarga, la pregunta de los 0 y lo que pasó al crear su hoja. */
+    public function test_lasOrdenesDelConteoDevuelvenLaVentana(): void
+    {
+        $preparacion = array_merge($this->pedidoConUnProductoDePeso(), $this->personaQuePuedeContar());
+        $sinPedido = $this->ejecutar(['pulsado' => 'estadoContarPedido', 'idPedido' => '0', 'idTemporal' => '0'], $preparacion, true, false);
+        $estado = $this->ejecutar(['pulsado' => 'estadoContarPedido', 'idPedido' => ':ped1', 'idTemporal' => '0'], $preparacion, true, false);
+        $pregunta = $this->ejecutar(['pulsado' => 'productosA0', 'idPedido' => ':ped1'], $preparacion, true, false);
+        $ceros = $this->ejecutar(['pulsado' => 'hojaDeCeros', 'idPedido' => ':ped1', 'productos' => [':a1']], $preparacion, true, true);
+
+        self::assertStringContainsString('seleccionar un pedido', (string) ($sinPedido['respuesta']['html'] ?? ''), json_encode($sinPedido['respuesta']));
+        self::assertStringContainsString('Crear la hoja', (string) ($estado['respuesta']['html'] ?? ''));
+        self::assertStringContainsString('Marta', (string) ($estado['respuesta']['html'] ?? ''));
+        self::assertStringContainsString('Manzana de peso', (string) ($pregunta['respuesta']['html'] ?? ''));
+        self::assertStringContainsString('Se ha creado la hoja', (string) ($ceros['respuesta']['html'] ?? ''), json_encode($ceros['respuesta']));
+    }
+
     /** @return list<string> Una persona activa con el permiso de contar las hojas. */
     private function personaQuePuedeContar(): array
     {

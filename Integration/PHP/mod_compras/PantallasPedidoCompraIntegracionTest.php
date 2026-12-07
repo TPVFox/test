@@ -308,8 +308,8 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('id="bContar"', $pedidoVer['html'], 'Al ver, no se cuenta');
     }
 
-    /** @comportamiento El listado de pedidos ya no lleva el acceso «Hojas de conteo»; solo da la dirección de la lista, para la ventana de «Contar», a quien puede abrir esa vista (`TQB/CC-2026-027`, cambiado en `TQB/CC-2026-039`). */
-    public function test_elListadoDePedidosYaNoOfreceLasHojasDeConteoPeroDaLaDireccionConPermiso(): void
+    /** @comportamiento El listado de pedidos ya no lleva el acceso «Hojas de conteo» ni la dirección de la lista: la da la ventana de «Contar», que compone la orden, a quien puede abrir esa vista (`TQB/CC-2026-027`, cambiado en `TQB/CC-2026-039` y `TQC/CC-2026-020`). */
+    public function test_elListadoDePedidosYaNoOfreceLasHojasDeConteoNiDaLaDireccion(): void
     {
         $permisos = static fn (int $valor): array => [
             "DELETE FROM permisos WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista IN ('', 'ListaArticulosRegularizacion.php') AND accion = ''",
@@ -322,7 +322,7 @@ final class PantallasPedidoCompraIntegracionTest extends CasoIntegracion
 
         // El menú general sigue llevando su enlace; las opciones generales de pedidos, no
         self::assertStringNotContainsString('<a class="btn btn-default" href="../mod_producto/ListaArticulosRegularizacion.php">Hojas de conteo</a>', $con['html'], $con['errores']);
-        self::assertStringContainsString("urlHojasDeConteo = '../mod_producto/ListaArticulosRegularizacion.php'", $con['html']);
+        self::assertStringNotContainsString('urlHojasDeConteo', $con['html'], $con['errores']);
         self::assertStringNotContainsString('ListaArticulosRegularizacion.php', $sin['html'], $sin['errores']);
     }
 

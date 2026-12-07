@@ -294,6 +294,73 @@ final class FuncionesComprasIntegracionTest extends CasoIntegracion
         self::assertSame([1, 0], [\comprobarAlbaran($con, $this->db), \comprobarAlbaran($sin, $this->db)]);
     }
 
+    /** @comportamiento Sin un pedido elegido, la ventana de contar lo pide y ofrece la lista de hojas solo a quien puede abrirla. */
+    public function test_laVentanaDeContarSinPedidoOfreceLaListaConPermiso(): void
+    {
+        $con = \htmlVentanaElegirPedido(true);
+        $sin = \htmlVentanaElegirPedido(false);
+
+        self::assertStringContainsString('seleccionar un pedido', $con);
+        self::assertStringContainsString('../mod_producto/ListaArticulosRegularizacion.php', $con);
+        self::assertStringContainsString('seleccionar un pedido', $sin);
+        self::assertStringNotContainsString('ListaArticulosRegularizacion.php', $sin);
+    }
+
+    /** @comportamiento Sin hoja abierta, la ventana ofrece las personas, con «Sin asignar» por defecto y los nombres escapados, y crea con la elegida. */
+    public function test_laVentanaDeContarOfreceLasPersonasEscapadas(): void
+    {
+        $html = \htmlVentanaResponsableConteo(12, [['id' => 3, 'nombre' => 'Marta'], ['id' => 4, 'nombre' => 'Irene <b>']]);
+
+        self::assertStringContainsString('<option value="0" selected>Sin asignar</option>', $html);
+        self::assertStringContainsString('<option value="3">Marta</option>', $html);
+        self::assertStringContainsString('Irene &lt;b&gt;', $html);
+        self::assertStringContainsString('crearHojaDelPedido(12, ', $html);
+        self::assertStringContainsString('Crear la hoja', $html);
+    }
+
+    /** @comportamiento Con una hoja abierta, la ventana ofrece abrirla y, si el pedido cambió, actualizar el conteo con lo que añade y quita. */
+    public function test_laVentanaDeLaHojaAbiertaOfreceActualizarSiCambio(): void
+    {
+        $cambia = \htmlVentanaHojaDelPedido(12, 7, 40, 2, 1);
+        $igual = \htmlVentanaHojaDelPedido(12, 0, 40, 0, 0);
+
+        self::assertStringContainsString('Ya hay una hoja de conteo para este pedido', $cambia);
+        self::assertStringContainsString('hojaConteo.php?id=40&amp;accion=editar', $cambia);
+        self::assertStringContainsString('añade 2 productos y quita 1 sin contar', $cambia);
+        self::assertStringContainsString('actualizarConteoPedido(12, 7, 40)', $cambia);
+        self::assertStringNotContainsString('Crear la hoja', $cambia);
+        self::assertStringContainsString('Ya hay una hoja de conteo para este pedido', $igual);
+        self::assertStringNotContainsString('actualizarConteoPedido', $igual);
+    }
+
+    /** @comportamiento La pregunta de los productos de peso a 0 explica qué pasa al marcar, enseña el stock del programa con los nombres escapados y, sin productos, no pregunta. */
+    public function test_laPreguntaDeLosCerosEnsenaElStockEscapado(): void
+    {
+        $html = \htmlVentanaProductosA0(12, [['idArticulo' => 5, 'nombre' => 'Pera <script>', 'stock' => '3.5']]);
+
+        self::assertStringContainsString('su stock pasa a 0', $html);
+        self::assertStringContainsString('Stock del programa', $html);
+        self::assertStringContainsString('<input type="checkbox" class="productoA0" value="5">', $html);
+        self::assertStringContainsString('Pera &lt;script&gt;', $html);
+        self::assertStringContainsString('3.5', $html);
+        self::assertStringContainsString('crearHojaDeCeros(12)', $html);
+        self::assertSame('', \htmlVentanaProductosA0(12, []));
+    }
+
+    /** @comportamiento Tras crear la hoja de los 0, la ventana dice la hoja creada y si el stock pasó a 0, o que no se creó ninguna. */
+    public function test_laVentanaDeLaHojaDeCerosDiceLoQuePaso(): void
+    {
+        $aplicada = \htmlVentanaHojaDeCeros(40, 2);
+        $sinAplicar = \htmlVentanaHojaDeCeros(40, 0);
+        $ninguna = \htmlVentanaHojaDeCeros(0, 0);
+
+        self::assertStringContainsString('Se ha creado la hoja nº 40', $aplicada);
+        self::assertStringContainsString('hojaConteo.php?id=40&amp;accion=ver', $aplicada);
+        self::assertStringContainsString('El stock de 2 producto(s) ha pasado a 0.', $aplicada);
+        self::assertStringContainsString('No se ha cambiado el stock', $sinAplicar);
+        self::assertStringContainsString('No se ha creado ninguna hoja', $ninguna);
+    }
+
     /** Un pedido guardado del proveedor, con su número. */
     private function pedido(int $proveedor, int $numero, string $estado = 'Guardado'): int
     {
