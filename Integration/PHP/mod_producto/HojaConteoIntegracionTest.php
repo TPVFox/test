@@ -2422,6 +2422,24 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertDoesNotMatchRegularExpression('/onclick="aplicarConteoHoja\(\d+\)">Aplicar</', $documentado);
     }
 
+    /**
+     * @comportamiento Si la base no deja leer la hoja, la pantalla enseña el aviso fijo, y no dice que la hoja no
+     *   existe (`TQB/CC-2026-059`).
+     */
+    public function test_unaHojaQueNoSePuedeLeerEnsenaElAvisoFijo(): void
+    {
+        // Una tabla temporal con el nombre de la de las hojas, sin sus columnas, tapa la de verdad en esta conexión
+        $pantalla = $this->pintar('hojaConteo.php', [
+            ...$this->producto('Kiwi', 5),
+            ...$this->hoja('En creación', [':p1']),
+            'CREATE TEMPORARY TABLE stocksRegularizaciont (id INT)',
+        ], ['id' => ':h']);
+
+        self::assertStringContainsString('No se pudieron leer las hojas de conteo.', $pantalla);
+        self::assertStringContainsString('alert-danger', $pantalla);
+        self::assertStringNotContainsString('No existe esa hoja de conteo.', $pantalla);
+    }
+
     private function ajusteAntiguo(): string
     {
         return "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado) VALUES (:pN, :tienda, '2026-11-01 10:00:00', 5, -1, 4, :usuario, 'Activo')";
