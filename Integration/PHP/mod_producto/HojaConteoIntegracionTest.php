@@ -616,6 +616,21 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('<td>2026-11-27 09:30:00</td>', $contada, 'Terminada, sí');
     }
 
+    /**
+     * @comportamiento El icono de imprimir de la lista, con una hoja en conteo y el permiso de Contar, pide volver a tomar
+     *   el inicio, como el botón de la hoja (`TQB/CC-2026-053`); sin el permiso, solo reimprime (`TQB/CC-2026-056`).
+     */
+    public function test_imprimirDesdeLaListaTomaElInicioComoLaHoja(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])];
+        $conContar = $this->pintar('ListaArticulosRegularizacion.php', $preparacion);
+        $sinContar = $this->pintar('ListaArticulosRegularizacion.php', [...$preparacion,
+            "UPDATE permisos SET permiso = 0 WHERE idUsuario = :usuario AND modulo = 'mod_producto' AND vista = 'hojaConteo.php' AND accion = 'Contar'"]);
+
+        self::assertMatchesRegularExpression('#imprimirHojaConteo\(\'ciega\', \'[0-9]+\', \'Hoja de conteo nº [0-9]+\', [0-9]+, false, true\)#', $conContar);
+        self::assertMatchesRegularExpression('#imprimirHojaConteo\(\'ciega\', \'[0-9]+\', \'Hoja de conteo nº [0-9]+\', [0-9]+, false, false\)#', $sinContar);
+    }
+
     /** Un pedido guardado de un proveedor, con la incidencia de la hoja `:h` apuntando a él, como la deja «Contar». */
     private function hojaDeUnPedido(): array
     {
