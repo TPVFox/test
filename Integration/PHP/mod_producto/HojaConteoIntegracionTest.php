@@ -1159,6 +1159,42 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('0', $modal['consultas']['cuantas'], 'El modal no abre la incidencia del conteo');
     }
 
+    /**
+     * TQB/CC-2026-048.
+     *
+     * @comportamiento Al terminar, el paso que resuelve la incidencia de la hoja dice el resultado, con las cuentas del
+     *   «Resumen» de la hoja: productos, contados, cuántos con diferencia y lo que falta y sobra.
+     */
+    public function test_terminarResuelveLaIncidenciaConElResultado(): void
+    {
+        $casos = [
+            'con faltas y sobras' => [[['stockActual' => 5, 'stockFinal' => 2], ['stockActual' => 3, 'stockFinal' => 4.5], ['stockActual' => 2, 'stockFinal' => 2], []],
+                'La hoja se dio por terminada: 4 productos, 3 contados, 2 con diferencia (faltan 3, sobran 1,5).'],
+            'sin diferencias' => [[['stockActual' => 5, 'stockFinal' => 5], []], 'La hoja se dio por terminada: 2 productos, 1 contado, ninguno con diferencia.'],
+            'solo sobras' => [[['stockActual' => 1, 'stockFinal' => 1.25]], 'La hoja se dio por terminada: 1 producto, 1 contado, 1 con diferencia (sobran 0,25).'],
+        ];
+        foreach ($casos as $caso => [$lineas, $esperado]) {
+            $productos = [];
+            $siembra = [];
+            foreach (array_keys($lineas) as $i) {
+                $siembra = [...$siembra, ...$this->producto('Producto ' . $i, 5)];
+                $productos[] = ':p' . ($i + 1);
+            }
+            $peticion = $this->ejecutar(['pulsado' => 'terminarHojaConteo', 'id' => ':h'], [...$siembra, ...$this->hoja('En conteo', $productos, $lineas),
+                "UPDATE stocksRegularizaciont SET fechaInicio = '2026-11-27 09:00:00', fechaFinal = '2026-11-27 09:30:00' WHERE id = :h",
+                "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900081, 'Abierta', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+                "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (900081, NOW(), :usuario, 'mod_producto', 'hoja', :h, 'Contar', '{}', 'Abierta')",
+                'UPDATE stocksRegularizaciont SET idIncidencia = 900081 WHERE id = :h'], true, [], [
+                'estado' => 'SELECT estado FROM modulo_incidenciat WHERE id = 900081',
+                'paso' => 'SELECT mensaje FROM modulo_incidencia WHERE num_incidencia = 900081 ORDER BY id DESC LIMIT 1',
+            ]);
+
+            self::assertTrue($peticion['respuesta']['ok'] ?? null, $caso . ': ' . $peticion['errores'] . json_encode($peticion['respuesta']));
+            self::assertSame('Resuelta', $peticion['consultas']['estado'], $caso);
+            self::assertSame($esperado, $peticion['consultas']['paso'], $caso);
+        }
+    }
+
     /** @comportamiento Aplicar abre una incidencia por producto aplicado, con quien aplica, y el aplicado, el producto y la hoja como documentos (el aplicado, desde `TQB/CC-2026-040`). */
     public function test_aplicarAbreUnaIncidenciaPorProducto(): void
     {
