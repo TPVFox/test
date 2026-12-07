@@ -218,6 +218,16 @@ describe('imprimir la hoja de conteo', () => {
   });
 });
 
+describe('un conteo empieza imprimiendo o con tarjetas (TQB/CC-2026-049)', () => {
+  /** @comportamiento Sin el botón «Empezar conteo», tampoco queda su función: imprimir manda la orden por su cuenta. */
+  test('no queda empezarHojaConteo', () => {
+    const pagina = hojaDePrueba();
+
+    expect(pagina.contexto.empezarHojaConteo).toBeUndefined();
+    expect(typeof pagina.contexto.imprimirHojaConteo).toBe('function');
+  });
+});
+
 describe('imprimir una hoja en creación empieza el conteo (TQB/CC-2026-042)', () => {
   /** @comportamiento Con la hoja en creación, imprimir avisa; confirmado, empieza el conteo, imprime y recarga al recibir el PDF. */
   test('confirmado, empieza el conteo e imprime', () => {

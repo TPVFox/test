@@ -123,6 +123,28 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertNull($peticion['consultas']['higo']);
     }
 
+    /**
+     * TQB/CC-2026-049.
+     *
+     * @comportamiento Empezar el conteo, que ya solo hace imprimir, deja en la incidencia de la hoja «Conteo empezado al
+     *   imprimir la hoja.», firmado por quien imprime, sin cambiar su estado ni su responsable.
+     */
+    public function test_empezarAlImprimirLoAnotaEnLaIncidenciaDeLaHoja(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'empezarHojaConteo', 'id' => ':h'], [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']),
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900091, 'En espera', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (900091, NOW(), :usuario, 'mod_producto', 'hoja', :h, 'Contar', '{}', 'En espera')",
+            'UPDATE stocksRegularizaciont SET idIncidencia = 900091 WHERE id = :h'], true, [], [
+            'cabecera' => "SELECT CONCAT(estado, '|', IFNULL(id_responsable, '-')) FROM modulo_incidenciat WHERE id = 900091",
+            'paso' => "SELECT CONCAT(mensaje, '|', id_usuario) FROM modulo_incidencia WHERE num_incidencia = 900091 ORDER BY id DESC LIMIT 1",
+            'quien' => 'SELECT :usuario',
+        ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Conteo empezado al imprimir la hoja.|' . $peticion['consultas']['quien'], $peticion['consultas']['paso']);
+        self::assertSame('En espera|-', $peticion['consultas']['cabecera']);
+    }
+
     /** @comportamiento Una hoja sin ningún producto no empieza el conteo. */
     public function test_unaHojaSinProductosNoEmpieza(): void
     {
@@ -741,7 +763,9 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertLessThan(strpos($enCreacion, 'id="resumenHojaConteo"'), strpos($enCreacion, 'id="idsHojaConteo"'), 'Añadir en bloque, dentro de la cabecera, antes del resumen de su lado');
         self::assertLessThan(strpos($enCreacion, 'id="Row0"'), strpos($enCreacion, 'id="resumenHojaConteo"'), 'El resumen, arriba, antes de la fila de entrada');
         self::assertStringContainsString('placeholder="Contado"', $enConteo);
-        self::assertStringContainsString('empezarHojaConteo(', $enCreacion);
+        // Sin «Empezar conteo»: un conteo empieza imprimiendo o con tarjetas (TQB/CC-2026-049)
+        self::assertStringNotContainsString('empezarHojaConteo(', $enCreacion);
+        self::assertStringContainsString('imprimirHojaConteo(', $enCreacion);
         self::assertStringNotContainsString('Dar por terminada', $enCreacion);
         self::assertStringContainsString('Guardar (Alt+G)', $enConteo);
         self::assertStringContainsString('Dar por terminada', $enConteo);

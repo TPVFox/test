@@ -142,6 +142,29 @@ final class HojaConteoMovilIntegracionTest extends CasoIntegracion
         self::assertNotNull($this->linea($lineas[$b])['fechaConteo'], 'Mismo valor: sigue siendo de tarjeta');
     }
 
+    /**
+     * TQB/CC-2026-049.
+     *
+     * @comportamiento El primer guardado con tarjetas, que empieza el conteo, deja en la incidencia de la hoja «Conteo
+     *   empezado con tarjetas.», firmado por quien cuenta y sin cambiar su estado; los siguientes no dejan nada.
+     */
+    public function test_elPrimerGuardadoConTarjetasLoAnotaEnLaIncidenciaDeLaHoja(): void
+    {
+        $a = $this->producto('Tomate', 10.0);
+        $b = $this->producto('Pepino', 4.0);
+        [$hoja, $lineas] = $this->hoja([$a, $b]);
+        $incidencia = (int) $this->hojaFila($hoja)['idIncidencia'];
+        $estadoAntes = $this->db->query("SELECT estado FROM modulo_incidenciat WHERE id = {$incidencia}")->fetch_row()[0];
+
+        $this->hojas->guardarConteo($hoja, $lineas[$a], '8', $this->usuario, $this->tienda, false);
+        $this->hojas->guardarConteo($hoja, $lineas[$b], '3', $this->usuario, $this->tienda, false);
+
+        self::assertGreaterThan(0, $incidencia, 'La hoja nace con su incidencia');
+        $pasos = $this->db->query("SELECT id_usuario FROM modulo_incidencia WHERE num_incidencia = {$incidencia} AND mensaje = 'Conteo empezado con tarjetas.'")->fetch_all();
+        self::assertSame([[(string) $this->usuario]], $pasos);
+        self::assertSame($estadoAntes, $this->db->query("SELECT estado FROM modulo_incidenciat WHERE id = {$incidencia}")->fetch_row()[0]);
+    }
+
     /** @comportamiento El stock es el del momento de guardar, no el de abrir la tarjeta: las ventas de en medio no cuentan. */
     public function test_elStockEsElDelMomentoDeGuardarNoElDeAbrir(): void
     {
