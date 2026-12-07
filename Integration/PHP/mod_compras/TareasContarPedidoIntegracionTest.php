@@ -74,6 +74,24 @@ final class TareasContarPedidoIntegracionTest extends CasoIntegracion
         self::assertSame([0], $sin['responsables'], 'Sin asignar');
     }
 
+    /** @comportamiento Los rechazos de las órdenes del conteo —sin permiso, o el motivo de la hoja— llegan con el formato de aviso del programa. */
+    public function test_losRechazosDelConteoLleganComoAviso(): void
+    {
+        $preparacion = $this->pedidoConUnProductoDePeso();
+        $sinPermiso = [];
+        foreach (['contarPedido', 'estadoContarPedido', 'actualizarConteoPedido', 'hojaDeCeros'] as $orden) {
+            $sinPermiso[$orden] = $this->ejecutar(['pulsado' => $orden, 'idPedido' => ':ped1', 'idTemporal' => '0', 'productos' => [':a1']], $preparacion, false, false);
+        }
+        $noExiste = $this->ejecutar(['pulsado' => 'estadoContarPedido', 'idPedido' => '999999999', 'idTemporal' => '0'], $preparacion, true, false);
+
+        foreach ($sinPermiso as $orden => $peticion) {
+            self::assertStringContainsString('<div class="alert alert-warning">', (string) ($peticion['respuesta']['error'] ?? ''), $orden);
+            self::assertStringContainsString('No tiene permiso para crear hojas de conteo.', (string) ($peticion['respuesta']['error'] ?? ''), $orden);
+        }
+        self::assertStringContainsString('<div class="alert alert-warning">', (string) ($noExiste['respuesta']['error'] ?? ''));
+        self::assertStringContainsString('No existe el pedido.', (string) ($noExiste['respuesta']['error'] ?? ''));
+    }
+
     /** @return list<string> Una persona activa con el permiso de contar las hojas. */
     private function personaQuePuedeContar(): array
     {
