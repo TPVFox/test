@@ -1314,6 +1314,29 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('Abierta', $peticion['consultas']['incidencia']);
     }
 
+    /**
+     * TQB/CC-2026-051.
+     *
+     * @comportamiento Anular en parte con la incidencia «En espera» la deja «En espera» y con su responsable: se sigue
+     *   esperando el resto.
+     */
+    public function test_anularEnParteConservaElEnEspera(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'anularAplicado', 'idLinea' => ':l1', 'unidades' => '-2', 'texto' => 'El proveedor abona dos'],
+            [...$this->aplicadoAbierto(), "UPDATE modulo_incidenciat SET estado = 'En espera' WHERE id = 900003"], true, [],
+            $this->consultasAnular() + [
+                'responsable' => 'SELECT id_responsable FROM modulo_incidenciat WHERE id = 900003',
+                'paso' => 'SELECT mensaje FROM modulo_incidencia WHERE num_incidencia = 900003 ORDER BY id DESC LIMIT 1',
+                'quien' => 'SELECT :usuario',
+            ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('Activo', $peticion['consultas']['estado']);
+        self::assertSame('En espera', $peticion['consultas']['incidencia']);
+        self::assertSame($peticion['consultas']['quien'], $peticion['consultas']['responsable']);
+        self::assertStringContainsString('El proveedor abona dos', $peticion['consultas']['paso']);
+    }
+
     /** @comportamiento Anular se rechaza sin cambiar nada: sin texto, de más, con otro signo, sin permiso o sin sesión. */
     public function test_anularSeRechazaSinCambiarNada(): void
     {

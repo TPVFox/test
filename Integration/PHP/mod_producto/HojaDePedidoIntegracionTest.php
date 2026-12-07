@@ -270,6 +270,28 @@ final class HojaDePedidoIntegracionTest extends CasoIntegracion
         self::assertCount(1, array_filter($this->documentos($hoja), fn ($d) => $d[1] === 'pedido'));
     }
 
+    /**
+     * TQB/CC-2026-051.
+     *
+     * @comportamiento Añadir el pedido guardado a la incidencia «En espera» de su hoja la deja «En espera»: solo anota el
+     *   pedido, como documento.
+     */
+    public function test_alEnlazarElPedidoLaIncidenciaConservaSuEstado(): void
+    {
+        $a = $this->producto('Manzana', 5, 'peso');
+        $temporal = $this->pedidoEnPreparacion([$a]);
+        $this->hojas->contarPedido(0, $temporal, $this->tienda, $this->usuario);
+        $hoja = (int) $this->hojasDeUnPedido()[0]['id'];
+        $incidencia = (int) $this->db->query("SELECT idIncidencia FROM stocksRegularizaciont WHERE id = {$hoja}")->fetch_row()[0];
+        $this->db->query("UPDATE modulo_incidenciat SET estado = 'En espera' WHERE id = {$incidencia}");
+
+        $enlace = $this->hojas->enlazarConPedido($temporal, 777, $this->usuario);
+
+        self::assertTrue($enlace['ok'] ?? false, json_encode($enlace));
+        self::assertContains(['mod_compras', 'pedido', '777'], $this->documentos($hoja));
+        self::assertSame('En espera', $this->db->query("SELECT estado FROM modulo_incidenciat WHERE id = {$incidencia}")->fetch_row()[0]);
+    }
+
     /** @comportamiento Con una hoja abierta del pedido —en creación o en conteo— no se crea otra. */
     public function test_conUnaHojaAbiertaNoSeCreaOtra(): void
     {
