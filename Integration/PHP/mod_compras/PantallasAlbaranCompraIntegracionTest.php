@@ -400,8 +400,9 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
     }
 
     /**
-     * @comportamiento Un albarán sin guardar con incidencias dice que guardarlo completa la documentación de los aplicados
-     *   (TQB/CC-2026-030); el guardado conserva el aviso de modificarlo; al verlo, ninguno.
+     * @comportamiento El albarán cuyo temporal lleva aplicados dice que guardarlo completa su documentación
+     *   (TQB/CC-2026-030), sin número ni incidencias; con incidencias y sin aplicados, aunque esté «Sin Guardar», da
+     *   el aviso de modificarlo (TQC/CC-2026-017, DEV-099); al verlo, ninguno.
      */
     public function test_elAlbaranSinGuardarConIncidenciasDiceQueGuardarloLoCompleta(): void
     {
@@ -409,15 +410,33 @@ final class PantallasAlbaranCompraIntegracionTest extends CasoIntegracion
             "INSERT INTO modulo_incidenciat (estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES ('Abierta', :usuario, :usuario, NOW(), 'mod_compras', NOW())",
             "INSERT INTO modulo_incidencia (num_incidencia, fecha_creacion, id_usuario, dedonde, vista, id_documento, mensaje, datos, estado) VALUES (LAST_INSERT_ID(), NOW(), :usuario, 'mod_compras', 'albaran', :alb1, 'Revisar', '{}', '0')",
         ];
+        $conAplicado = $this->pintar('albaran.php', ['tActual' => ':talb1'], $this->temporalConAplicado());
         $sinGuardar = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], array_merge($this->albaranGuardado('Sin Guardar'), $incidencia));
         $guardado = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'editar'], array_merge($this->albaranGuardado(), $incidencia));
         $enVer = $this->pintar('albaran.php', ['id' => ':alb1', 'accion' => 'ver'], array_merge($this->albaranGuardado('Sin Guardar'), $incidencia));
 
-        self::assertStringContainsString('documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos', $sinGuardar['html'], $sinGuardar['errores']);
-        self::assertStringNotContainsString('su corrección desaparecería', $sinGuardar['html']);
+        self::assertStringContainsString('documenta aplicados de conteo y aún no está guardado: hasta que lo guardes, esos aplicados siguen abiertos', $conAplicado['html'], $conAplicado['errores']);
+        self::assertStringNotContainsString('su corrección desaparecería', $conAplicado['html']);
+        self::assertStringContainsString('su corrección desaparecería al modificarlo o eliminarlo', $sinGuardar['html'], 'Sin aplicados, «Sin Guardar» no dice que los documenta');
+        self::assertStringNotContainsString('aún no está guardado', $sinGuardar['html']);
         self::assertStringContainsString('su corrección desaparecería al modificarlo o eliminarlo', $guardado['html']);
         self::assertStringNotContainsString('aún no está guardado', $guardado['html']);
         self::assertStringNotContainsString('aún no está guardado', $enVer['html'], 'Al ver, no se avisa');
+    }
+
+    /**
+     * Un proveedor y un temporal de albarán nuevo, sin número ni incidencias, que lleva un aplicado de conteo.
+     *
+     * @return list<string>
+     */
+    private function temporalConAplicado(): array
+    {
+        return [
+            "INSERT INTO proveedores (nombrecomercial, razonsocial, nif, direccion, fecha_creado, estado) VALUES ('Frutas compra', 'Frutas compra SL', 'X1', 'Sin direccion', NOW(), 'Activo')",
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Pera de compra', 'Activo', NOW(), 2, 'unidad')",
+            "INSERT INTO albproltemporales (Su_numero, estadoAlbPro, idTienda, idUsuario, Fecha, fechaInicio, idProveedor, total, Productos, Pedidos) VALUES ('', 'Sin Guardar', :tienda, :usuario, '2026-02-04', NOW(), :p1, 0, '[]', '[]')",
+            "INSERT INTO stocksRegularizacion (idArticulo, idTienda, fechaRegularizacion, stockActual, stockModif, stockFinal, idUsuario, estado, origen, idTemporal, tipoTemporal) VALUES (:a1, :tienda, '2026-02-04 10:00:00', 5, -1, 4, :usuario, 'Activo', 'Directo', :talb1, 'C')",
+        ];
     }
 
     /**
