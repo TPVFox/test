@@ -239,6 +239,19 @@ describe('la tarjeta de contar desde el móvil', () => {
     expect(pagina.ordenes().filter((orden) => orden === 'guardarConteoMovil')).toHaveLength(2);
   });
 
+  /** @comportamiento Un fallo de red al pedir la imagen no avisa; al guardar, sí (`TQB/CC-2026-055`, DEV-170). */
+  test('un fallo de red con la imagen no avisa', () => {
+    const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
+    pagina.abrir();
+
+    pagina.imagenes()[0].error();
+    expect(pagina.avisos).toEqual([]);
+
+    pagina.contexto.guardarConteoMovil(false);
+    pagina.llamadas()[pagina.llamadas().length - 1].error();
+    expect(pagina.avisos).toEqual(['No se pudo comunicar con el servidor. Lo ya guardado se conserva.']);
+  });
+
   /** @comportamiento La imagen se pide aparte y, si no hay, la tarjeta funciona igual. */
   test('sin imagen la tarjeta funciona', () => {
     const pagina = tarjetaDePrueba({ valores: { cantidadMovil: '8' } });
