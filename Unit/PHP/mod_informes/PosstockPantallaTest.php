@@ -195,8 +195,8 @@ final class PosstockPantallaTest extends TestCase
 
     /**
      * @comportamiento Con el permiso de crear pedidos, la fila del punto de pedido lleva su casilla con el
-     *   producto, la cantidad recomendada, la severidad y si el proveedor elegido es el principal; sin el
-     *   permiso, o en otro caso, no la lleva (`TQT/CC-2026-014`).
+     *   producto y su nombre, la cantidad recomendada —1 con «Stock OK»—, la severidad y si el proveedor
+     *   elegido es el principal; sin el permiso, o en otro caso, no la lleva (`TQT/CC-2026-014`).
      */
     public function test_laFilaDelPuntoDePedidoLlevaLaCasillaDelPedido(): void
     {
@@ -207,7 +207,10 @@ final class PosstockPantallaTest extends TestCase
         $conPermiso = renderFilasTablaPosstock([$fila, $otroCaso], $cfg + ['puede_pedir' => true]);
         $sinPermiso = renderFilasTablaPosstock([$fila], $cfg);
 
-        self::assertStringContainsString('<input type="checkbox" class="posstockPedir" data-idarticulo="7" data-cantidad="13" data-severidad="CRITICA" data-principal="1">', $conPermiso);
+        $stockOk = renderFilasTablaPosstock([['stock_actual' => 300.0, 'severidad' => 'MEDIA', 'modelo_usado' => 'BN'] + $fila], $cfg + ['puede_pedir' => true]);
+
+        self::assertStringContainsString('<input type="checkbox" class="posstockPedir" data-idarticulo="7" data-nombre="Zz Cola" data-cantidad="13" data-severidad="CRITICA" data-principal="1">', $conPermiso);
+        self::assertStringContainsString('data-cantidad="1" data-severidad="MEDIA"', $stockOk, 'Con «Stock OK», 1: ninguna línea entra a 0');
         self::assertSame(1, substr_count($conPermiso, 'posstockPedir'), 'Solo en el punto de pedido');
         self::assertStringNotContainsString('posstockPedir', $sinPermiso);
     }
