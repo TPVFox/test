@@ -190,4 +190,24 @@ final class HojaConteoTransaccionesIntegracionTest extends CasoIntegracion
         self::assertStringContainsString('Lock wait timeout exceeded', (string) file_get_contents($this->registro));
         self::assertSame('Sin contar', (string) $this->db->query("SELECT estado FROM stocksRegularizacion WHERE id = {$linea}")->fetch_row()[0]);
     }
+
+    /** @comportamiento Un fallo de la base al guardar la configuración da su aviso fijo y el detalle queda en el registro. */
+    public function test_unFalloAlGuardarLaConfiguracionQuedaEnElRegistro(): void
+    {
+        $clase = new class extends \ClaseHojasConteo {
+            protected function consultaDML($sql, $params = [])
+            {
+                if (str_contains($sql, 'modulos_configuracion')) {
+                    return parent::consultaDML('UPDATE tabla_que_no_existe_en_la_prueba SET campo = 1');
+                }
+
+                return parent::consultaDML($sql, $params);
+            }
+        };
+
+        $respuesta = $clase->guardarConfiguracionConteo(['reserva_conteo_minutos' => '15']);
+
+        self::assertSame(['ok' => false, 'error' => 'No se pudo guardar la configuración.'], $respuesta);
+        self::assertStringContainsString('tabla_que_no_existe_en_la_prueba', (string) file_get_contents($this->registro));
+    }
 }
