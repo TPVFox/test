@@ -218,13 +218,65 @@ describe('imprimir la hoja de conteo', () => {
   });
 });
 
-describe('un conteo empieza imprimiendo o con tarjetas (TQB/CC-2026-049)', () => {
-  /** @comportamiento Sin el botón «Empezar conteo», tampoco queda su función: imprimir manda la orden por su cuenta. */
+describe('el conteo se inicia desde la hoja con «Iniciar conteo» (TQB/CC-2026-053, antes TQB/CC-2026-049)', () => {
+  /** @comportamiento La función del antiguo «Empezar conteo» no vuelve: iniciar es la suya propia, e imprimir sigue. */
   test('no queda empezarHojaConteo', () => {
     const pagina = hojaDePrueba();
 
     expect(pagina.contexto.empezarHojaConteo).toBeUndefined();
+    expect(typeof pagina.contexto.iniciarConteoHojaConteo).toBe('function');
     expect(typeof pagina.contexto.imprimirHojaConteo).toBe('function');
+  });
+
+  /** @comportamiento Iniciar avisa de imprimir o usar tarjetas; confirmado, inicia desde la hoja y la abre para contar. */
+  test('confirmado, inicia y abre la hoja para contar', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.iniciarConteoHojaConteo(7);
+
+    expect(pagina.contexto.confirm).toHaveBeenCalledWith(expect.stringContaining('Imprime la hoja o usa tarjetas'));
+    expect(pagina.peticion()).toEqual({ pulsado: 'empezarHojaConteo', id: 7, desde: 'hoja' });
+    pagina.responder({ ok: true });
+    expect(pagina.contexto.window.location.href).toBe('hojaConteo.php?id=7&accion=editar');
+    expect(pagina.contexto.window.open).not.toHaveBeenCalled();
+  });
+
+  /** @comportamiento Cancelado, no manda nada. */
+  test('cancelado, no hace nada', () => {
+    const pagina = hojaDePrueba({ confirmar: false });
+
+    pagina.contexto.iniciarConteoHojaConteo(7);
+
+    expect(pagina.peticiones).toHaveLength(0);
+  });
+});
+
+describe('imprimir una hoja en conteo desde la hoja (TQB/CC-2026-053)', () => {
+  /** @comportamiento Primero pide volver a tomar el inicio y luego imprime; si se tomó, recarga al recibir el PDF. */
+  test('con nueva toma, imprime y recarga', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('ciega', '12,15', 'Hoja de conteo nº 7', 7, false, true);
+
+    expect(pagina.contexto.confirm).not.toHaveBeenCalled();
+    expect(pagina.peticion()).toEqual({ pulsado: 'reimprimirHojaConteo', id: 7 });
+    pagina.responder({ ok: true, tomado: true });
+    expect(pagina.peticiones[1].data).toMatchObject({ pulsado: 'imprimirHojaRapidaConteoPDF', id_hoja: 7, mostrar_stock: '0' });
+    pagina.peticiones[1].success({ url: 'hoja.pdf' });
+    expect(pagina.contexto.window.open).toHaveBeenCalledWith('hoja.pdf', '_blank');
+    expect(pagina.contexto.location.reload).toHaveBeenCalled();
+  });
+
+  /** @comportamiento Sin nueva toma (algo contado), imprime sin recargar: lo tecleado sin guardar no se pierde. */
+  test('sin nueva toma, imprime sin recargar', () => {
+    const pagina = hojaDePrueba();
+
+    pagina.contexto.imprimirHojaConteo('normal', '12,15', 'Hoja de conteo nº 7', 7, false, true);
+    pagina.responder({ ok: true, tomado: false });
+    pagina.peticiones[1].success({ url: 'hoja.pdf' });
+
+    expect(pagina.contexto.window.open).toHaveBeenCalledWith('hoja.pdf', '_blank');
+    expect(pagina.contexto.location.reload).not.toHaveBeenCalled();
   });
 });
 

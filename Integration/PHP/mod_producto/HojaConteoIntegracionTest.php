@@ -145,6 +145,104 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertSame('En espera|-', $peticion['consultas']['cabecera']);
     }
 
+    /**
+     * @comportamiento «Iniciar conteo» desde la hoja la pasa a conteo y deja en su incidencia «Conteo iniciado desde la
+     *   hoja.», sin cambiar su estado ni su responsable (`TQB/CC-2026-053`).
+     */
+    public function test_iniciarDesdeLaHojaLoAnotaComoIniciado(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'empezarHojaConteo', 'id' => ':h', 'desde' => 'hoja'], [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1']),
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900531, 'En espera', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            'UPDATE stocksRegularizaciont SET idIncidencia = 900531 WHERE id = :h'], true, [], [
+            'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+            'cabecera' => "SELECT CONCAT(estado, '|', IFNULL(id_responsable, '-')) FROM modulo_incidenciat WHERE id = 900531",
+            'paso' => 'SELECT mensaje FROM modulo_incidencia WHERE num_incidencia = 900531 ORDER BY id DESC LIMIT 1',
+        ]);
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertSame('En conteo', $peticion['consultas']['estado']);
+        self::assertSame('Conteo iniciado desde la hoja.', $peticion['consultas']['paso']);
+        self::assertSame('En espera|-', $peticion['consultas']['cabecera']);
+    }
+
+    /** Una hoja en conteo con Kiwi y Pera, empezada el 2026-11-27 a las 9:00 con el stock de entonces (2 y 1), y su incidencia. */
+    private function enConteoDesdeLas9(array $lineas = []): array
+    {
+        return [...$this->producto('Kiwi', 5), ...$this->producto('Pera', 3),
+            ...$this->hoja('En conteo', [':p1', ':p2'], $lineas + [['stockActual' => 2], ['stockActual' => 1]]),
+            "UPDATE stocksRegularizaciont SET fechaInicio = '2026-11-27 09:00:00' WHERE id = :h",
+            "INSERT INTO modulo_incidenciat (id, estado, id_responsable, id_usuario, fecha_creacion, origen, fecha_actividad) VALUES (900532, 'En espera', NULL, :usuario, NOW(), 'mod_producto', NOW())",
+            'UPDATE stocksRegularizaciont SET idIncidencia = 900532 WHERE id = :h'];
+    }
+
+    /** Lo que se pregunta al imprimir una hoja en conteo: su inicio, el stock de inicio de cada producto y la incidencia. */
+    private function consultasAlImprimir(): array
+    {
+        return [
+            'inicio' => "SELECT fechaInicio > '2026-11-27 09:00:00' FROM stocksRegularizaciont WHERE id = :h",
+            'stock' => "SELECT GROUP_CONCAT(CAST(stockActual AS SIGNED) ORDER BY id) FROM stocksRegularizacion WHERE idstocksRegularizaciont = :h",
+            'cabecera' => "SELECT CONCAT(estado, '|', IFNULL(id_responsable, '-')) FROM modulo_incidenciat WHERE id = 900532",
+            'pasos' => "SELECT GROUP_CONCAT(mensaje) FROM modulo_incidencia WHERE num_incidencia = 900532",
+        ];
+    }
+
+    /**
+     * @comportamiento Imprimir una hoja en conteo sin nada contado vuelve a tomar la hora de inicio y el stock de cada
+     *   producto, y lo anota en su incidencia sin cambiar su estado ni su responsable (`TQB/CC-2026-053`).
+     */
+    public function test_imprimirSinNadaContadoVuelveATomarLaHoraYElStock(): void
+    {
+        $peticion = $this->ejecutar(['pulsado' => 'reimprimirHojaConteo', 'id' => ':h'], $this->enConteoDesdeLas9(), true, [], $this->consultasAlImprimir());
+
+        self::assertTrue($peticion['respuesta']['ok'] ?? null, $peticion['errores'] . json_encode($peticion['respuesta']));
+        self::assertTrue($peticion['respuesta']['tomado'] ?? null);
+        self::assertSame('1', $peticion['consultas']['inicio']);
+        self::assertSame('5,3', $peticion['consultas']['stock']);
+        self::assertSame('Hoja impresa de nuevo: hora y stock de inicio tomados otra vez.', $peticion['consultas']['pasos']);
+        self::assertSame('En espera|-', $peticion['consultas']['cabecera']);
+    }
+
+    /**
+     * @comportamiento Con algo contado, imprimir no cambia la hora de inicio ni el stock, ni anota nada: la hora vigila los
+     *   movimientos de lo ya contado. Una hoja que no está en conteo no vuelve a tomar nada (`TQB/CC-2026-053`).
+     */
+    public function test_imprimirConAlgoContadoNoCambiaNada(): void
+    {
+        $contado = $this->ejecutar(['pulsado' => 'reimprimirHojaConteo', 'id' => ':h'],
+            $this->enConteoDesdeLas9([1 => ['stockActual' => 1, 'stockFinal' => 1]]), true, [], $this->consultasAlImprimir());
+        $enCreacion = $this->ejecutar(['pulsado' => 'reimprimirHojaConteo', 'id' => ':h'], [...$this->producto('Kiwi', 5), ...$this->hoja('En creación', [':p1'])], true, [], [
+            'estado' => 'SELECT estado FROM stocksRegularizaciont WHERE id = :h',
+            'stock' => 'SELECT stockActual FROM stocksRegularizacion WHERE id = :l1',
+        ]);
+
+        self::assertTrue($contado['respuesta']['ok'] ?? null, $contado['errores'] . json_encode($contado['respuesta']));
+        self::assertFalse($contado['respuesta']['tomado'] ?? null);
+        self::assertSame('0', $contado['consultas']['inicio']);
+        self::assertSame('2,1', $contado['consultas']['stock']);
+        self::assertNull($contado['consultas']['pasos']);
+        self::assertFalse($enCreacion['respuesta']['ok'] ?? null);
+        self::assertSame('En creación', $enCreacion['consultas']['estado']);
+        self::assertNull($enCreacion['consultas']['stock']);
+    }
+
+    /**
+     * @comportamiento Una hoja en conteo se abre para contar también con «ver», con el permiso Contar; sin él, se ve
+     *   (`TQB/CC-2026-053`).
+     */
+    public function test_laHojaEnConteoSeAbreParaContarConVer(): void
+    {
+        $preparacion = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'], [['stockActual' => 5]])];
+        $conPermiso = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h', 'accion' => 'ver']);
+        $sinAccion = $this->pintar('hojaConteo.php', $preparacion, ['id' => ':h']);
+        $sinPermiso = $this->pintar('hojaConteo.php', [...$preparacion, $this->quitarPermiso('Contar')], ['id' => ':h', 'accion' => 'ver']);
+
+        self::assertStringContainsString('placeholder="Contado"', $conPermiso);
+        self::assertStringContainsString('Guardar (Alt+G)', $conPermiso);
+        self::assertStringContainsString('Guardar (Alt+G)', $sinAccion, 'El enlace de la incidencia abre la hoja sin acción');
+        self::assertStringNotContainsString('Guardar (Alt+G)', $sinPermiso);
+        self::assertStringNotContainsString('placeholder="Contado"', $sinPermiso);
+    }
+
     /** @comportamiento Una hoja sin ningún producto no empieza el conteo. */
     public function test_unaHojaSinProductosNoEmpieza(): void
     {
@@ -763,9 +861,10 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
         self::assertLessThan(strpos($enCreacion, 'id="resumenHojaConteo"'), strpos($enCreacion, 'id="idsHojaConteo"'), 'Añadir en bloque, dentro de la cabecera, antes del resumen de su lado');
         self::assertLessThan(strpos($enCreacion, 'id="Row0"'), strpos($enCreacion, 'id="resumenHojaConteo"'), 'El resumen, arriba, antes de la fila de entrada');
         self::assertStringContainsString('placeholder="Contado"', $enConteo);
-        // Sin «Empezar conteo»: un conteo empieza imprimiendo o con tarjetas (TQB/CC-2026-049)
-        self::assertStringNotContainsString('empezarHojaConteo(', $enCreacion);
-        self::assertStringContainsString('imprimirHojaConteo(', $enCreacion);
+        // En creación, «Iniciar conteo» y no «Imprimir»; en conteo, «Imprimir» (TQB/CC-2026-053, antes TQB/CC-2026-049)
+        self::assertStringContainsString('iniciarConteoHojaConteo(', $enCreacion);
+        self::assertStringNotContainsString('imprimirHojaConteo(', $enCreacion);
+        self::assertStringContainsString('imprimirHojaConteo(', $enConteo);
         self::assertStringNotContainsString('Dar por terminada', $enCreacion);
         self::assertStringContainsString('Guardar (Alt+G)', $enConteo);
         self::assertStringContainsString('Dar por terminada', $enConteo);
@@ -1834,14 +1933,15 @@ final class HojaConteoIntegracionTest extends CasoIntegracion
 
     /**
      * @comportamiento Con la hoja en conteo, al editarla, la hora de fin lleva el botón «Ahora», con la hora del servidor
-     *   para el JavaScript; sin editarla o con la hoja contada, no (`TQB/CC-2026-040`).
+     *   para el JavaScript; sin poder contarla (sin el permiso Contar) o con la hoja contada, no (`TQB/CC-2026-040`).
+     *   Con el permiso, la hoja en conteo se abre siempre para contar (`TQB/CC-2026-053`).
      */
     public function test_laHoraDeFinLlevaAhoraSoloAlContar(): void
     {
         $enConteo = [...$this->producto('Kiwi', 5), ...$this->hoja('En conteo', [':p1'])];
 
         $contando = $this->pintar('hojaConteo.php', $enConteo, ['id' => ':h', 'accion' => 'editar']);
-        $viendo = $this->pintar('hojaConteo.php', $enConteo, ['id' => ':h']);
+        $viendo = $this->pintar('hojaConteo.php', [...$enConteo, $this->quitarPermiso('Contar')], ['id' => ':h']);
         $contada = $this->pintar('hojaConteo.php', [...$this->producto('Kiwi', 5), ...$this->hoja('Contada', [':p1'])], ['id' => ':h', 'accion' => 'editar']);
 
         self::assertStringContainsString('ponerAhoraHojaConteo()', $contando);
