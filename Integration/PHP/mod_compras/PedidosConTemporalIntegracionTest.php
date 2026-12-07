@@ -175,6 +175,40 @@ final class PedidosConTemporalIntegracionTest extends CasoIntegracion
         self::assertSame(['Guardado', 'Guardado'], [$this->estado($uno), $this->estado($dos)]);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_compras/tareas/pedidoDesdePosstock.php, modulos/mod_compras/funciones.php
+     *
+     * @group defecto
+     * @group robustez
+     * @group medio
+     *
+     * @que-ocurre-hoy Hacer el pedido desde POSStock sobre un pedido guardado hoy crea el temporal, le pone el número
+     *   y pasa el pedido a «Sin Guardar» sin transacción: si falla el último paso, queda el temporal con número y el
+     *   pedido «Guardado» (DEV-101).
+     * @que-deberia-ocurrir Que no quede nada.
+     * @por-que-ocurre Las tres escrituras van sueltas y solo se mira la última.
+     * @como-deberia-funcionar Las tres en una transacción, mirando cada resultado (TQC/CC-2026-018).
+     */
+    public function test_siFallaAbrirElPedidoGuardadoNoQuedaElTemporal(): void
+    {
+        $proveedor = $this->siembra->proveedor('Proveedor del punto de pedido');
+        $id = $this->pedido($proveedor, 918);
+        $pedidos = new class($this->db) extends \PedidosCompras {
+            public function modEstadoPedido($idPedido, $estado)
+            {
+                return ['error' => 'Lock wait timeout exceeded', 'consulta' => 'UPDATE ...'];
+            }
+        };
+        $pedido = ['id' => $id, 'idUsuario' => $this->siembra->usuarioPorDefecto(), 'Fecha' => '2026-02-01 00:00:00'];
+
+        $resultado = \abrirPedidoGuardadoEnTemporal($pedidos, $pedido, $this->siembra->tiendaPorDefecto(), [], $proveedor);
+
+        self::assertSame('Lock wait timeout exceeded', $resultado['error'] ?? null);
+        self::assertSame(0, (int) $this->db->query("SELECT COUNT(*) FROM pedprotemporales WHERE idProveedor = {$proveedor}")->fetch_row()[0]);
+        self::assertSame('Guardado', $this->estado($id));
+    }
+
     private function pedido(int $proveedor, int $numero): int
     {
         $tienda = $this->siembra->tiendaPorDefecto();
