@@ -433,6 +433,160 @@ final class TareasPedidoComprasIntegracionTest extends CasoIntegracion
         self::assertSame(['Facturado', 'Facturado'], array_column($confirmado['pedidos'], 'estado'));
     }
 
+    /**
+     * @comportamiento Desde el punto de pedido de POSStock, sin pedido abierto del proveedor, se crea un temporal
+     *   «Nuevo» con cada producto, sus unidades y el coste vigente del proveedor, a nombre de la sesión, y se
+     *   responde dónde abrirlo (`TQT/CC-2026-014`).
+     */
+    public function test_desdeElPuntoDePedidoSinPedidoAbiertoSeCreaElTemporal(): void
+    {
+        $peticion = $this->ejecutar($this->desdePosstock([[':a1', 4]]), $this->tresProductosDelProveedor());
+
+        self::assertCount(1, $peticion['temporales'], 'Un temporal, ningún pedido');
+        $temporal = $peticion['temporales'][0];
+        self::assertSame(['Nuevo', null, date('Y-m-d') . ' 00:00:00'], [$temporal['estadoPedPro'], $temporal['idPedpro'], $temporal['Fecha']]);
+        self::assertSame($this->lineas([[':a1', 4.0, 'Activo']], $peticion['ids']), $this->resumenLineas($temporal));
+        self::assertSame(3.0, (float) json_decode((string) $temporal['Productos'], true)[0]['ultimoCoste'], 'El coste vigente del proveedor');
+        self::assertSame('pedido.php?tActual=' . $temporal['id'], $peticion['respuesta']['url'] ?? null);
+        self::assertSame([], $peticion['pedidos']);
+    }
+
+    /**
+     * @comportamiento Con un temporal abierto del proveedor, lo que llega del punto de pedido se añade a ese
+     *   temporal: sus líneas no se tocan —la pera sigue con 5 y la manzana, tachada—, no se duplican, y solo
+     *   entra el producto que no tenía; la respuesta dice cuáles ya estaban y cuáles se añadieron.
+     */
+    public function test_desdeElPuntoDePedidoConUnTemporalAbiertoSoloSeAnadeLoQueNoTiene(): void
+    {
+        $preparacion = array_merge($this->tresProductosDelProveedor(), [
+            "INSERT INTO pedprotemporales (estadoPedPro, idTienda, idUsuario, Fecha, fechaInicio, idProveedor, total, Productos) VALUES ('Nuevo', :tienda, :usuario, '2026-12-01', NOW(), :p1, 10, '[{\"idArticulo\":\":a1\",\"cref\":\"\",\"ref_prov\":\"\",\"ccodbar\":\"\",\"cdetalle\":\"Pera de compra\",\"iva\":\"4\",\"nunidades\":5,\"ncant\":5,\"estado\":\"Activo\",\"nfila\":1,\"ultimoCoste\":2,\"importe\":10},{\"idArticulo\":\":a2\",\"cref\":\"\",\"ref_prov\":\"\",\"ccodbar\":\"\",\"cdetalle\":\"Manzana de compra\",\"iva\":\"4\",\"nunidades\":2,\"ncant\":2,\"estado\":\"Eliminado\",\"nfila\":2,\"ultimoCoste\":1,\"importe\":2}]')",
+        ]);
+
+        $peticion = $this->ejecutar($this->desdePosstock([[':a1', 9], [':a2', 3], [':a3', 1]]), $preparacion);
+
+        self::assertCount(1, $peticion['temporales'], 'El mismo temporal, ninguno nuevo');
+        $temporal = $peticion['temporales'][0];
+        self::assertSame($this->lineas([[':a1', 5.0, 'Activo'], [':a2', 2.0, 'Eliminado'], [':a3', 1.0, 'Activo']], $peticion['ids']), $this->resumenLineas($temporal));
+        self::assertSame([1, 2, 3], array_column(json_decode((string) $temporal['Productos'], true), 'nfila'));
+        self::assertSame(['Nuevo', '2026-12-01 00:00:00'], [$temporal['estadoPedPro'], $temporal['Fecha']]);
+        self::assertSame([['Pera de compra', 'Manzana de compra'], ['Kiwi de compra']], [$peticion['respuesta']['yaEstaban'] ?? null, $peticion['respuesta']['anadidos'] ?? null]);
+        self::assertSame('pedido.php?tActual=' . $temporal['id'], $peticion['respuesta']['url'] ?? null);
+    }
+
+    /**
+     * @comportamiento Con un pedido del proveedor guardado hoy, lo que llega del punto de pedido abre ese pedido
+     *   para editarlo: su temporal «Sin Guardar», con sus líneas tal cual y lo nuevo detrás, y el pedido «Sin
+     *   Guardar», como al editarlo desde el listado.
+     */
+    public function test_desdeElPuntoDePedidoConUnPedidoGuardadoHoySeAbreParaEditar(): void
+    {
+        $preparacion = array_merge($this->tresProductosDelProveedor(), [
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (903, 0, CURDATE(), :tienda, :usuario, :p1, 'Guardado', 10, 10.4)",
+            "INSERT INTO pedprolinea (idpedpro, Numpedpro, idArticulo, cref, ref_prov, ccodbar, cdetalle, ncant, nunidades, costeSiva, iva, nfila, estadoLinea) VALUES (:ped1, 903, :a1, '', '', '', 'Pera de compra', 5, 5, 2, 4, 1, 'Activo')",
+        ]);
+
+        $peticion = $this->ejecutar($this->desdePosstock([[':a1', 9], [':a3', 1]]), $preparacion);
+
+        self::assertCount(1, $peticion['temporales']);
+        $temporal = $peticion['temporales'][0];
+        self::assertSame(['Sin Guardar', $peticion['ids'][':ped1']], [$temporal['estadoPedPro'], (string) $temporal['idPedpro']]);
+        self::assertSame($this->lineas([[':a1', 5.0, 'Activo'], [':a3', 1.0, 'Activo']], $peticion['ids']), $this->resumenLineas($temporal));
+        self::assertSame([['id' => $peticion['ids'][':ped1'], 'estado' => 'Sin Guardar']], $peticion['pedidos']);
+        self::assertSame('pedido.php?id=' . $peticion['ids'][':ped1'] . '&accion=editar', $peticion['respuesta']['url'] ?? null);
+    }
+
+    /**
+     * @comportamiento Un pedido de otro día o uno facturado no es el pedido abierto del proveedor: se crea un
+     *   temporal nuevo y esos pedidos no cambian.
+     */
+    public function test_unPedidoDeOtroDiaOFacturadoNoEsElPedidoAbierto(): void
+    {
+        $preparacion = array_merge($this->tresProductosDelProveedor(), [
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (904, 0, CURDATE() - INTERVAL 1 DAY, :tienda, :usuario, :p1, 'Guardado', 10, 10.4)",
+            "INSERT INTO pedprot (Numpedpro, Numtemp_pedpro, Fecha, idTienda, idUsuario, idProveedor, estado, total_siniva, total) VALUES (905, 0, CURDATE(), :tienda, :usuario, :p1, 'Facturado', 10, 10.4)",
+        ]);
+
+        $peticion = $this->ejecutar($this->desdePosstock([[':a1', 4]]), $preparacion);
+
+        self::assertCount(1, $peticion['temporales']);
+        self::assertSame(['Nuevo', null], [$peticion['temporales'][0]['estadoPedPro'], $peticion['temporales'][0]['idPedpro']]);
+        self::assertSame(['Guardado', 'Facturado'], array_column($peticion['pedidos'], 'estado'));
+    }
+
+    /**
+     * @comportamiento Preguntar por el pedido abierto del proveedor responde su número y sus productos, los
+     *   tachados también; sin pedido abierto, que no lo hay. No escribe nada.
+     */
+    public function test_elPedidoAbiertoDelProveedorDiceSusProductos(): void
+    {
+        $preparacion = array_merge($this->tresProductosDelProveedor(), [
+            "INSERT INTO pedprotemporales (estadoPedPro, idTienda, idUsuario, Fecha, fechaInicio, idProveedor, total, Productos) VALUES ('Nuevo', :tienda, :usuario, '2026-12-01', NOW(), :p1, 10, '[{\"idArticulo\":\":a1\",\"nunidades\":5,\"estado\":\"Activo\"},{\"idArticulo\":\":a2\",\"nunidades\":2,\"estado\":\"Eliminado\"}]')",
+        ]);
+
+        $abierto = $this->ejecutar(['pulsado' => 'pedidoAbiertoProveedor', 'idProveedor' => ':p1'], $preparacion);
+        $sinPedido = $this->ejecutar(['pulsado' => 'pedidoAbiertoProveedor', 'idProveedor' => ':p1'], $this->tresProductosDelProveedor());
+
+        self::assertSame(['temporal', $abierto['ids'][':tped1']], [$abierto['respuesta']['abierto'] ?? null, (string) ($abierto['respuesta']['numero'] ?? '')]);
+        self::assertSame([$abierto['ids'][':a1'], $abierto['ids'][':a2']], array_map('strval', $abierto['respuesta']['idsArticulos'] ?? []));
+        self::assertFalse($sinPedido['respuesta']['abierto'] ?? null);
+        self::assertSame([], $sinPedido['temporales']);
+    }
+
+    /**
+     * @comportamiento Sin el permiso de crear pedidos, ni se pregunta por el pedido abierto ni se escribe nada
+     *   desde el punto de pedido.
+     */
+    public function test_sinElPermisoDeCrearNoSeHaceElPedidoDesdeElPuntoDePedido(): void
+    {
+        $abierto = $this->ejecutar(['pulsado' => 'pedidoAbiertoProveedor', 'idProveedor' => ':p1'], $this->tresProductosDelProveedor(), ['Crear']);
+        $enviar = $this->ejecutar($this->desdePosstock([[':a1', 4]]), $this->tresProductosDelProveedor(), ['Crear']);
+
+        self::assertStringContainsString('No tiene permiso para crear pedidos.', (string) ($abierto['respuesta']['error'] ?? ''));
+        self::assertStringContainsString('No tiene permiso para crear pedidos.', (string) ($enviar['respuesta']['error'] ?? ''));
+        self::assertSame([], $enviar['temporales']);
+    }
+
+    /**
+     * Lo que envía POSStock al hacer el pedido: el proveedor y cada producto con sus unidades.
+     *
+     * @param list<array{0: string, 1: float|int}> $lineas
+     * @return array<string, string>
+     */
+    private function desdePosstock(array $lineas): array
+    {
+        return ['pulsado' => 'pedidoDesdePosstock', 'idProveedor' => ':p1', 'lineas' => (string) json_encode(array_map(static fn($l) => ['idArticulo' => $l[0], 'unidades' => $l[1]], $lineas))];
+    }
+
+    /**
+     * El proveedor y tres productos suyos: pera (coste de proveedor 3), manzana y kiwi.
+     *
+     * @return list<string>
+     */
+    private function tresProductosDelProveedor(): array
+    {
+        return array_merge($this->proveedorYArticulo(), [
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Manzana de compra', 'Activo', NOW(), 1, 'unidad')",
+            "INSERT INTO articulos (iva, articulo_name, estado, fecha_creado, ultimoCoste, tipo) VALUES (4, 'Kiwi de compra', 'Activo', NOW(), 1.5, 'unidad')",
+            "INSERT INTO articulosProveedores (idArticulo, idProveedor, crefProveedor, coste, fechaActualizacion, estado) VALUES (:a1, :p1, 'PER-1', 3, NOW(), 'Activo')",
+        ]);
+    }
+
+    /**
+     * @param list<array{0: string, 1: float, 2: string}> $esperadas
+     * @param array<string, string> $ids
+     * @return list<array{0: string, 1: float, 2: string}>
+     */
+    private function lineas(array $esperadas, array $ids): array
+    {
+        return array_map(static fn($l) => [$ids[$l[0]], $l[1], $l[2]], $esperadas);
+    }
+
+    /** @return list<array{0: string, 1: float, 2: string}> El producto, las unidades y el estado de cada línea del temporal. */
+    private function resumenLineas(array $temporal): array
+    {
+        return array_map(static fn($l) => [(string) $l['idArticulo'], (float) $l['nunidades'], (string) $l['estado']], json_decode((string) $temporal['Productos'], true));
+    }
+
     /** @return list<string> */
     private function dosPedidosGuardados(): array
     {

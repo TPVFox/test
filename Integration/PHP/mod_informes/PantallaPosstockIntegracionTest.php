@@ -111,6 +111,28 @@ final class PantallaPosstockIntegracionTest extends CasoIntegracion
         self::assertStringNotContainsString('POSStock — Revisión de stock', $sin['escrito']);
     }
 
+    /**
+     * @comportamiento Con el permiso de crear pedidos de compras, la pantalla lleva el botón «Hacer pedido»;
+     *   sin él, no. La tabla pinta las casillas del punto de pedido con el mismo permiso (`TQT/CC-2026-014`).
+     */
+    public function test_elBotonDeHacerPedidoVaConElPermisoDeCrearPedidos(): void
+    {
+        $permiso = fn(int $valor) => '$BDTpv->query("UPDATE permisos SET permiso = ' . $valor . ' WHERE idUsuario = ' . $this->idUsuario . ' AND modulo = \'mod_compras\' AND accion = \'Crear\'");'
+            . ' $ClasePermisos = $thisTpv->permisos = new ClasePermisos($Usuario, $BDTpv);';
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Cola', 'tipo' => 'Punto de Pedido', 'severidad' => 'CRITICA', 'stock_actual' => 0, 'rop' => 12.4, 'stock_seguridad' => 3.1, 'dias_autonomia' => 0, 'lead_time_dias' => 7, 'modelo_usado' => 'Normal', 'd_diaria' => 1.3, 'posible_causa' => '', 'orden_clave' => '00'];
+        $tabla = ['pulsado' => 'renderizarTablaPosstock', 'filas_json' => json_encode([$fila]), 'fecha_fin_movimientos' => '2026-11-25', 'fecha_inicio_stock' => '2026-01-01', 'anio' => '2026'];
+
+        $con = $this->atender('POSStock.php', [], $permiso(1));
+        $sin = $this->atender('POSStock.php', [], $permiso(0));
+        $tablaCon = $this->atender('tareas.php', $tabla, $permiso(1));
+        $tablaSin = $this->atender('tareas.php', $tabla, $permiso(0));
+
+        self::assertStringContainsString('onclick="hacerPedidoPosstock()"', $con['escrito']);
+        self::assertStringNotContainsString('hacerPedidoPosstock', $sin['escrito']);
+        self::assertStringContainsString('class="posstockPedir"', (string) $tablaCon['respuesta']['html']);
+        self::assertStringNotContainsString('posstockPedir', (string) $tablaSin['respuesta']['html']);
+    }
+
     /** @comportamiento La ventana de configuración enseña los valores de partida del fichero de parámetros. */
     public function test_laVentanaDeConfiguracion(): void
     {

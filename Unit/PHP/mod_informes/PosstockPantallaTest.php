@@ -194,6 +194,25 @@ final class PosstockPantallaTest extends TestCase
     }
 
     /**
+     * @comportamiento Con el permiso de crear pedidos, la fila del punto de pedido lleva su casilla con el
+     *   producto, la cantidad recomendada, la severidad y si el proveedor elegido es el principal; sin el
+     *   permiso, o en otro caso, no la lleva (`TQT/CC-2026-014`).
+     */
+    public function test_laFilaDelPuntoDePedidoLlevaLaCasillaDelPedido(): void
+    {
+        $fila = ['idArticulo' => 7, 'nombre' => 'Zz Cola', 'tipo' => 'Punto de Pedido', 'severidad' => 'CRITICA', 'stock_actual' => 0.0, 'rop' => 12.4, 'stock_seguridad' => 3.1, 'dias_autonomia' => 0.0, 'lead_time_dias' => 7, 'modelo_usado' => 'Normal', 'd_diaria' => 1.3, 'posible_causa' => '', 'orden_clave' => '00', 'proveedor_es_principal' => true];
+        $cfg = ['fecha_fin_movimientos' => '2026-11-25', 'fecha_inicio_stock' => '2026-01-01', 'anio' => 2026];
+        $otroCaso = ['idArticulo' => 8, 'nombre' => 'Zz Pan', 'tipo' => 'Agotamiento Estimado'] + $fila;
+
+        $conPermiso = renderFilasTablaPosstock([$fila, $otroCaso], $cfg + ['puede_pedir' => true]);
+        $sinPermiso = renderFilasTablaPosstock([$fila], $cfg);
+
+        self::assertStringContainsString('<input type="checkbox" class="posstockPedir" data-idarticulo="7" data-cantidad="13" data-severidad="CRITICA" data-principal="1">', $conPermiso);
+        self::assertSame(1, substr_count($conPermiso, 'posstockPedir'), 'Solo en el punto de pedido');
+        self::assertStringNotContainsString('posstockPedir', $sinPermiso);
+    }
+
+    /**
      * @comportamiento En el punto de pedido, la etiqueta de la fila dice «Reponer ahora» cuando la insignia
      *   pide algo y «ROP alcanzado» cuando dice «Stock OK», también con el modelo BN y stock de sobra.
      */

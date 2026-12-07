@@ -355,6 +355,111 @@ describe('la hoja de conteo desde POSStock', () => {
   });
 });
 
+describe('hacer el pedido desde el punto de pedido', () => {
+  /** Filas del punto de pedido con su casilla, como las pinta el servidor: [id, cantidad, severidad, principal]. */
+  function puntoDePedido(filas) {
+    document.getElementById('posstockTablaWrap').innerHTML = '<table id="posstockTabla"><tbody>'
+      + filas.map(([id, cantidad, severidad, principal]) => `<tr data-tipo="Punto de Pedido" data-idarticulo="${id}"><td><input type="checkbox" class="posstockPedir" data-idarticulo="${id}" data-cantidad="${cantidad}" data-severidad="${severidad}" data-principal="${principal}"> ${id}</td></tr>`).join('')
+      + '</tbody></table>';
+  }
+
+  const marcar = (...idsMarcados) => idsMarcados.forEach((id) => { document.querySelector(`.posstockPedir[data-idarticulo="${id}"]`).checked = true; });
+  const marcados = () => Array.from(document.querySelectorAll('.posstockPedir:checked')).map((c) => c.dataset.idarticulo);
+  const enviadas = (indice) => JSON.parse(peticiones[indice].data.lineas);
+
+  beforeEach(() => {
+    window.alert = jest.fn();
+    window.confirm = jest.fn(() => true);
+    window.posstockProveedoresIncluir = [{ id: 7, nombre: 'Bebidas SL' }];
+    window._posstockPedidoComprobado = undefined;
+  });
+
+  test('pide un solo proveedor en el filtro: sin él o con dos, avisa y no pide nada', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1]]);
+    window.posstockProveedoresIncluir = [];
+    window.hacerPedidoPosstock();
+    window.posstockProveedoresIncluir = [{ id: 7, nombre: 'Bebidas SL' }, { id: 8, nombre: 'Frutas SL' }];
+    window.hacerPedidoPosstock();
+
+    expect(peticiones).toHaveLength(0);
+    expect(window.alert).toHaveBeenCalledTimes(2);
+    expect(window.alert.mock.calls[0][0]).toContain('un solo proveedor');
+  });
+
+  test('con un pedido abierto marca sus productos y espera; al pulsar otra vez envía lo marcado y abre el pedido', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1], [2, 4, 'ALTA', 1], [3, 0, 'MEDIA', 1]]);
+    marcar(3);
+
+    window.hacerPedidoPosstock();
+    expect(peticiones[0].url).toBe('../mod_compras/tareas.php');
+    expect(peticiones[0].data).toMatchObject({ pulsado: 'pedidoAbiertoProveedor', idProveedor: 7 });
+    responder(0, { abierto: 'temporal', numero: 41, idsArticulos: [1, 9] });
+
+    expect(marcados()).toEqual(['1', '3']);
+    expect(peticiones).toHaveLength(1);
+    expect(window.alert.mock.calls[0][0]).toContain('41');
+
+    window.hacerPedidoPosstock();
+    responder(1, { abierto: 'temporal', numero: 41, idsArticulos: [1, 9] });
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(peticiones[2].data).toMatchObject({ pulsado: 'pedidoDesdePosstock', idProveedor: 7 });
+    responder(2, { url: 'pedido.php?tActual=41', anadidos: ['Zz Manzana'], yaEstaban: ['Zz Pera'], bajas: [] });
+
+    expect(window.open).toHaveBeenCalledWith('../mod_compras/pedido.php?tActual=41', '_blank');
+    expect(window.alert.mock.calls[1][0]).toContain('Zz Manzana');
+  });
+
+  test('sin nada marcado pregunta por las críticas y altas y envía las del proveedor principal con su cantidad', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1], [2, 4, 'ALTA', 1], [3, 0, 'MEDIA', 1], [4, 6, 'CRITICA', 0]]);
+
+    window.hacerPedidoPosstock();
+    responder(0, { abierto: false });
+
+    expect(window.confirm.mock.calls[0][0]).toBe('¿Quieres añadir todas las críticas y altas?');
+    expect(enviadas(1)).toEqual([{ idArticulo: 1, unidades: 13 }, { idArticulo: 2, unidades: 4 }]);
+  });
+
+  test('sin nada marcado y sin aceptar la pregunta no se envía nada', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1]]);
+    window.confirm.mockReturnValue(false);
+
+    window.hacerPedidoPosstock();
+    responder(0, { abierto: false });
+
+    expect(peticiones).toHaveLength(1);
+    expect(window.open).not.toHaveBeenCalled();
+  });
+
+  test('con filas marcadas ofrece añadir las críticas y altas: aceptado, las suma sin repetir; si no, solo las marcadas', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1], [2, 4, 'ALTA', 1], [3, 0, 'MEDIA', 1]]);
+    marcar(1, 3);
+
+    window.hacerPedidoPosstock();
+    responder(0, { abierto: false });
+    expect(window.confirm.mock.calls[0][0]).toContain('críticas y altas');
+    expect(enviadas(1)).toEqual([{ idArticulo: 1, unidades: 13 }, { idArticulo: 3, unidades: 0 }, { idArticulo: 2, unidades: 4 }]);
+
+    peticiones = [];
+    window.confirm.mockReturnValue(false);
+    window.hacerPedidoPosstock();
+    responder(0, { abierto: false });
+    expect(enviadas(1)).toEqual([{ idArticulo: 1, unidades: 13 }, { idArticulo: 3, unidades: 0 }]);
+  });
+
+  test('un rechazo de compras se avisa como texto y no abre nada', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1]]);
+    marcar(1);
+    window.confirm.mockReturnValue(false);
+
+    window.hacerPedidoPosstock();
+    responder(0, { abierto: false });
+    responder(1, { error: '<div class="alert alert-warning">No tiene permiso para crear pedidos.</div>' });
+
+    expect(window.alert).toHaveBeenCalledWith('No tiene permiso para crear pedidos.');
+    expect(window.open).not.toHaveBeenCalled();
+  });
+});
+
 describe('la tabla en la página', () => {
   test('la ordenación sigue la clave de orden y, a igual clave, el producto', () => {
     const filas = [{ idArticulo: 3, orden_clave: '1' }, { idArticulo: 2, orden_clave: '1' }, { idArticulo: 1, orden_clave: '0' }];
