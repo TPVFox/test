@@ -120,6 +120,24 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
         self::assertSame('Guardado', $this->db->query("SELECT estado FROM pedprot WHERE id = {$respuesta['id_guardo']}")->fetch_row()[0]);
     }
 
+    /** @comportamiento Si el enlace no se hace, sin excepción, el registro de PHP dice qué pedido quedó sin su hoja (`TQC/CC-2026-019`). */
+    public function test_siElEnlaceNoSeHaceQuedaEnElRegistro(): void
+    {
+        $a = $this->producto('Manzana', 5);
+        $temporal = $this->temporal([$a]);
+        $hoja = (int) $this->hojas->contarPedido(0, $temporal, $this->tienda, $this->usuario)['id'];
+        $this->db->query("UPDATE stocksRegularizaciont SET idIncidencia = 987654321 WHERE id = {$hoja}");
+        $registro = (string) tempnam(sys_get_temp_dir(), 'pedido-hoja');
+        ini_set('error_log', $registro);
+
+        $respuesta = $this->guardar($temporal);
+        $escrito = (string) file_get_contents($registro);
+        unlink($registro);
+
+        self::assertArrayHasKey('id_guardo', $respuesta, json_encode($respuesta));
+        self::assertStringContainsString('No se enlazó la hoja de conteo con el pedido ' . $respuesta['id_guardo'], $escrito);
+    }
+
     /** @comportamiento El pedido se guarda con su hoja sin crear, sin contar o abierta. */
     public function test_elPedidoSeGuardaConLaHojaSinContar(): void
     {
