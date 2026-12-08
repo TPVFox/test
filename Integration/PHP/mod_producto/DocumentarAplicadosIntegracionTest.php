@@ -529,7 +529,7 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
     public function test_laLecturaDeAplicadosAbiertosNoEscribeEnLaSesion(): void
     {
         $this->aplicado(-2.0);
-        unset($_SESSION['avisoAplicados']);
+        $_SESSION = [];
 
         $activa = $this->hojas->productosConAplicadosAbiertos([(object) ['idArticulo' => $this->articulo, 'estado' => 'Activo']], $this->tienda);
         $anulada = $this->hojas->productosConAplicadosAbiertos([['idArticulo' => $this->articulo, 'estadoLinea' => 'Eliminado']], $this->tienda);
