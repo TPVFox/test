@@ -336,6 +336,68 @@ final class AvisosPorFechaIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/AvisosPorFechaTarea.php
+     *
+     * @group defecto
+     * @group avisos
+     * @group medio
+     *
+     * @que-ocurre-hoy Con el responsable «Sin asignar» (0), la incidencia va al responsable de las tareas y el texto
+     *   dice que el responsable del aviso está de baja.
+     * @que-deberia-ocurrir Que quede sin responsable, para que la vean todos, y sin la nota.
+     * @por-que-ocurre El 0 se trata como un responsable que no está activo.
+     * @como-deberia-funcionar Distinguir el 0 elegido del responsable de baja.
+     */
+    public function test_T12_conElResponsableSinAsignarQuedaSinResponsableYSinLaNota(): void
+    {
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        (new \ConfiguracionTareas())->guardar(['responsable' => (string) $this->activador]);
+        $pedido = $this->pedido($this->dia('+2 days'), $this->momento('-5 days'));
+        $id = $this->aviso(-2, ['ultima' => $this->momento('-1 day')], 0);
+
+        $this->ejecutar($id);
+
+        $incidencias = $this->incidenciasDe($pedido);
+        self::assertCount(1, $incidencias);
+        self::assertNull($incidencias[0]['id_responsable']);
+        self::assertStringNotContainsString('está de baja', $incidencias[0]['primer_mensaje']);
+    }
+
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tareas_cron/tareas/AvisosPorFechaTarea.php
+     *
+     * @group esperado
+     * @group avisos
+     * @group medio
+     *
+     * @que-ocurre-hoy Una tarea guardada sin responsable avisa al responsable de las tareas, con la nota.
+     * @que-deberia-ocurrir Lo mismo: no elegir responsable no es elegir «Sin asignar».
+     * @por-que-ocurre Sin responsable guardado no hay a quién avisar.
+     * @como-deberia-funcionar Sin el campo, como un responsable de baja.
+     */
+    public function test_T13_sinResponsableGuardadoVaAlDeLasTareas(): void
+    {
+        $this->incluirTPVFox('/modulos/mod_tareas_cron/clases/ConfiguracionTareas.php');
+        (new \ConfiguracionTareas())->guardar(['responsable' => (string) $this->activador]);
+        $pedido = $this->pedido($this->dia('+2 days'), $this->momento('-5 days'));
+        $id = $this->tareas->avisoPorFecha('Expedir pedidos', [
+            'documento' => 'Pedido de cliente',
+            'dias' => -2,
+            'estados' => ['Sin guardar', 'Guardado'],
+            'texto' => 'Expedir el pedido {número} de {cliente}, para el {fecha}',
+        ], ['ultima' => $this->momento('-1 day'), 'activador' => $this->activador, 'activacion' => $this->momento('-30 days')]);
+
+        $this->ejecutar($id);
+
+        $incidencias = $this->incidenciasDe($pedido);
+        self::assertCount(1, $incidencias);
+        self::assertSame($this->activador, (int) $incidencias[0]['id_responsable']);
+        self::assertStringContainsString('está de baja', $incidencias[0]['primer_mensaje']);
+    }
+
+    /**
      * Un pedido avisado hace días, al que después se le cambia la fecha a una cuyo momento cae en la
      * ventana siguiente.
      *

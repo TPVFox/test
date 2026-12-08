@@ -106,4 +106,49 @@ final class FuncionesTareasTest extends TestCase
         $html = \htmlCampoTarea('Tarea', $campo, 'Caducó a los {días} días & <más>', []);
         self::assertMatchesRegularExpression('/<textarea[^>]*class="form-control"[^>]*name="parametros\[Tarea\]\[texto\]"[^>]*rows="[0-9]+"[^>]*>Caducó a los \{días\} días &amp; &lt;más&gt;<\/textarea>/u', $html);
     }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tareas_cron/funciones.php
+     *
+     * @group defecto
+     * @group ficha
+     * @group medio
+     *
+     * @que-ocurre-hoy El responsable de una tarea solo puede ser un usuario.
+     * @que-deberia-ocurrir Que se pueda dejar «Sin asignar», como el de la configuración de tareas.
+     * @por-que-ocurre El desplegable solo pinta los usuarios activos.
+     * @como-deberia-funcionar Una primera opción «Sin asignar: la ven todos», con valor 0.
+     */
+    public function test_T5_elResponsableSePuedeDejarSinAsignar(): void
+    {
+        $campo = ['nombre' => 'responsable', 'etiqueta' => 'Responsable', 'tipo' => 'usuario'];
+        $usuarios = [['id' => 1, 'nombre' => 'Admin']];
+
+        $html = \htmlCampoTarea('Tarea', $campo, '0', $usuarios);
+
+        self::assertMatchesRegularExpression('/<select[^>]*>\s*<option value="0" selected>Sin asignar: la ven todos<\/option><option value="1" >Admin<\/option>/u', $html);
+    }
+
+    /**
+     * @estado rojo
+     * @codigo-afectado modulos/mod_tareas_cron/funciones.php
+     *
+     * @group defecto
+     * @group ficha
+     * @group bajo
+     *
+     * @que-ocurre-hoy «Ver» enseña el responsable «Sin asignar» como un 0.
+     * @que-deberia-ocurrir Que diga «Sin asignar».
+     * @por-que-ocurre Busca el 0 entre los usuarios y no lo encuentra.
+     * @como-deberia-funcionar Nombrar el 0 «Sin asignar».
+     */
+    public function test_T6_verNombraElResponsableSinAsignar(): void
+    {
+        $campo = ['nombre' => 'responsable', 'etiqueta' => 'Responsable', 'tipo' => 'usuario'];
+        $usuarios = [['id' => 1, 'nombre' => 'Admin']];
+
+        self::assertSame('Sin asignar', \textoValorCampo($campo, 0, $usuarios));
+        self::assertSame('Admin', \textoValorCampo($campo, 1, $usuarios));
+    }
 }
