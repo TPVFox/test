@@ -75,6 +75,34 @@ final class ConteoFisicoIntegracionTest extends CasoIntegracion
     }
 
     /**
+     * @comportamiento Los productos de la hoja impresa se leen en `ClaseInformes`: por identificadores, sin los que no
+     *   lo son; por familia, con los de sus subfamilias; solo los activos si se pide; con el stock de la tienda y las
+     *   familias de cada uno; y las familias, leídas una vez, para el árbol. Sin filtro o sin identificadores válidos,
+     *   el rechazo de siempre.
+     */
+    public function test_losProductosDeLaHojaImpresaSeLeenEnLaClase(): void
+    {
+        $lectura = $this->atender(['pulsado' => ''], self::FAMILIA
+            . ' include_once $URLCom . "/modulos/mod_informes/clases/ClaseInformes.php"; $CI = new ClaseInformes(); $tienda = (int) $_SESSION["tiendaTpv"]["idTienda"];'
+            . ' $ids["lectura"] = json_encode(["familia" => $CI->productosHojaImpresa("", $ids["f"], true, $tienda),'
+            . ' "ids" => $CI->productosHojaImpresa($ids["a"] . ",x," . $ids["c"], 0, true, $tienda),'
+            . ' "invalidos" => $CI->productosHojaImpresa("x", 0, true, $tienda), "sinFiltro" => $CI->productosHojaImpresa("", 0, false, $tienda)]);');
+        $leido = json_decode((string) ($lectura['ids']['lectura'] ?? 'null'), true);
+
+        self::assertIsArray($leido, $lectura['errores']);
+        $porId = array_column($leido['familia']['productos'] ?? [], null, 'idArticulo');
+        $nombres = array_column($leido['familia']['productos'] ?? [], 'articulo_name');
+        sort($nombres);
+        self::assertSame(['Zz Ajo', 'Zz Lechuga', 'Zz Puerro'], $nombres);
+        self::assertSame(12.5, (float) $porId[$lectura['ids']['a']]['stock']);
+        self::assertContains((int) $lectura['ids']['sf'], $porId[$lectura['ids']['d']]['familias']);
+        self::assertContains('Zz Verdura', array_column($leido['familia']['familias'], 'familiaNombre'));
+        self::assertSame([(int) $lectura['ids']['a']], array_map('intval', array_column($leido['ids']['productos'], 'idArticulo')));
+        self::assertSame('IDs de artículos inválidos', $leido['invalidos']['error'] ?? null);
+        self::assertSame('Se requiere al menos un filtro (familia o lista de artículos).', $leido['sinFiltro']['error'] ?? null);
+    }
+
+    /**
      * @comportamiento La hoja rápida se genera en PDF en la carpeta de temporales, con el stock visible o en
      *   ciego, y responde su dirección y el total de productos.
      */

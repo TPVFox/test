@@ -343,10 +343,12 @@ describe('la hoja de conteo desde POSStock', () => {
   });
 
   test('un rechazo se avisa y no abre nada; sin filas no pide nada', () => {
+    window.alert = jest.fn();
     filasVisibles([[1, 'Venta cero']]);
     window.crearHojaConteoPosstock();
-    responder(0, { ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.' });
+    responder(0, { ok: false, motivo: 'No tiene permiso para esta acción de la hoja de conteo.', error: '<div class="alert alert-warning">No tiene permiso para esta acción de la hoja de conteo.</div>' });
     expect(window.open).not.toHaveBeenCalled();
+    expect(window.abrirModal).toHaveBeenCalledTimes(1);
 
     peticiones = [];
     window._posstockFilasVisibles = [];
@@ -385,8 +387,9 @@ describe('hacer el pedido desde el punto de pedido', () => {
     window.hacerPedidoPosstock();
 
     expect(peticiones).toHaveLength(0);
-    expect(window.alert).toHaveBeenCalledTimes(2);
-    expect(window.alert.mock.calls[0][0]).toContain('un solo proveedor');
+    expect(window.abrirModal).toHaveBeenCalledTimes(2);
+    expect(window.abrirModal.mock.calls[0][1]).toContain('un solo proveedor');
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
   test('con un pedido abierto marca y bloquea sus productos y espera; al pulsar otra vez envía solo lo marcado nuevo', () => {
@@ -401,7 +404,7 @@ describe('hacer el pedido desde el punto de pedido', () => {
     expect(marcados()).toEqual(['1', '3']);
     expect([casilla(1).disabled, casilla(1).title]).toEqual([true, 'Ya en el pedido: se quita en compras']);
     expect(peticiones).toHaveLength(1);
-    expect(window.alert.mock.calls[0][0]).toContain('41');
+    expect(window.abrirModal.mock.calls[0][1]).toContain('41');
 
     window.hacerPedidoPosstock();
     responder(1, { abierto: 'temporal', numero: 41, idsArticulos: [1, 9] });
@@ -411,7 +414,8 @@ describe('hacer el pedido desde el punto de pedido', () => {
     responder(2, { url: 'pedido.php?tActual=41', anadidos: ['Zz Manzana'], yaEstaban: [], bajas: [] });
 
     expect(window.open).toHaveBeenCalledWith('../mod_compras/pedido.php?tActual=41', '_blank');
-    expect(window.alert.mock.calls[1][0]).toContain('Zz Manzana');
+    expect(window.abrirModal.mock.calls[1][1]).toContain('Zz Manzana');
+    expect(window.alert).not.toHaveBeenCalled();
   });
 
   test('sin nada marcado, aceptar la pregunta solo marca las críticas y altas del proveedor principal; se envían al pulsar otra vez', () => {
@@ -420,7 +424,9 @@ describe('hacer el pedido desde el punto de pedido', () => {
     window.hacerPedidoPosstock();
     responder(0, sinPedido);
 
-    expect(window.confirm.mock.calls[0][0]).toBe('¿Quieres añadir todas las críticas y altas?');
+    expect(window.abrirModal.mock.calls[0][1]).toContain('¿Quieres añadir todas las críticas y altas?');
+    expect(marcados()).toEqual([]);
+    window.posstockMarcarCriticasYAltas();
     expect(marcados()).toEqual(['1', '2']);
     expect(peticiones).toHaveLength(1);
 
@@ -431,10 +437,11 @@ describe('hacer el pedido desde el punto de pedido', () => {
 
   test('sin nada marcado y sin aceptar la pregunta no se marca ni se envía nada', () => {
     puntoDePedido([[1, 13, 'CRITICA', 1]]);
-    window.confirm.mockReturnValue(false);
 
     window.hacerPedidoPosstock();
     responder(0, sinPedido);
+    // «Volver» solo cierra la ventana
+    window.cerrarPopUp();
 
     expect(marcados()).toEqual([]);
     expect(peticiones).toHaveLength(1);
@@ -467,7 +474,7 @@ describe('hacer el pedido desde el punto de pedido', () => {
     expect(enviadas(2)).toEqual([{ idArticulo: 2, unidades: 4 }]);
   });
 
-  test('un rechazo de compras se avisa como texto y no abre nada', () => {
+  test('un rechazo de compras se avisa con su formato y no abre nada', () => {
     puntoDePedido([[1, 13, 'CRITICA', 1]]);
     marcar(1);
 
@@ -475,8 +482,46 @@ describe('hacer el pedido desde el punto de pedido', () => {
     responder(0, sinPedido);
     responder(1, { error: '<div class="alert alert-warning">No tiene permiso para crear pedidos.</div>' });
 
-    expect(window.alert).toHaveBeenCalledWith('No tiene permiso para crear pedidos.');
+    expect(window.abrirModal.mock.calls[0][1]).toContain('<div class="alert alert-warning">No tiene permiso para crear pedidos.</div>');
+    expect(window.alert).not.toHaveBeenCalled();
     expect(window.open).not.toHaveBeenCalled();
+  });
+
+  test('la pregunta de las críticas y altas es una ventana con sus botones, sin confirm()', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1]]);
+
+    window.hacerPedidoPosstock();
+    responder(0, sinPedido);
+
+    expect(window.confirm).not.toHaveBeenCalled();
+    const ventana = window.abrirModal.mock.calls[0][1];
+    expect(ventana).toContain('onclick="posstockMarcarCriticasYAltas()">Marcar las críticas y altas</button>');
+    expect(ventana).toContain('onclick="cerrarPopUp()">Volver</button>');
+  });
+
+  test('sin críticas ni altas que marcar, lo dice sin preguntar', () => {
+    puntoDePedido([[3, 1, 'MEDIA', 1]]);
+
+    window.hacerPedidoPosstock();
+    responder(0, sinPedido);
+
+    expect(window.abrirModal).toHaveBeenCalledTimes(1);
+    expect(window.abrirModal.mock.calls[0][1]).toContain('No hay críticas ni altas de este proveedor por marcar.');
+    expect(window.abrirModal.mock.calls[0][1]).not.toContain('posstockMarcarCriticasYAltas');
+  });
+
+  test('un fallo de comunicación se avisa en una ventana y deja la tabla con sus marcas', () => {
+    puntoDePedido([[1, 13, 'CRITICA', 1]]);
+    marcar(1);
+
+    window.hacerPedidoPosstock();
+    responder(0, sinPedido);
+    peticiones[1].error();
+
+    expect(window.abrirModal.mock.calls[0][1]).toContain('Error de comunicación al hacer el pedido.');
+    expect(window.alert).not.toHaveBeenCalled();
+    expect(marcados()).toEqual(['1']);
+    expect(document.querySelector('#posstockTablaWrap .alert-danger')).toBeNull();
   });
 });
 
