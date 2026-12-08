@@ -469,8 +469,12 @@ describe('hacer el pedido desde el punto de pedido', () => {
     casilla(1).checked = false;
     window.hacerPedidoPosstock();
     responder(1, sinPedido);
+    // «Marcarlos y revisar» sí cierra: se cuenta desde aquí
+    window.cerrarPopUp.mockClear();
     window.posstockEnviarSinCriticas();
-    expect(window.cerrarPopUp).toHaveBeenCalled();
+    // La misma ventana dice que se está pasando al pedido: no se cierra para abrirla otra vez
+    expect(window.cerrarPopUp).not.toHaveBeenCalled();
+    expect(window.abrirModal.mock.calls[window.abrirModal.mock.calls.length - 1][1]).toContain('Pasando los productos al pedido');
     expect(enviadas(2)).toEqual([{ idArticulo: 2, unidades: 4 }]);
   });
 
