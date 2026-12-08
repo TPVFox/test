@@ -23,15 +23,15 @@ function estadoDeLaVentana(page) {
 }
 
 /** POSStock con la ventana abierta como la deja la pregunta, con un solo botón: el que se prueba. */
-async function abrirLaPregunta(page, funcion) {
+async function abrirLaPregunta(page, funcion, { sinPestanas = true } = {}) {
   await iniciarSesion(page, 'modulos/mod_informes/POSStock.php');
   await page.waitForFunction((f) => typeof window[f] === 'function', funcion);
-  await page.evaluate((f) => {
-    window.open = () => null;
+  await page.evaluate(([f, sinPestanas]) => {
+    if (sinPestanas) window.open = () => null;
     window._posstockCriticasYAltas = [];
     window._posstockCriticasSinMarcar = { proveedor: { id: 1, nombre: 'Proveedor' }, casillas: [] };
     window.abrirModal('Hacer pedido', '<button type="button" id="botonDeLaPregunta" onclick="' + f + '()">Pulsar</button>');
-  }, funcion);
+  }, [funcion, sinPestanas]);
   await page.waitForFunction(() => document.getElementById('ventanaModal').classList.contains('in'));
   // La animación de abrir termina antes de pulsar, como cuando la pulsa una persona
   await page.waitForTimeout(600);
@@ -85,4 +85,30 @@ test.describe('POSStock — los botones de la ventana de hacer el pedido', () =>
       expect(await estadoDeLaVentana(page)).toEqual({ aLaVista: false, fondos: 0 });
     });
   }
+
+  test('T3 el pedido hecho se abre al pulsar «Abrir el pedido», no con el resumen', {
+    tag: ['@esperado', '@directo', '@medio'],
+    annotation: [
+      { type: 'Qué ocurre hoy', description: 'El resumen de lo que se ha pasado al pedido sale y, en el mismo instante, el pedido se abre en una pestaña nueva y saca de POSStock.' },
+      { type: 'Qué debería ocurrir', description: 'Que el resumen se pueda leer y el pedido se abra al pulsar «Abrir el pedido».' },
+      { type: 'Por qué ocurre', description: 'El resumen era un alert(), que paraba el programa hasta aceptar; la ventana no para y la pestaña se abre a la vez.' },
+      { type: 'Cómo debería funcionar', description: 'Un botón «Abrir el pedido» en la ventana del resumen, que abre la pestaña.' },
+    ],
+  }, async ({ page, context }) => {
+    await page.route('**/mod_compras/tareas.php', (ruta) => ruta.fulfill({ status: 200, body: JSON.stringify({ url: 'pedido.php?tActual=1', anadidos: ['Producto de prueba'], yaEstaban: [], bajas: [] }) }));
+    // La pestaña del pedido no llega a la base: se sirve vacía
+    await context.route('**/mod_compras/pedido.php*', (ruta) => ruta.fulfill({ contentType: 'text/html', body: '<html><body>pedido</body></html>' }));
+    const pestanas = [];
+    context.on('page', (nueva) => pestanas.push(nueva));
+    await abrirLaPregunta(page, 'posstockEnviarSinCriticas', { sinPestanas: false });
+
+    await page.click('#botonDeLaPregunta');
+    await expect(page.locator('#ventanaModal .modal-body')).toContainText('Producto de prueba');
+    await page.waitForTimeout(1000);
+    expect(pestanas).toHaveLength(0);
+
+    const pestana = context.waitForEvent('page');
+    await page.locator('#ventanaModal').getByRole('button', { name: 'Abrir el pedido' }).click();
+    expect((await pestana).url()).toContain('mod_compras/pedido.php?tActual=1');
+  });
 });

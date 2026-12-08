@@ -413,8 +413,12 @@ describe('hacer el pedido desde el punto de pedido', () => {
     expect(enviadas(2)).toEqual([{ idArticulo: 3, unidades: 1 }]);
     responder(2, { url: 'pedido.php?tActual=41', anadidos: ['Zz Manzana'], yaEstaban: [], bajas: [] });
 
-    expect(window.open).toHaveBeenCalledWith('../mod_compras/pedido.php?tActual=41', '_blank');
+    // El resumen se lee antes: el pedido se abre al pulsar «Abrir el pedido», no con la respuesta
     expect(window.abrirModal.mock.calls[1][1]).toContain('Zz Manzana');
+    expect(window.abrirModal.mock.calls[1][1]).toContain('onclick="posstockAbrirPedido()">Abrir el pedido</button>');
+    expect(window.open).not.toHaveBeenCalled();
+    window.posstockAbrirPedido();
+    expect(window.open).toHaveBeenCalledWith('../mod_compras/pedido.php?tActual=41', '_blank');
     expect(window.alert).not.toHaveBeenCalled();
   });
 
