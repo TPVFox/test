@@ -506,7 +506,7 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
         return (int) $this->db->insert_id;
     }
 
-    /** @comportamiento Guardar un albarán con un producto que tiene un aplicado abierto lo avisa; sin aplicado, no avisa; y el stock sigue lo que dice el albarán. */
+    /** @comportamiento Guardado un albarán con un producto que tiene un aplicado abierto, la lectura lo dice para avisar; sin aplicado, no; el guardado no escribe en la sesión y el stock sigue lo que dice el albarán. */
     public function test_guardarUnAlbaranConUnAplicadoAbiertoAvisa(): void
     {
         $this->aplicado(-2.0);
@@ -515,12 +515,30 @@ final class DocumentarAplicadosIntegracionTest extends CasoIntegracion
 
         unset($_SESSION['avisoAplicados']);
         $this->guardar($this->temporalNormalCon($sinAplicado));
-        $sinAviso = $_SESSION['avisoAplicados'] ?? null;
+        $sinAviso = $this->hojas->productosConAplicadosAbiertos([['idArticulo' => $sinAplicado, 'estado' => 'Activo']], $this->tienda);
         $this->guardar($this->temporalNormalCon($this->articulo));
+        $conAviso = $this->hojas->productosConAplicadosAbiertos([['idArticulo' => $this->articulo, 'estado' => 'Activo']], $this->tienda);
 
-        self::assertNull($sinAviso);
-        self::assertStringContainsString('Costilla', (string) ($_SESSION['avisoAplicados'] ?? ''));
+        self::assertSame('', $sinAviso);
+        self::assertStringContainsString('Costilla', $conAviso);
+        self::assertArrayNotHasKey('avisoAplicados', $_SESSION, 'Lo apunta la pantalla que guarda, no la clase');
         self::assertEquals(11.0, $this->stock(), 'El albarán suma 1 y el aplicado sigue abierto: el aviso es para anularlo');
+    }
+
+    /** @comportamiento La lectura de aplicados abiertos da los nombres de las líneas activas con uno abierto, sin las anuladas, y no escribe en la sesión. */
+    public function test_laLecturaDeAplicadosAbiertosNoEscribeEnLaSesion(): void
+    {
+        $this->aplicado(-2.0);
+        unset($_SESSION['avisoAplicados']);
+
+        $activa = $this->hojas->productosConAplicadosAbiertos([(object) ['idArticulo' => $this->articulo, 'estado' => 'Activo']], $this->tienda);
+        $anulada = $this->hojas->productosConAplicadosAbiertos([['idArticulo' => $this->articulo, 'estadoLinea' => 'Eliminado']], $this->tienda);
+        $vacia = $this->hojas->productosConAplicadosAbiertos([], $this->tienda);
+
+        self::assertStringContainsString('Costilla', $activa);
+        self::assertSame('', $anulada);
+        self::assertSame('', $vacia);
+        self::assertArrayNotHasKey('avisoAplicados', $_SESSION);
     }
 
     /** @comportamiento En ventas, documentar por el temporal deja el aplicado documentado, quita su ajuste y el stock no se mueve. */

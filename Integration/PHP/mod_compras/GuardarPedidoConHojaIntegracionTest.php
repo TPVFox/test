@@ -2,9 +2,9 @@
 
 /**
  * Guardar un pedido de compras que tiene una hoja de conteo (`TQB/CC-2026-012`): el enlace de la hoja pasa del
- * temporal al pedido guardado; si el enlace falla, el pedido se guarda igual; con productos de peso, el guardado deja
- * apuntada la pregunta de los que han llegado a 0 —sin crear nada—, y sin ellos o con sus hojas de 0 ya hechas, no
- * pregunta. El pedido no depende de su hoja.
+ * temporal al pedido guardado; si el enlace falla, el pedido se guarda igual; con productos de peso, el guardado
+ * devuelve el pedido por el que hay que preguntar los que han llegado a 0 —sin crear nada ni escribir en la sesión—, y
+ * sin ellos o con sus hojas de 0 ya hechas, no pregunta. El pedido no depende de su hoja.
  *
  * Cada caso corre dentro de una transacción que se deshace al terminar.
  */
@@ -152,19 +152,19 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
         self::assertArrayNotHasKey('errores', $conHoja);
     }
 
-    /** @comportamiento Con productos de peso el guardado apunta la pregunta de los que han llegado a 0, sin crear nada; sin ellos, no pregunta. */
+    /** @comportamiento Con productos de peso el guardado devuelve el pedido por el que preguntar los que han llegado a 0, sin crear nada ni escribir en la sesión; sin ellos, no pregunta. */
     public function test_conProductosDePesoSeApuntaLaPregunta(): void
     {
         $peso = $this->producto('Manzana', 5, 'peso');
         $unidad = $this->producto('Pera', 7);
 
         $conPeso = $this->guardar($this->temporal([$peso, $unidad]));
-        $apuntada = $_SESSION['preguntaCeros'] ?? null;
-        unset($_SESSION['preguntaCeros']);
+        $sesionConPeso = $_SESSION;
         $sinPeso = $this->guardar($this->temporal([$unidad]));
 
-        self::assertSame($conPeso['id_guardo'], $apuntada);
-        self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
+        self::assertSame((int) $conPeso['id_guardo'], $conPeso['preguntaCeros'] ?? null, json_encode($conPeso));
+        self::assertArrayNotHasKey('preguntaCeros', $sesionConPeso);
+        self::assertArrayNotHasKey('preguntaCeros', $sinPeso);
         self::assertArrayHasKey('id_guardo', $sinPeso);
         self::assertSame('0', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0], 'Guardar no crea hojas');
     }
@@ -176,7 +176,7 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
         $this->db->query("INSERT INTO modulos_configuracion (idusuario, nombre_modulo, configuracion, fecha) VALUES (0, 'mod_producto_conteo', '{\"preguntar_ceros_pedido\":0}', NOW())");
     }
 
-    /** @comportamiento Con la pregunta desactivada el guardado no apunta nada aunque haya productos de peso, y el pedido se guarda igual (`TQB/CC-2026-038`). */
+    /** @comportamiento Con la pregunta desactivada el guardado no devuelve ni apunta nada aunque haya productos de peso, y el pedido se guarda igual (`TQB/CC-2026-038`). */
     public function test_conLaPreguntaDesactivadaNoSeApuntaPeroElPedidoSeGuarda(): void
     {
         $peso = $this->producto('Manzana', 5, 'peso');
@@ -186,6 +186,7 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
 
         self::assertArrayHasKey('id_guardo', $guardado);
         self::assertArrayNotHasKey('errores', $guardado);
+        self::assertArrayNotHasKey('preguntaCeros', $guardado);
         self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
     }
 
@@ -208,11 +209,11 @@ final class GuardarPedidoConHojaIntegracionTest extends CasoIntegracion
         $peso = $this->producto('Manzana', 5, 'peso');
         $guardado = $this->guardar($this->temporal([$peso]));
         $this->hojas->hojaDeCeros((int) $guardado['id_guardo'], [$peso], $this->usuario, $this->tienda, true);
-        unset($_SESSION['preguntaCeros']);
 
         $_POST = ['fecha' => '04-12-2026', 'estado' => 'Sin Guardar', 'idTemporal' => (string) $this->temporalDeUnPedido((int) $guardado['id_guardo'], $peso)];
-        $this->pedidos->guardarPedido();
+        $otraVez = $this->pedidos->guardarPedido();
 
+        self::assertArrayNotHasKey('preguntaCeros', $otraVez);
         self::assertArrayNotHasKey('preguntaCeros', $_SESSION);
         self::assertSame('1', (string) $this->db->query("SELECT COUNT(*) FROM stocksRegularizaciont WHERE tipoConteo = 'De un pedido'")->fetch_row()[0]);
     }
