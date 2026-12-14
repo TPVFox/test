@@ -281,6 +281,40 @@ final class ClaseTicketsIntegracionTest extends CasoIntegracion
         self::assertSame('No se encuentra el ticket.', $queNoEsta);
     }
 
+    /**
+     * @estado verde
+     * @codigo-afectado modulos/mod_tpv/clases/ClaseTickets.php:375
+     *
+     * @group esperado
+     * @group impreso
+     * @group medio
+     *
+     * @que-ocurre-hoy Un producto de nombre largo con una letra de dos bytes —tilde, ñ…— justo en el
+     *   corte queda con media letra: el PDF del ticket termina en un error de PHP y no se genera, y el
+     *   ticket impreso saca con dos signos todas las letras con tilde de sus líneas.
+     * @que-deberia-ocurrir Que la línea lleve las 36 primeras letras del nombre, enteras, y el PDF se genere.
+     * @por-que-ocurre El nombre se corta a 36 bytes, no a 36 letras, y el corte puede partir una letra.
+     * @como-deberia-funcionar Cortar el nombre por letras.
+     */
+    public function test_unNombreLargoConTildeEnElCorteSeImprimeConLetrasEnteras(): void
+    {
+        $id = $this->ticket('Cobrado', '2026-10-24 10:00:00', '3.30');
+        // 37 letras y 38 bytes: la «Ó» ocupa los bytes 36 y 37.
+        $this->db->query("UPDATE ticketslinea SET cdetalle = 'QUESO DE OVEJA CURADO EXTRA MADURADÓN' WHERE idticketst = " . $id);
+
+        $impresion = $this->tickets()->prepararParaImprimirTicket($this->tickets()->obtenerUnTicket($id));
+
+        self::assertTrue(mb_check_encoding($impresion['body'], 'UTF-8'));
+        self::assertStringStartsWith(' (id:' . $this->pera . ') QUESO DE OVEJA CURADO EXTRA MADURADÓ' . "\n", $impresion['body']);
+
+        require_once RUTA_TPVFOX . '/lib/tcpdf/tcpdf.php';
+        $fichero = (string) tempnam(sys_get_temp_dir(), 'ticket');
+        \pdfTicket($impresion, $fichero);
+        $pdf = (string) file_get_contents($fichero);
+        unlink($fichero);
+        self::assertStringStartsWith('%PDF', $pdf);
+    }
+
     private function tickets(): \ClaseTickets
     {
         $tickets = (new \ReflectionClass(\ClaseTickets::class))->newInstanceWithoutConstructor();
