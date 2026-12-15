@@ -100,6 +100,151 @@ final class DriverBalanzaTest extends TestCase
         self::assertFalse($this->vivo($pid));
     }
 
+    /**
+     * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:413-487
+     *
+     * @group defecto
+     * @group driver
+     * @group alto
+     *
+     * @que-ocurre-hoy El envío se escribe con el driver anterior vivo, y el nuevo se lanza sin esperar a que
+     *   termine: sus procesos de envío leen el fichero nuevo y la parada los corta en pleno envío, y el nuevo no
+     *   puede abrir el puerto que el anterior aún tiene (RD-2026-040).
+     * @que-deberia-ocurrir Que el driver anterior y sus procesos hijos hayan terminado antes de escribir el envío.
+     * @por-que-ocurre Se escribe el fichero antes de parar el driver, y la parada no espera.
+     * @como-deberia-funcionar Parar el driver lanzado, esperar a que terminen él y sus hijos, y después escribir. Se
+     *   corrige en el modo de espera (fichero `modo-espera` en la carpeta de la balanza).
+     */
+    public function test_elEnvioSeEscribeConElDriverAnteriorTerminado(): void
+    {
+        $this->driver("echo ACTIV > fin.dat\n"
+            . "( while ! grep -q PARAR fin.dat; do sleep 0.2; done; sleep 2 ) &\n"
+            . "echo 'Balanza OK' >> logs/BalttyEstadoBalanzas.log\n"
+            . "trap 'echo PARAR > fin.dat; exit 0' TERM\n"
+            . "while :; do sleep 1; done\n");
+        touch($this->carpeta . '/modo-espera');
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+        $traductor->ejecutarDriverBalanza();
+        $anterior = trim((string) file_get_contents($this->carpeta . '/baltty.pid'));
+        exec('ps -o pid= --ppid ' . escapeshellarg($anterior), $hijos);
+        $this->procesos = array_merge($this->procesos, array_map('trim', $hijos));
+
+        $escrito = $traductor->escribirEnvio($this->carpeta, 'ENVIO');
+
+        self::assertSame(5, $escrito);
+        self::assertSame('ENVIO', file_get_contents($this->carpeta . '/filetx'));
+        self::assertNotEmpty($hijos);
+        self::assertSame([], array_values(array_filter(array_merge([$anterior], $hijos), fn ($p) => $this->vivo(trim($p)))));
+    }
+
+    /** @para-que-sirve Un driver anterior que no termina no deja escribir el envío ni lanzar otro. */
+    public function test_unDriverQueNoTerminaNoDejaEscribirElEnvio(): void
+    {
+        $this->driver("echo 'Balanza OK' >> logs/BalttyEstadoBalanzas.log\ntrap '' TERM\nwhile :; do sleep 1; done\n");
+        touch($this->carpeta . '/modo-espera');
+        file_put_contents($this->carpeta . '/filetx', 'ANTERIOR');
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+        $traductor->ejecutarDriverBalanza();
+        $anterior = trim((string) file_get_contents($this->carpeta . '/baltty.pid'));
+
+        $escrito = $traductor->escribirEnvio($this->carpeta, 'ENVIO');
+        exec('kill -9 ' . escapeshellarg($anterior));
+
+        self::assertFalse($escrito);
+        self::assertSame('ANTERIOR', file_get_contents($this->carpeta . '/filetx'));
+        self::assertStringContainsString('sigue con el envío anterior', implode(' ', $traductor->getAlertas()));
+    }
+
+    /**
+     * @codigo-afectado modulos/mod_balanza/clases/ClaseComunicacionBalanza.php:542-554
+     *
+     * @group defecto
+     * @group driver
+     * @group alto
+     *
+     * @que-ocurre-hoy El estado del driver se lee al segundo de lanzarlo: si todavía no lo ha escrito, el envío
+     *   da «No se pudo determinar el estado de la balanza» y se para el driver a medio arrancar.
+     * @que-deberia-ocurrir Que se espere a que el driver diga si la balanza responde o la rechaza.
+     * @por-que-ocurre Se espera un segundo fijo.
+     * @como-deberia-funcionar Mirar el registro cada medio segundo hasta que diga «Balanza OK» o el rechazo. Se
+     *   corrige en el modo de espera.
+     */
+    public function test_seEsperaAQueElDriverEscribaSuEstado(): void
+    {
+        $this->driver("sleep 2\necho 'Balanza OK' >> logs/BalttyEstadoBalanzas.log\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n");
+        touch($this->carpeta . '/modo-espera');
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+
+        $lanzado = $traductor->ejecutarDriverBalanza();
+        $pid = trim((string) @file_get_contents($this->carpeta . '/baltty.pid'));
+
+        self::assertTrue($lanzado);
+        self::assertTrue($pid !== '' && $this->vivo($pid));
+    }
+
+    /** @para-que-sirve En el modo de espera, una balanza que rechaza la comunicación sigue dando error y parando el driver. */
+    public function test_unaBalanzaQueRechazaParaElDriver(): void
+    {
+        $this->driver("echo 'La balanza rechaza la comunicación' >> logs/BalttyEstadoBalanzas.log\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n");
+        touch($this->carpeta . '/modo-espera');
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+
+        $lanzado = $traductor->ejecutarDriverBalanza();
+
+        self::assertFalse($lanzado);
+        self::assertFileDoesNotExist($this->carpeta . '/baltty.pid');
+    }
+
+    /** @para-que-sirve En el modo de espera, un driver que no dice nada sigue dando error y se para. */
+    public function test_unDriverQueNoEscribeSuEstadoSePara(): void
+    {
+        $this->driver("trap 'exit 0' TERM\nwhile :; do sleep 1; done\n");
+        touch($this->carpeta . '/modo-espera');
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+
+        $lanzado = $traductor->ejecutarDriverBalanza();
+
+        self::assertFalse($lanzado);
+        self::assertFileDoesNotExist($this->carpeta . '/baltty.pid');
+    }
+
+    /** @para-que-sirve Sin el modo de espera, el envío se escribe como siempre: sin parar el driver anterior. */
+    public function test_sinModoDeEsperaElEnvioSeEscribeComoSiempre(): void
+    {
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+        $traductor->ejecutarDriverBalanza();
+        $anterior = trim((string) file_get_contents($this->carpeta . '/baltty.pid'));
+
+        $escrito = $traductor->escribirEnvio($this->carpeta, 'ENVIO');
+
+        self::assertSame(5, $escrito);
+        self::assertSame('ENVIO', file_get_contents($this->carpeta . '/filetx'));
+        self::assertTrue($this->vivo($anterior));
+    }
+
+    /** @para-que-sirve Sin el modo de espera, el estado se lee al segundo, como siempre. */
+    public function test_sinModoDeEsperaElEstadoSeLeeAlSegundo(): void
+    {
+        $this->driver("sleep 2\necho 'Balanza OK' >> logs/BalttyEstadoBalanzas.log\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n");
+        $traductor = new \ClaseComunicacionBalanza();
+        $traductor->setRutaBalanza($this->carpeta);
+
+        $lanzado = $traductor->ejecutarDriverBalanza();
+
+        self::assertFalse($lanzado);
+    }
+
+    private function driver(string $guion): void
+    {
+        file_put_contents($this->carpeta . '/baltty', "#!/bin/sh\n" . $guion);
+    }
+
     private function lanzar(string $orden): string
     {
         exec($orden . ' > /dev/null 2>&1 & echo $!', $salida);
